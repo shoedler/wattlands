@@ -69,7 +69,7 @@ func test_setup_errors_name_the_problem() -> void:
 func test_a_rejected_plan_blocks_the_start_with_its_reason() -> void:
 	var b := _solo("bad")
 	assert_string_starts_with(str(b["err"]), "plan for peer 1")
-	assert_string_contains(str(b["err"]), "65%")
+	assert_string_contains(str(b["err"]), "unknown kind")
 	_host(b).start()
 	assert_push_warning("needs a successful setup")
 	assert_eq(_host(b).state, "setup")
@@ -328,7 +328,9 @@ func test_autopilot_human_gets_autopilot_intents() -> void:
 	assert_eq(int((_game(b).get("autopilot_calls") as Dictionary).get(1, 0)), 5)
 
 
-func test_rescue_and_afk_edges_call_the_game_once_per_transition() -> void:
+## The governor has no rescue: a rider's rescue flag never reaches the game or the bus (on_rescue
+## stays in the contract, never called). AFK edges still call the game once per transition.
+func test_afk_edges_call_the_game_once_per_transition_and_rescue_never() -> void:
 	var b := _solo("tiny", {}, 1)
 	var host := _host(b)
 	var game := _game(b)
@@ -342,8 +344,8 @@ func test_rescue_and_afk_edges_call_the_game_once_per_transition() -> void:
 	Kit.step(b, 5)
 	_rider(b).set("rescue", false)
 	Kit.step(b, 5)
-	assert_eq(game.get("rescue_log"), [[1, true], [1, false]])
-	assert_eq(bus_rescue, [[1, true], [1, false]])
+	assert_eq(game.get("rescue_log"), [], "the platform never calls on_rescue")
+	assert_eq(bus_rescue, [], "nor emits rescue_changed")
 	_rider(b, -1).set("afk", true)
 	Kit.step(b, 3)
 	assert_eq(game.get("afk_log"), [[-1, true]])

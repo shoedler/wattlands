@@ -230,15 +230,7 @@ func test_host_flow_to_a_complete_report() -> void:
 	assert_gte((rep["trace"] as Array).size(), 2, "1 Hz trace")
 	var tr: Dictionary = rep["trace"][0]
 	for k: String in [
-		"t",
-		"mode",
-		"applied_target_w",
-		"applied_pct",
-		"applied_grade_pct",
-		"warmup_active",
-		"clamped_by",
-		"rescue",
-		"afk"
+		"t", "mode", "applied_target_w", "applied_pct", "applied_grade_pct", "clamped_by", "afk"
 	]:
 		assert_true(tr.has(k), "trace has %s" % k)
 	assert_eq(tr["mode"], Wl.ERG)

@@ -28,7 +28,7 @@ func test_defaults_match_brief_3_2() -> void:
 	assert_eq(p.drivetrain, "cassette")
 	assert_eq(p.grade_min_pct, -5.0, "user grade range -5%")
 	assert_eq(p.grade_max_pct, 10.0, "user grade range +10%")
-	assert_false(p.skip_warmup)
+	assert_false("skip_warmup" in p, "no warm-up setting any more")
 	assert_false(p.created)
 
 
@@ -51,7 +51,6 @@ func _custom() -> RiderProfile:
 	p.haptic_intensity_pct = 40.0
 	p.grade_min_pct = -3.0
 	p.grade_max_pct = 8.0
-	p.skip_warmup = true
 	p.autopilot_default = true
 	p.pedal_nav = true
 	p.scan_interval_s = 2.0
@@ -99,6 +98,15 @@ func test_color_parsing() -> void:
 	assert_engine_error_count(0)
 
 
+## An older profile.json that still carries skip_warmup loads; the key is dropped.
+func test_an_old_profile_with_skip_warmup_still_loads() -> void:
+	var p := RiderProfile.from_dict({"display_name": "Old", "ftp_w": 240.0, "skip_warmup": true})
+	assert_eq(p.display_name, "Old")
+	assert_eq(p.ftp_w, 240.0)
+	assert_false(p.to_dict().has("skip_warmup"), "the key is dropped")
+	assert_engine_error_count(0)
+
+
 ## W2 (ui-hud): show_wkg is independent of share_weight, and an older profile.json without
 ## it loads with the opt-in off.
 func test_show_wkg_is_its_own_opt_in() -> void:
@@ -137,7 +145,6 @@ func test_to_dict_has_every_field() -> void:
 		"haptic_intensity_pct",
 		"grade_min_pct",
 		"grade_max_pct",
-		"skip_warmup",
 		"autopilot_default",
 		"pedal_nav",
 		"scan_interval_s",

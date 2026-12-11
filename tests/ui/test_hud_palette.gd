@@ -86,15 +86,9 @@ func test_warning_colors_ignore_the_palette() -> void:
 	assert_eq(w.bar().fill_color, BAR_FG)
 	var b := autofree(HudBanner.new()) as HudBanner
 	b.set_palette(_palette)
-	b.set_safety(false, true)
-	var rescue := b._safety_panel.get_theme_stylebox("panel") as StyleBoxFlat
-	assert_eq(rescue.bg_color, Color(WlTheme.WARN, 0.95))
 	b.set_trainer_notice("x")
 	var trainer := b._trainer_panel.get_theme_stylebox("panel") as StyleBoxFlat
 	assert_eq(trainer.border_color, WlTheme.WARN)
-	b.set_safety(true, false)
-	var warm := b._safety_panel.get_theme_stylebox("panel") as StyleBoxFlat
-	assert_eq(warm.bg_color, Color(WlTheme.WARMUP, 0.95))
 
 
 func test_game_banner_and_toasts_follow_the_palette() -> void:

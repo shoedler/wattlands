@@ -37,7 +37,7 @@ func test_the_page_runs_the_platform_ftp_test() -> void:
 	assert_true(s.test is FtpTest, "one implementation: the platform's FtpTest")
 	var r := _rider()
 	assert_same(r.plan_set, s.plan, "FtpTest gave the rider its plan")
-	assert_eq(r.governor_params().get("profile"), "ramp_test", "the governor's ramp_test profile")
+	assert_false(r.governor_params().has("profile"), "no special governor profile any more")
 	assert_true(fx.trainer.is_rider_held(), "TrainerService holds the rider while the test runs")
 	assert_true(fx.trainer.is_external_tick(), "the page ticks the rider, TrainerService does not")
 	var ramp := s.plan.phase(0)
@@ -110,26 +110,6 @@ func test_cadence_rule_uses_a_fresh_cadence_and_waits_without_one() -> void:
 	_ride(s, 0.2)
 	assert_eq(s.stage, "cooldown", "a fresh (measured or estimated) cadence below 50 rpm for 5 s")
 	assert_eq(s.result["end_reason"], FtpTest.END_CADENCE)
-
-
-func test_rescue_ends_the_test_at_once_and_the_cooldown_follows() -> void:
-	var s := _start(200.0)
-	var r := _rider()
-	_fit_rider_tm(r, 200.0)
-	_ride(s, 300.0 + 2.0 * 60.0 + 10.0)
-	r.tm.rescue = true
-	s.step_fixed()
-	assert_eq(s.stage, "cooldown", "rescue ends the test in the same tick")
-	assert_eq(s.result["end_reason"], FtpTest.END_RESCUE)
-	assert_eq(
-		r.phases_started[r.phases_started.size() - 1],
-		s.plan.cooldown_index(),
-		"straight to the cool-down"
-	)
-	assert_true(s.result["valid"], "two completed steps: the best minute so far counts")
-	var before := r.phases_started.size()
-	_ride(s, 60.0)
-	assert_eq(r.phases_started.size(), before, "nothing ramps back into a step")
 
 
 func test_a_stop_in_the_ramp_in_gives_no_ftp() -> void:
@@ -234,9 +214,7 @@ func test_leaving_mid_test_saves_the_ride_and_hands_the_rider_back() -> void:
 	assert_eq(r.finished_rides, 1)
 	assert_false(fx.trainer.is_external_tick())
 	assert_false(fx.trainer.is_rider_held())
-	assert_eq(
-		r.governor_params().get("profile"), "normal", "the governor is back on its normal profile"
-	)
+	assert_false(r.governor_params().has("profile"), "no special governor profile any more")
 	s.leave()
 	assert_eq(r.finished_rides, 1, "saved once")
 

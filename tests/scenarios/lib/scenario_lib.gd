@@ -18,15 +18,12 @@ const WORKOUT_SESSIONS: Array[String] = [
 ]
 const FTP := 200.0
 const EPS := 1e-6
-const WARMUP_S := 300.0
-const WARMUP_ERG_MAX_PCT := 65.0
-const WARMUP_GRADE_MIN := -2.0
-const WARMUP_GRADE_MAX := 3.0
-const RESCUE_MIN_PCT := 60.0
+## The governor's ERG floor (BRIEF 4.6): 50 W, whatever the FTP.
+const FLOOR_W := 50
 ## not_pedaling (BRIEF 3.5): power < 15 W and cadence < 20 rpm.
 const NOT_PEDALING_W := 15.0
 const NOT_PEDALING_RPM := 20.0
-const COAST_FLOOR_S := 3.0
+const COAST_S := 3.0
 const COAST_PAUSE_S := 10.0
 ## BRIEF 3.8: the scenario tests copy every FIT they write (with its summary JSON) here, where the
 ## fit step of tools/run_tests decodes it with @garmin/fitsdk (tools/fit_check).
@@ -99,9 +96,9 @@ static func platform_t(runner: GameSimRunner, rider: LocalRider) -> float:
 	return m.platform_time_s() if m != null else runner.sim_seconds()
 
 
-## The ERG floor max(30 % FTP, 50 W), rounded up (BRIEF 4.6.1).
-static func floor_w(ftp: float) -> int:
-	return ceili(maxf(0.30 * ftp, 50.0))
+## The ERG floor: 50 W, whatever the FTP (BRIEF 4.6).
+static func floor_w(_ftp: float) -> int:
+	return FLOOR_W
 
 
 static func is_not_pedaling(s: TrainerSample) -> bool:
@@ -114,20 +111,17 @@ static func clamped(status: Dictionary, rule: String) -> bool:
 	return c is Array and (c as Array).has(rule)
 
 
-## Problems with one tick's status against the 4.6.8 warm-up limits (empty when fine).
-static func warmup_problems(status: Dictionary, t: float) -> Array[String]:
+## Problems with one tick's status against the trainer limits (empty when fine): an applied ERG
+## target is whole watts and at least the 50 W floor.
+static func limit_problems(status: Dictionary, t: float) -> Array[String]:
 	var out: Array[String] = []
-	if not bool(status.get("warmup_active", false)):
+	if str(status.get("mode", "")) != Wl.ERG:
 		return out
-	var mode := str(status.get("mode", ""))
-	if mode == Wl.ERG and float(status.get("applied_pct", 0.0)) > WARMUP_ERG_MAX_PCT + EPS:
-		out.append("t=%.2f: ERG %.2f%% FTP during warm-up" % [t, float(status["applied_pct"])])
-	if mode == Wl.SIM:
-		var g := float(status.get("applied_grade_pct", 0.0))
-		if g < WARMUP_GRADE_MIN - EPS or g > WARMUP_GRADE_MAX + EPS:
-			out.append("t=%.2f: SIM grade %.2f%% during warm-up" % [t, g])
-	if bool(status.get("haptic_active", false)):
-		out.append("t=%.2f: a haptic during warm-up" % t)
+	var w: Variant = status.get("applied_target_w", 0)
+	if not (w is int):
+		out.append("t=%.2f: ERG target %s is not whole watts" % [t, str(w)])
+	elif int(w) < FLOOR_W:
+		out.append("t=%.2f: ERG %d W below the %d W floor" % [t, int(w), FLOOR_W])
 	return out
 
 
@@ -369,24 +363,7 @@ static func zwo_sessions(root: String = "res://") -> Array[Dictionary]:
 	return out
 
 
-## Problems with one tick's governor status against BRIEF 4.6.1's caps (empty when fine): ERG at
-## most 150 % FTP, and at most 105 % FTP in a phase longer than 300 s (`phase_length_s`: its
-## duration, or max_s when open-ended).
-static func cap_problems(status: Dictionary, phase_length_s: float, t: float) -> Array[String]:
-	var out: Array[String] = []
-	if str(status.get("mode", "")) != Wl.ERG:
-		return out
-	var pct := float(status.get("applied_pct", 0.0))
-	if pct > 150.0 + EPS:
-		out.append("t=%.2f: ERG %.2f%% FTP above the 150%% ceiling" % [t, pct])
-	if phase_length_s > 300.0 and pct > 105.0 + EPS:
-		out.append(
-			"t=%.2f: ERG %.2f%% FTP above 105%% in a %.0f s phase" % [t, pct, phase_length_s]
-		)
-	return out
-
-
-## A plan phase's length for the 4.6.1 long-phase cap: duration_s, or max_s when open-ended.
+## A plan phase's length: duration_s, or max_s when open-ended.
 static func phase_length_s(phase: Dictionary) -> float:
 	if bool(phase.get("open_ended", false)):
 		return float(phase.get("max_s", phase.get("duration_s", 0.0)))

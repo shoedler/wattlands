@@ -5,11 +5,11 @@ extends GutTest
 ## RideRecorder, ridden for several simulated minutes in fixed 0.05 s platform steps.
 ## A small phase driver stands in for the GameHost: it starts each plan phase when the last
 ## one's duration has passed and pauses the game when the rider asks (SOLO coasting).
-## End to end it asserts the BRIEF 7.4 governor timings: a 0 W rider's applied target reaches
-## the coasting floor no later than 3 s (+1 tick) after the first sample that meets
-## not_pedaling, and pause (solo) or AFK (multiplayer) no later than 10 s (+1 tick) after it;
-## rescue triggers on a cadence collapse while the applied target is >= 60% FTP and never
-## below; the warm-up caps hold; a paused SceneTree doesn't stop trainer samples. It also
+## End to end it asserts the BRIEF 7.4 governor timings: a 0 W rider coasts no later than 3 s
+## (+1 tick) after the first sample that meets not_pedaling, with the target unchanged, and is
+## paused (solo, which holds the 50 W floor) or AFK (multiplayer) no later than 10 s (+1 tick)
+## after it; a plan's targets, grades and haptics apply from the first minute; a paused
+## SceneTree doesn't stop trainer samples. It also
 ## rides the reconnect resync, the ERG surge gesture and a recorded ride (1 Hz records and a
 ## FIT file in build/core_stack_test/ for tools/fit_check).
 
@@ -35,14 +35,13 @@ class Driver:
 	var phase_start_t: Array[float] = []
 	var game_paused: bool = false
 	var finished: bool = false
-	## One entry per tick: {t, phase, mode, w, grade, warmup, rescue, coasting, afk, paused,
-	## clamped_by, power, cadence}.
+	## One entry per tick: {t, phase, mode, w, grade, coasting, afk, paused, clamped_by, power,
+	## cadence}.
 	var trace: Array[Dictionary] = []
 	## Every trainer sample as the stack saw it: {t, phase, power_w, cadence_rpm}.
 	var samples: Array[Dictionary] = []
 	var pause_requests: Array[Dictionary] = []
 	var afk_events: Array[Dictionary] = []
-	var rescue_events: Array[Dictionary] = []
 	var gestures: Array[Dictionary] = []
 	## Called with (driver) after every tick, for per-test inputs (course grades, directives).
 	var each_tick: Callable = Callable()
@@ -54,10 +53,6 @@ class Driver:
 		rider.pause_requested.connect(_on_pause_requested)
 		rider.afk_changed.connect(
 			func(on: bool) -> void: afk_events.append({"t": rider.platform_time(), "on": on})
-		)
-		rider.rescue_changed.connect(
-			func(on: bool) -> void:
-				rescue_events.append({"t": rider.platform_time(), "on": on, "phase": phase_index})
 		)
 		mock.sample_received.connect(_on_sample)
 		rider.set_plan(plan)
@@ -72,7 +67,6 @@ class Driver:
 		for g in rider.take_gestures():
 			gestures.append({"t": now, "name": g})
 		var tel := rider.telemetry()
-		var st := rider.governor.status()
 		(
 			trace
 			. append(
@@ -82,8 +76,6 @@ class Driver:
 					"mode": tel.mode,
 					"w": tel.applied_target_w,
 					"grade": tel.applied_grade_pct,
-					"warmup": bool(st.get("warmup_active", false)),
-					"rescue": tel.rescue,
 					"coasting": tel.coasting,
 					"afk": tel.afk,
 					"paused": tel.paused,
@@ -176,13 +168,12 @@ func after_each() -> void:
 	await wait_process_frames(1)
 
 
-func _profile(skip_warmup: bool = false, difficulty: float = 50.0) -> RiderProfile:
+func _profile(difficulty: float = 50.0) -> RiderProfile:
 	var p := RiderProfile.new()
 	p.display_name = "Stack"
 	p.ftp_w = FTP
 	p.cp_w = FTP
 	p.ftp_verified = true
-	p.skip_warmup = skip_warmup
 	p.difficulty_pct = difficulty
 	p.created = true
 	return p
@@ -233,31 +224,28 @@ static func _np(s: Dictionary) -> bool:
 # --- coasting (4.6.4, 7.4) ------------------------------------------------------------------
 
 
-func test_zero_rider_reaches_the_floor_within_3_s_and_pauses_within_10_s_solo() -> void:
+func test_zero_rider_coasts_within_3_s_and_pauses_within_10_s_solo() -> void:
 	var d := _driver("zero", _easy_plan())
 	d.run(30.0)
-	var floor_w := GovernorClamps.floor_w(FTP)
+	var floor_w := GovernorClamps.floor_w()
 	var np_t := d.first_sample_t(0.0, _np)
 	assert_between(np_t, 0.85, 1.2, "the first sample (0 W, 0 rpm) arrives after about 1 s")
-	var before := d.window(np_t, np_t + 3.0 - DT)
-	var above := before.filter(func(e: Dictionary) -> bool: return int(e["w"]) > floor_w)
-	assert_gt(
-		above.size(), 0, "the warm-up target (50% = 100 W) was applied before the coasting rule"
+	var coasting_at := d.window(np_t, 1e9).filter(
+		func(e: Dictionary) -> bool: return bool(e["coasting"])
 	)
-	var at_floor := d.window(np_t, 1e9).filter(
-		func(e: Dictionary) -> bool:
-			return e["mode"] == Wl.ERG and int(e["w"]) == floor_w and bool(e["coasting"])
-	)
-	assert_gt(at_floor.size(), 0)
-	if at_floor.size() > 0:
+	assert_gt(coasting_at.size(), 0)
+	if coasting_at.size() > 0:
 		assert_lte(
-			float(at_floor[0]["t"]),
+			float(coasting_at[0]["t"]),
 			np_t + 3.0 + DT + EPS,
-			"the coasting floor no later than 3 s (+1 tick) after the first not_pedaling sample"
+			"coasting no later than 3 s (+1 tick) after the first not_pedaling sample"
 		)
-	for e in d.window(np_t + 3.0 + DT, 1e9):
-		assert_eq(int(e["w"]), floor_w, "the floor holds at t=%.2f" % float(e["t"]))
-		if int(e["w"]) != floor_w:
+	var coasting_unpaused := d.window(np_t, 1e9).filter(
+		func(e: Dictionary) -> bool: return bool(e["coasting"]) and not bool(e["paused"])
+	)
+	for e in coasting_unpaused:
+		assert_gt(int(e["w"]), floor_w, "coasting keeps the warm-up target at t=%.2f" % e["t"])
+		if int(e["w"]) <= floor_w:
 			break
 	var coasting := d.pause_requests.filter(
 		func(p: Dictionary) -> bool: return p["reason"] == "coasting"
@@ -272,6 +260,7 @@ func test_zero_rider_reaches_the_floor_within_3_s_and_pauses_within_10_s_solo() 
 		)
 	assert_true(d.rider.telemetry().paused)
 	assert_true(d.rider.telemetry().coasting)
+	assert_eq(d.rider.telemetry().applied_target_w, floor_w, "the pause holds the 50 W floor")
 	assert_eq(d.afk_events.size(), 0, "never AFK in SOLO")
 	assert_true(d.game_paused)
 
@@ -281,7 +270,6 @@ func test_rider_who_stops_mid_ride_goes_afk_in_multiplayer_and_comes_back() -> v
 		"erg+cadence_drop:rpm=0,at_s=400,for_s=40", _easy_plan(60.0, 300.0), {"multiplayer": true}
 	)
 	d.run(600.0)
-	var floor_w := GovernorClamps.floor_w(FTP)
 	var np_t := d.first_sample_t(1.0, _np)
 	assert_between(np_t, 399.9, 401.2, "the rider stops at 400 s")
 	var held := d.window(np_t - 5.0, np_t)
@@ -289,12 +277,10 @@ func test_rider_who_stops_mid_ride_goes_afk_in_multiplayer_and_comes_back() -> v
 		held.all(func(e: Dictionary) -> bool: return int(e["w"]) == 120),
 		"riding 60% (120 W) before the stop"
 	)
-	var at_floor := d.window(np_t, np_t + 30.0).filter(
-		func(e: Dictionary) -> bool: return int(e["w"]) == floor_w
+	assert_true(
+		d.window(np_t, np_t + 30.0).all(func(e: Dictionary) -> bool: return int(e["w"]) == 120),
+		"coasting and AFK leave the target alone"
 	)
-	assert_gt(at_floor.size(), 0)
-	if at_floor.size() > 0:
-		assert_lte(float(at_floor[0]["t"]), np_t + 3.0 + DT + EPS, "floor within 3 s (+1 tick)")
 	var on := d.afk_events.filter(func(a: Dictionary) -> bool: return a["on"])
 	assert_eq(on.size(), 1)
 	if on.size() == 1:
@@ -313,107 +299,27 @@ func test_rider_who_stops_mid_ride_goes_afk_in_multiplayer_and_comes_back() -> v
 		assert_between(float(off[0]["t"]), 440.0, 442.5)
 	var end := d.window(595.0, 600.0)
 	assert_true(
-		end.all(func(e: Dictionary) -> bool: return int(e["w"]) == 120 and not bool(e["rescue"])),
-		"back on the plan target after the rescue hold and its ramp"
+		end.all(func(e: Dictionary) -> bool: return int(e["w"]) == 120), "on the plan target"
 	)
 
 
-# --- rescue (4.6.3, 7.4) --------------------------------------------------------------------
+# --- no warm-up (BRIEF 4.6) ----------------------------------------------------------------
 
 
-func test_rescue_on_cadence_collapse_at_or_above_60_pct_and_never_below() -> void:
-	var drops := PackedStringArray()
-	# [phase, after_s]: 53% (warm-up ramp, unarmed), 62.5% (ramp past 60%), 55% RECOVERY,
-	# 80% WORK, exactly 60% WORK, 50% COOLDOWN.
-	var windows := [[0, 60.0], [0, 250.0], [1, 30.0], [2, 30.0], [3, 30.0], [4, 30.0]]
-	for w: Array in windows:
-		drops.append("cadence_drop:rpm=30,at_phase=%d,after_s=%d,for_s=20" % [int(w[0]), int(w[1])])
-	var spec := "erg+" + "+".join(drops)
-	var plan := _finalized(
-		[
-			PlanPhase.erg(Wl.WARMUP, 50.0, 300.0, "Warm-up").with_ramp(65.0),
-			PlanPhase.erg(Wl.RECOVERY, 55.0, 120.0, "Easy"),
-			PlanPhase.erg(Wl.WORK, 80.0, 120.0, "Hard"),
-			PlanPhase.erg(Wl.WORK, 60.0, 120.0, "Tempo"),
-		]
-	)
-	var d := _driver(spec, plan)
-	d.run_to_end()
-	assert_true(d.finished)
-	assert_eq(d.phase_start_t.size(), 5)
-	var expect_rescue := [false, true, false, true, true, false]
-	var rescues := d.rescue_events.filter(func(e: Dictionary) -> bool: return e["on"])
-	assert_eq(rescues.size(), 3, "rescued exactly in the three armed windows: %s" % str(rescues))
-	for i in windows.size():
-		var w: Array = windows[i]
-		var start: float = d.phase_start_t[int(w[0])] + float(w[1])
-		var low_t := d.first_sample_t(
-			start, func(s: Dictionary) -> bool: return float(s["cadence_rpm"]) < 45.0
-		)
-		assert_between(low_t, start, start + 2.5, "window %d: the cadence collapses" % i)
-		var hits := rescues.filter(
-			func(e: Dictionary) -> bool:
-				return float(e["t"]) >= start - EPS and float(e["t"]) <= start + 25.0
-		)
-		var target_w := 0
-		for e in d.window(low_t - 0.5, low_t):
-			target_w = int(e["w"])
-		if expect_rescue[i]:
-			assert_gte(
-				target_w,
-				int(floor(0.6 * FTP)),
-				"window %d: armed (applied %d W >= 60%% FTP)" % [i, target_w]
-			)
-			assert_eq(hits.size(), 1, "window %d: rescue" % i)
-			if hits.size() == 1:
-				assert_between(
-					float(hits[0]["t"]),
-					low_t + 3.0 - EPS,
-					low_t + 3.0 + DT + EPS,
-					"window %d: cadence < 45 rpm for 3 s" % i
-				)
-				var hold := d.window(float(hits[0]["t"]), float(hits[0]["t"]) + 2.0)
-				assert_true(
-					hold.all(
-						func(e: Dictionary) -> bool: return int(e["w"]) == 100 and bool(e["rescue"])
-					),
-					"window %d: 50%% FTP (100 W) during the hold" % i
-				)
-		else:
-			assert_lt(
-				target_w,
-				int(floor(0.6 * FTP)),
-				"window %d: below 60%% (applied %d W)" % [i, target_w]
-			)
-			assert_eq(hits.size(), 0, "window %d: never a rescue below 60%% FTP" % i)
-	var cooldown := d.window(d.phase_start_t[4], 1e9)
-	assert_false(
-		cooldown.any(func(e: Dictionary) -> bool: return bool(e["rescue"])),
-		"no rescue in the cool-down"
-	)
-
-
-# --- warm-up (4.6.8, 7.4) -------------------------------------------------------------------
-
-
-func test_warmup_caps_hold_for_erg_sim_gears_and_haptics() -> void:
-	# A plan the PlanValidator would refuse (80% inside the first 300 s): the governor alone
-	# holds the warm-up limits.
+func test_targets_grades_and_haptics_apply_from_the_first_minute() -> void:
+	# 80% inside the first 300 s, a steep climb with gears and a haptic: all as asked.
 	var plan := (
 		EffortPlan
 		. of(
 			[
-				PlanPhase.erg(Wl.WORK, 80.0, 120.0, "Too hard"),
-				PlanPhase.sim(Wl.WORK, Wl.GRADE_GAME, 60.0, "Climb"),
-				PlanPhase.erg(Wl.WORK, 80.0, 120.0, "Too hard again"),
-				PlanPhase.sim(Wl.WORK, Wl.GRADE_GAME, 60.0, "Climb after warm-up"),
 				PlanPhase.erg(Wl.WORK, 80.0, 120.0, "Hard"),
+				PlanPhase.sim(Wl.WORK, Wl.GRADE_GAME, 60.0, "Climb"),
 			]
 		)
 	)
 	plan.add(PlanValidator.cooldown_phase())
 	plan.cooldown_appended = true
-	var d := _driver("erg", plan, {}, _profile(false, 100.0))
+	var d := _driver("erg", plan, {}, _profile(100.0))
 	var haptics: Array[Dictionary] = []
 	d.each_tick = func(dr: Driver) -> void:
 		var ph := dr.plan.phase(dr.phase_index)
@@ -430,63 +336,21 @@ func test_warmup_caps_hold_for_erg_sim_gears_and_haptics() -> void:
 					)
 				)
 	d.run_to_end()
-	var cap := int(floor(0.65 * FTP))
-	var in_warmup := d.trace.filter(func(e: Dictionary) -> bool: return e["warmup"])
-	assert_gt(in_warmup.size(), int(290.0 / DT))
-	for e in in_warmup:
-		if e["mode"] == Wl.ERG and int(e["w"]) > cap:
-			fail_test("ERG %d W > 65%% FTP in warm-up at t=%.2f" % [int(e["w"]), float(e["t"])])
-			break
-		if (
-			e["mode"] == Wl.SIM
-			and (float(e["grade"]) < -2.0 - EPS or float(e["grade"]) > 3.0 + EPS)
-		):
-			fail_test(
-				(
-					"SIM grade %.2f%% outside -2..+3 in warm-up at t=%.2f"
-					% [float(e["grade"]), float(e["t"])]
-				)
-			)
-			break
-	var capped := in_warmup.filter(
-		func(e: Dictionary) -> bool:
-			return (
-				e["mode"] == Wl.ERG
-				and int(e["w"]) == cap
-				and (e["clamped_by"] as Array).has(Wl.CLAMP_WARMUP)
-			)
+	var hard := d.window(10.0, d.phase_start_t[1])
+	assert_true(
+		hard.all(func(e: Dictionary) -> bool: return int(e["w"]) == 160),
+		"80% (160 W) from the start"
 	)
-	assert_gt(capped.size(), 0, "80% was capped at 65% (130 W)")
-	var steep := in_warmup.filter(
-		func(e: Dictionary) -> bool:
-			return e["mode"] == Wl.SIM and absf(float(e["grade"]) - 3.0) < EPS
-	)
-	assert_gt(steep.size(), 0, "8% (plus 6 gears) was held at +3%")
-	var ended := d.trace.filter(func(e: Dictionary) -> bool: return not e["warmup"])
-	assert_gt(ended.size(), 0)
-	if ended.size() > 0:
-		assert_between(
-			float(ended[0]["t"]), 300.0, 302.5, "5 minutes from the first pedal stroke (~1 s)"
-		)
-	assert_eq(haptics.size(), 2)
-	if haptics.size() == 2:
-		assert_true(bool(haptics[0]["refused"]))
-		assert_eq(haptics[0]["reason"], Wl.REFUSE_HAPTIC_WARMUP, "no haptics in warm-up")
-		assert_false(
-			bool(haptics[1]["refused"]), "after warm-up the haptic applies: %s" % str(haptics[1])
-		)
-	var climb := d.window(d.phase_start_t[3], d.phase_start_t[4]).filter(
-		func(e: Dictionary) -> bool: return e["mode"] == Wl.SIM and not e["warmup"]
+	assert_eq(haptics.size(), 1)
+	if haptics.size() == 1:
+		assert_false(bool(haptics[0]["refused"]), "the haptic applies: %s" % str(haptics[0]))
+	var climb := d.window(d.phase_start_t[1], d.phase_start_t[2]).filter(
+		func(e: Dictionary) -> bool: return e["mode"] == Wl.SIM
 	)
 	assert_gt(
 		climb.map(func(e: Dictionary) -> float: return float(e["grade"])).max(),
-		3.0 + EPS,
-		"after warm-up the climb is steeper than +3%"
-	)
-	var hard := d.window(d.phase_start_t[4], d.phase_start_t[5])
-	assert_true(
-		hard.any(func(e: Dictionary) -> bool: return int(e["w"]) == 160),
-		"80% (160 W) after warm-up"
+		8.0 + EPS,
+		"the climb (8% plus 6 gears) is steeper than the course"
 	)
 
 
@@ -518,7 +382,7 @@ func test_surge_profile_fires_every_erg_surge_through_the_rider() -> void:
 # --- reconnect resync (4.4) -------------------------------------------------------------------
 
 
-func test_reconnect_restores_erg_through_the_entry_and_slew() -> void:
+func test_reconnect_restores_erg_through_the_entry() -> void:
 	var d := _driver("erg", _easy_plan(60.0, 300.0))
 	d.run(400.0)
 	assert_eq(d.mock.commanded_target_w, 120)
@@ -540,15 +404,6 @@ func test_reconnect_restores_erg_through_the_entry_and_slew() -> void:
 		return
 	assert_gte(float(first_erg[0]["t"]) - t0, 0.5 - EPS, "after the flow's write slot")
 	assert_lte(int(first_erg[0]["w"]), 120, "the entry never above the plan target")
-	var prev_w := int(first_erg[0]["w"])
-	var prev_t := float(first_erg[0]["t"])
-	for c in first_erg:
-		if int(c["w"]) != prev_w:
-			assert_lte(
-				float(int(c["w"]) - prev_w), 30.0 * (float(c["t"]) - prev_t) + 1.0, "slew 30 W/s"
-			)
-			prev_w = int(c["w"])
-			prev_t = float(c["t"])
 	assert_eq(d.mock.commanded_target_w, 120, "the plan target again")
 	assert_eq(d.rider.telemetry().phase_index, 1, "same phase")
 
