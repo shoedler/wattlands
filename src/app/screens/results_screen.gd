@@ -1,8 +1,9 @@
 class_name AppResultsScreen
 extends AppScreen
-## Results (BRIEF 3.6, 3.8): the GameResults grade, per-rider rows (kJ, average W and %FTP, NP,
-## time in band), each rider's custom stats as a wrapped line (so a long stats line never widens
-## the grid, W3 ZIH-1), team stats, XP and the local rider's new unlocks (named by
+## Results (BRIEF 3.6, 3.8): the GameResults grade, per-rider rows (kJ, kcal, average W and %FTP,
+## NP, time in band; kcal from kJ through RideTotals.kcal_from_kj, the HUD's conversion), each
+## rider's custom stats as a wrapped line (so a long stats line never widens the grid, W3 ZIH-1),
+## team stats, XP and the local rider's new unlocks (named by
 ## <GAME_ID>_UNLOCK_<ID> when the game has that string, else the id; W3 ZIH-8); the local rider's
 ## average W/kg when they opted in (profile show_wkg, computed here from the local weight and never
 ## sent; BRIEF 3.3, W3 PROF-5); where the ride was saved; Upload to Strava (pedal-scan selectable)
@@ -129,7 +130,8 @@ func _build() -> void:
 				[
 					"%.0f" % float(me.get("kj", 0.0)),
 					"%.0f" % float(me.get("avg_power_w", 0.0)),
-					"%.0f" % float(me.get("time_in_band_pct", 0.0))
+					"%.0f" % float(me.get("time_in_band_pct", 0.0)),
+					str(kcal_of(me))
 				]
 			),
 			AppStyle.FONT_NUMBER,
@@ -236,12 +238,13 @@ static func grade_color(grade: String) -> Color:
 func _build_rows() -> GridContainer:
 	var g := GridContainer.new()
 	g.name = "Rows"
-	g.columns = 7
+	g.columns = 8
 	g.add_theme_constant_override("h_separation", 28)
 	g.add_theme_constant_override("v_separation", 6)
 	for key: String in [
 		"APP_COL_RIDER",
 		"APP_COL_KJ",
+		"APP_COL_KCAL",
 		"APP_COL_AVG_W",
 		"APP_COL_FTP",
 		"APP_COL_NP",
@@ -256,6 +259,7 @@ func _build_rows() -> GridContainer:
 			name_text += "  ★%d" % row_unlocks.size()
 		g.add_child(AppStyle.label(name_text, AppStyle.FONT_BODY))
 		g.add_child(AppStyle.label("%.0f" % float(row.get("kj", 0.0)), AppStyle.FONT_BODY))
+		g.add_child(AppStyle.label(str(kcal_of(row)), AppStyle.FONT_BODY))
 		g.add_child(AppStyle.label("%.0f" % float(row.get("avg_power_w", 0.0)), AppStyle.FONT_BODY))
 		g.add_child(
 			AppStyle.label("%.0f%%" % float(row.get("avg_ftp_pct", 0.0)), AppStyle.FONT_BODY)
@@ -396,6 +400,11 @@ static func _cap(l: Label, lines: int) -> void:
 		l.text_overrun_behavior = (
 			TextServer.OVERRUN_TRIM_ELLIPSIS if lines >= 0 else TextServer.OVERRUN_NO_TRIMMING
 		)
+
+
+## The whole kcal of a results row's work (RideTotals' conversion, as the HUD and the FIT use).
+static func kcal_of(row: Dictionary) -> int:
+	return RideTotals.kcal_from_kj(float(row.get("kj", 0.0)))
 
 
 ## "2.8 W/kg" for the local row when the rider opted in (show_wkg) and has a weight; "" otherwise.
