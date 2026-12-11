@@ -253,7 +253,7 @@
      "mode": "ERG",
      "applied_pct": 50,
      "clamped_by": [
-      "warmup"
+      "floor"
      ]
     },
     {
@@ -511,7 +511,7 @@
      "mode": "ERG",
      "applied_pct": 50,
      "clamped_by": [
-      "warmup"
+      "floor"
      ]
     },
     {
@@ -661,7 +661,7 @@
      "mode": "ERG",
      "applied_pct": 50,
      "clamped_by": [
-      "warmup"
+      "floor"
      ]
     },
     {
@@ -692,7 +692,7 @@
     "target_pct": 62
    },
    "clamped_by": [
-    "warmup"
+    "floor"
    ],
    "refused": false,
    "reason": "",
@@ -716,8 +716,7 @@
     "target_pct": 63.5
    },
    "clamped_by": [
-    "slew",
-    "warmup"
+    "switch_ramp"
    ],
    "refused": false,
    "reason": "",

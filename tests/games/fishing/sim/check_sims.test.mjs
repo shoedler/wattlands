@@ -47,7 +47,7 @@ function roamReport() {
     directives: [
       { id: 1, peer: 1, t: 10, kind: 'course_grade', requested: { grade_pct: 2.1 }, accepted: true, applied: null },
       { id: 2, peer: 1, t: 318, kind: 'replan', requested: { plan: {} }, accepted: true, applied: null },
-      { id: 3, peer: 1, t: 330, kind: 'request', requested: { ...erg(64), id: 3 }, accepted: true, applied: { clamped_by: ['slew'], refused: false, phase_index: 2, applied: { target_w: 128 } } },
+      { id: 3, peer: 1, t: 330, kind: 'request', requested: { ...erg(64), id: 3 }, accepted: true, applied: { clamped_by: [], refused: false, phase_index: 2, applied: { target_w: 128 } } },
       { id: 4, peer: 1, t: 500, kind: 'course_grade', requested: { grade_pct: 0 }, accepted: true, applied: null },
     ],
     directives_unmatched: [],
@@ -87,8 +87,9 @@ test('request shapes, clamps and grades', () => {
   assert.deepEqual(requestShapeProblems({ haptic_pull: 50, duration_s: 2, reason: 'surge', source: 'fishing' }), []);
   assert.ok(requestShapeProblems({ haptic_pull: 80, duration_s: 2, reason: 'surge', source: 'fishing' }).some((p) => /haptic_pull/.test(p)));
   assert.ok(requestShapeProblems({ haptic_pull: 50, duration_s: 2, reason: 'surge', source: 'fishing', mode: 'ERG' }).some((p) => /keys/.test(p)));
-  assert.deepEqual(clampProblems(['slew', 'switch_ramp', 'grade_range']), []);
-  assert.match(clampProblems(['long_phase'])[0], /forbidden/);
+  assert.deepEqual(clampProblems(['floor', 'switch_ramp', 'grade_range']), []);
+  assert.match(clampProblems(['ceiling'])[0], /forbidden/);
+  for (const gone of ['slew', 'long_phase', 'unverified', 'warmup', 'rescue']) assert.match(clampProblems([gone])[0], /not an allowed rule/);
   assert.equal(gradeOf({ requested: { grade_pct: 1.5 } }), 1.5);
   assert.equal(median([3, 1, 2]), 2);
 });
@@ -131,14 +132,14 @@ const surge = (id, t, outcome) => ({
   applied: outcome.applied,
 });
 
-test('ALL wants surge pulls applied, or dropped only for a 4.6.6 reason', () => {
+test('ALL wants surge pulls applied, or dropped only for haptics off or an unsafe rider', () => {
   const r = roamReport();
   const pulled = { clamped_by: ['haptic_intensity'], refused: false, phase_index: 2, applied: { haptic_pull_s: 2, haptic_pull_pct: 35, haptic_pull_w: 70 } };
   r.directives.push(surge(20, 340, { applied: pulled }));
-  r.directives.push(surge(21, 345, { applied: { clamped_by: [], refused: true, reason: 'haptic_cooldown' } }));
+  r.directives.push(surge(21, 345, { applied: { clamped_by: [], refused: true, reason: 'haptics_off' } }));
   r.directives.push(surge(22, 346, { accepted: false, reason: 'haptic_pull_unsafe', applied: null }));
   r.trace[1].push({ t: 341, game_t: 341, clamped_by: ['haptic_intensity', 'haptic_pull'] });
-  assert.deepEqual(cs.runProblems('x', r), [], 'applied, cooldown, unsafe; the pull row is noted');
+  assert.deepEqual(cs.runProblems('x', r), [], 'applied, haptics off, unsafe; the pull row is noted');
   const all = cs.checkAll({ x: r });
   assert.equal(all.ok, true, all.probs.join(' | '));
   assert.match(all.info, /1\/3 surge pulls applied/);
@@ -146,15 +147,19 @@ test('ALL wants surge pulls applied, or dropped only for a 4.6.6 reason', () => 
   const bad = roamReport();
   bad.directives.push(surge(30, 340, { applied: { clamped_by: [], refused: true, reason: 'haptic_pull_in_sim' } }));
   bad.directives.push(surge(31, 360, { applied: { ...pulled, applied: { haptic_pull_s: 4, haptic_pull_pct: 60 } } }));
-  bad.directives.push(surge(32, 380, { applied: { ...pulled, clamped_by: ['haptic_pull', 'limit_105'] } }));
+  bad.directives.push(surge(32, 380, { applied: { ...pulled, clamped_by: ['haptic_pull', 'ceiling'] } }));
+  bad.directives.push(surge(33, 390, { applied: { ...pulled, clamped_by: ['haptic_pull', 'limit_105'] } }));
+  bad.directives.push(surge(34, 400, { applied: { clamped_by: [], refused: true, reason: 'haptic_cooldown' } }));
   const probs = cs.runProblems('x', bad).join(' | ');
   assert.match(probs, /surge pull refused \(haptic_pull_in_sim\)/);
   assert.match(probs, /haptic_pull_s 4/);
   assert.match(probs, /haptic_pull_pct 60/);
-  assert.match(probs, /limit_105 \(forbidden\)/);
+  assert.match(probs, /ceiling \(forbidden\)/);
+  assert.match(probs, /limit_105 \(not an allowed rule\)/, 'the duration limits are gone');
+  assert.match(probs, /surge pull refused \(haptic_cooldown\)/, 'the haptic cooldown is gone');
 
   const none = roamReport();
-  none.directives.push(surge(40, 340, { applied: { clamped_by: [], refused: true, reason: 'haptic_cooldown' } }));
+  none.directives.push(surge(40, 340, { applied: { clamped_by: [], refused: true, reason: 'haptics_off' } }));
   assert.match(cs.checkAll({ x: none }).probs.join(' | '), /no surge pull applied \(1 sent\)/);
 });
 
@@ -193,18 +198,21 @@ test('R3 flags a bot that never fished and a lopsided strategy', () => {
   assert.match(res.probs.join('\n'), /bot 1 \(small\) landed nothing/);
 });
 
-test('R5 passes 0.85 x the target and fails a haptic to slot 1', () => {
+test('R5 passes the target as given for an unverified FTP and fails a haptic to slot 1', () => {
   const r = roamReport();
   r.slots.push({ slot: 1, peer: 2, ftp: 200, is_bot: false });
-  r.directives[2].applied = { clamped_by: ['unverified'], refused: false, phase_index: 2, applied: { target_w: 163 } };
+  r.directives[2].applied = { clamped_by: [], refused: false, phase_index: 2, applied: { target_w: 192 } };
   let res = cs.checkR5({ r5_roam30_unverified: r });
   assert.equal(res.ok, true, res.probs.join('\n'));
   r.directives.push({ id: 11, peer: 2, t: 425, kind: 'request', requested: { mode: 'SIM', haptic: 3, duration_s: 5, reason: 'last_run', source: 'fishing' }, accepted: true, applied: { clamped_by: [], refused: false } });
-  r.directives[2].applied.applied.target_w = 192;
+  r.directives[2].applied.applied.target_w = 163;
   res = cs.checkR5({ r5_roam30_unverified: r });
-  const text = res.probs.join('\n');
+  let text = res.probs.join('\n');
   assert.match(text, /haptic for the opted-out rider/);
-  assert.match(text, /applied 192 W/);
+  assert.match(text, /applied 163 W/, 'the old 0.85 factor is gone');
+  r.directives[2].applied = { clamped_by: ['unverified'], refused: false, phase_index: 2, applied: { target_w: 163 } };
+  text = cs.checkR5({ r5_roam30_unverified: r }).probs.join('\n');
+  assert.match(text, /has an unverified clamp/);
 });
 
 test('D compares the deterministic hashes', () => {

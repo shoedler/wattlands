@@ -63,7 +63,7 @@ func test_grouper_pull_changes_hold_above_105_inside_its_range() -> void:
 	assert_eq(res["fails"], [] as Array[String])
 	assert_gt(int(res["pulls"]), 3)
 	assert_gt(float(res["above105"]), slot.min_s * 0.5, "most of the fight above 105 %")
-	assert_lte(float(res["above105"]), PlanValidator.LIMIT_105_S + 0.05)
+	assert_lte(float(res["above105"]), FishingConst.LIMIT_105_S + 0.05)
 
 
 func test_base_60_directives_stay_at_or_below_100() -> void:

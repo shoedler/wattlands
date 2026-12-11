@@ -84,7 +84,7 @@ func test_the_giant_grouper_holds_105_to_110_for_at_most_300_s() -> void:
 		var slot := FishingPreroll.roam_slot(def, w, 0, FishingRandom.derive(k, 1, 2), 0.0)
 		assert_between(slot.base_pct, 105.0, 110.0, "w %.2f" % w)
 		assert_eq(slot.hold_above_105, slot.base_pct > 105.0, "holds whenever above 105")
-		assert_lte(slot.max_s, PlanValidator.LONG_PHASE_S, "never longer than 300 s above 105 %")
+		assert_lte(slot.max_s, FishingConst.LONG_PHASE_S, "never longer than 300 s above 105 %")
 		assert_between(slot.t_nom_s, 180.0, 270.0, "3-4.5 min")
 		assert_lte(slot.range_hi, FishingConst.SELF_CAP_PCT)
 
@@ -200,7 +200,7 @@ func test_the_species_table_covers_every_zone_and_grows_out_to_sea() -> void:
 		assert_eq(d.label, "FISHING_SPECIES_" + id.to_upper())
 		for z in d.zones:
 			zone_kg[z] = maxf(float(zone_kg.get(z, 0.0)), d.kg_hi)
-		if d.max_s > PlanValidator.LONG_PHASE_S:
+		if d.max_s > FishingConst.LONG_PHASE_S:
 			assert_lte(d.pull_hi, 105.0, "%s: a long phase stays <= 105 %%" % id)
 	for z in ["shallows", "reef", "shelf", "deep", "abyss"]:
 		assert_true(zone_kg.has(z), "%s has fish" % z)
@@ -285,7 +285,7 @@ func test_the_big_game_biome_holds_only_tuna_and_grouper_inside_the_plan_rules()
 		var d: FishingSpeciesDef = c.species[id]
 		if d.zones.has("bluewater"):
 			in_biome.append(id)
-			if d.max_s > PlanValidator.LONG_PHASE_S:
+			if d.max_s > FishingConst.LONG_PHASE_S:
 				assert_lte(d.pull_hi, 105.0, "%s: a long phase stays <= 105 %%" % id)
 	assert_eq(in_biome, ["tuna", "grouper"] as Array[String])
 	assert_true(c.species["grouper"].near_floor, "the grouper holds the floor of the biome")

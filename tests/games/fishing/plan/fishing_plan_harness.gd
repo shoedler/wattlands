@@ -120,7 +120,7 @@ static func slot_failures(
 	if s.range_lo < s.base_pct * (1.0 - a) - EPS or s.range_hi < s.base_pct * (1.0 + a) - EPS:
 		if s.range_hi < top - EPS:
 			f.append("%s: range narrower than base +- a" % at)
-	if s.max_s > PlanValidator.LONG_PHASE_S and s.range_hi > FishingConst.LONG_PHASE_CAP_PCT + EPS:
+	if s.max_s > FishingConst.LONG_PHASE_S and s.range_hi > FishingConst.LONG_PHASE_CAP_PCT + EPS:
 		f.append("%s: range top %.2f > 105 in a phase over 300 s" % [at, s.range_hi])
 	var want_min := maxf(floorf(FishingConst.FIGHT_MIN_FRAC * s.t_nom_s), FishingConst.FIGHT_MIN_S)
 	if absf(s.min_s - want_min) > EPS:
@@ -176,7 +176,7 @@ static func _run_failures(
 	if n == 0 and def.run_kind == FishingSpeciesDef.RUN_RUN and def.runs_lo > 0:
 		f.append("%s: %s rolled no runs" % [at, s.species])
 	var cap := top
-	if s.max_s > PlanValidator.LONG_PHASE_S:
+	if s.max_s > FishingConst.LONG_PHASE_S:
 		cap = minf(cap, FishingConst.LONG_PHASE_CAP_PCT)
 	for k in n:
 		var pk := s.run_peak_pct(k)
@@ -307,7 +307,7 @@ static func roam_failures(
 		if slot.range_hi > FishingConst.LONG_PHASE_CAP_PCT + 1.0e-6:
 			acc += slot.max_s
 		var at := "%s seed %d bite %d %s" % [c.trip.id, seed, b, id]
-		if slot.max_s > PlanValidator.LONG_PHASE_S and slot.range_hi > 105.0 + EPS:
+		if slot.max_s > FishingConst.LONG_PHASE_S and slot.range_hi > 105.0 + EPS:
 			f.append("%s: above 105 %% in a phase over 300 s" % at)
 		t += rng.range_f(5.0, 200.0)
 		var tail := FishingPlanBuilder.fight_tail(slot, FishingPlanBuilder.roam_max_s(play, t))
@@ -443,7 +443,7 @@ static func run_fight(
 		f.append("%s: %.2f s above 105 %% in one run" % [at, run_above])
 	if fight_above > FishingConst.FIGHT_MAX_ABOVE_105_S + DT and not slot.hold_above_105:
 		f.append("%s: %.2f s above 105 %% in the fight" % [at, fight_above])
-	if fight_above > PlanValidator.LIMIT_105_S + DT:
+	if fight_above > FishingConst.LIMIT_105_S + DT:
 		f.append("%s: %.2f s above 105 %%, more than BRIEF 4.6.1 allows" % [at, fight_above])
 	return {"fails": f, "sent": sent, "runs": runs, "pulls": pulls, "above105": fight_above}
 

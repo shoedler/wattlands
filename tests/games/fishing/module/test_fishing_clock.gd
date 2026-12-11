@@ -107,7 +107,7 @@ func test_an_invalid_replan_is_refused_and_keeps_the_plan() -> void:
 	var c := F.clock_for(g)
 	var d := g.ctx.directives as F.Directives
 	c.run(306.0)
-	var bad := EffortPlan.of([PlanPhase.erg(Wl.WORK, 120, 400, "too long").with_open(30, 400)])
+	var bad := EffortPlan.of([PlanPhase.erg(Wl.WORK, 120, 400, "open").with_open(90, 30)])
 	assert_false(d.replan(1, bad))
 	assert_eq(d.refused_replans.size(), 1)
 	assert_eq(d.replans, [])

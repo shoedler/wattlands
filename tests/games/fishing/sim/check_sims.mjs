@@ -23,13 +23,12 @@
 //
 // Every run (ALL): completed; no plan warnings; every directive accepted; each request is a
 // Fishing ERG pull/run/jump inside its phase's range_pct (or the Landing's haptic, or a surge's
-// +50 % FTP 2 s haptic pull) and is applied clamped only by the allowed rules (never ceiling,
-// long_phase, limit_105, limit_120); a surge's pull is applied (<= 3 s, <= +50 % FTP) or dropped
-// only for haptics off, warm-up, the haptic cooldown or an unsafe rider, and the matrix applies at
-// least one when it sends any; every trace row likewise (haptic_pull noted: the pull may sit
-// above 105 % in a long phase); every course grade 0..3 % and only in a Free Roam SIM game phase; every ERG phase
-// of the final plans obeys BRIEF 4.6.1 (longer than 300 s: <= 105 %); events valid; snapshots
-// <= 2 KB; one FIT per human slot.
+// +50 % FTP 2 s haptic pull) and is applied clamped only by the allowed rules (never the trainer
+// maximum); a surge's pull is applied as asked (<= 3 s, <= +50 % FTP) or dropped only for haptics
+// off or an unsafe rider, and the matrix applies at least one when it sends any; every trace row
+// likewise (haptic_pull noted); every course grade 0..3 % and only in a Free Roam SIM game phase;
+// every ERG phase of the final plans keeps the game's own design (longer than 300 s: <= 105 %,
+// none above 110 %); events valid; snapshots <= 2 KB; one FIT per human slot.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -64,7 +63,7 @@ export const DEFAULT_SEEDS = [1, 2, 3, 4, 5];
 export const STRATEGY_EFFORT = { vibe: 0.55, small: 0.75, mixed: 0.85, big: 1.0 };
 export const W1 = { tuna: 4, fightMin: 240, fightMax: 420 };
 export const W3 = { riders: 3, cooldownByS: 135 };
-export const R5 = { ftp: [300, 200], factor: 0.85, tolW: 1.5, hapticsOffPeer: 2 };
+export const R5 = { ftp: [300, 200], tolW: 1.5, hapticsOffPeer: 2 };
 export const R6 = { peer: 2, at: 900, forS: 60 };
 export const TOL_S = 0.051;
 const ROAM_LABELS = new Set(['FISHING_PHASE_DRIVE_OUT', 'FISHING_PHASE_ROAM']);
@@ -278,7 +277,7 @@ export function checkR4(reports) {
 }
 
 export function checkR5(reports) {
-  const title = 'roam_30 unverified FTPs (x0.85) at 300 and 200 W, no haptic to the opted-out rider';
+  const title = 'roam_30 unverified FTPs at 300 and 200 W planned as given, no haptic to the opted-out rider';
   const name = 'r5_roam30_unverified';
   const r = reports[name];
   if (!r) return skip('R5', title, `no ${name} report`);
@@ -290,11 +289,11 @@ export function checkR5(reports) {
     if ((req.mode === 'SIM' || isSurge(req)) && String(d.peer) === String(R5.hapticsOffPeer)) probs.push(`${name}: a haptic for the opted-out rider at ${fmt(d.t)}`);
     if (req.mode !== 'ERG' || !isObj(d.applied)) continue;
     const clamps = d.applied.clamped_by ?? [];
-    if (!clamps.includes('unverified')) probs.push(`${name}: #${d.id} has no unverified clamp`);
+    if (clamps.includes('unverified')) probs.push(`${name}: #${d.id} has an unverified clamp (an unverified FTP is used as given)`);
     const ftp = R5.ftp[Number(d.peer) - 1];
-    const want = Math.floor((req.target_pct / 100) * ftp * R5.factor);
+    const want = Math.max(50, Math.floor((req.target_pct / 100) * ftp));
     const got = Number(d.applied.applied?.target_w ?? NaN);
-    if (clamps.length === 1 && Math.abs(got - want) > R5.tolW) probs.push(`${name}: #${d.id} applied ${got} W for ${fmt(req.target_pct)} % of ${ftp} W (want ${want})`);
+    if (clamps.length === 0 && Math.abs(got - want) > R5.tolW) probs.push(`${name}: #${d.id} applied ${got} W for ${fmt(req.target_pct)} % of ${ftp} W (want ${want})`);
     n += 1;
   }
   if (n === 0) probs.push(`${name}: no ERG request`);
