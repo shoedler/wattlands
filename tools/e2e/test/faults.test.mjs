@@ -9,7 +9,7 @@ for (const [fault, name, pattern] of [
   ['push_error', 'script_errors', /ERROR: something went wrong/],
   ['desync', 'desync', /desync warning/],
   ['event_mismatch', 'same_events', /client1: event \d+ differs/],
-  ['warmup', 'warmup_limits', /above 65%/],
+  ['floor', 'trainer_limits', /below the 50 W floor/],
   ['double_upload', 'strava_upload', /2 uploads/],
   ['state', 'final_state', /score/],
   ['host_exit', 'peers_exit', /host exited with 1/],

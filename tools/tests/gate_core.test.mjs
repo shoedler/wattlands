@@ -1276,13 +1276,13 @@ describe('the real checkers under the real manifest', () => {
 
   test("files others write in this run are line-pinned, never whole, and their pinned lines can't go", () => {
     const lineEdit = (file, a, b = '') => checkPinContent({ pins: { lines: pins.lines }, read: withEdit(file, swapOne(a, b)) });
-    for (const f of ['addons/wattlands/core/settings.gd', 'addons/wattlands/sdk/game_host.gd', 'src/app/session_launcher.gd', 'addons/wattlands/sdk/game_sim_runner.gd', 'tests/games/tank/sim/run_sims.sh', 'tests/games/siege/sim/run_sims.sh', 'tests/games/fishing/sim/run_sims.sh']) {
+    for (const f of ['addons/wattlands/core/settings.gd', 'addons/wattlands/sdk/game_host.gd', 'tests/games/tank/sim/run_sims.sh', 'tests/games/siege/sim/run_sims.sh', 'tests/games/fishing/sim/run_sims.sh']) {
       assert.equal(pins.files[f], undefined, `${f} has other writers`);
       assert.ok(pins.lines.some((e) => e.file === f), `${f} has no line pin`);
     }
     assert.match(lineEdit('addons/wattlands/core/settings.gd', 'var c := clampf(f, float(lim[0]), float(lim[1]))', 'var c := f')[0], /line pin: .*settings\.gd/);
     assert.match(lineEdit('addons/wattlands/sdk/game_host.gd', 'bus.panic_requested.connect(_on_panic)', 'pass')[0], /line pin: .*game_host\.gd/);
-    assert.match(lineEdit('addons/wattlands/sdk/game_sim_runner.gd', '"skip_warmup": false', '"skip_warmup": true')[0], /line pin/);
+    assert.match(lineEdit('addons/wattlands/core/settings.gd', '"grade_max_pct": [0.0, 327.67],', '"grade_max_pct": [0.0, 999.0],')[0], /line pin/);
     assert.match(lineEdit('tests/games/tank/sim/run_sims.sh', 'TANK_SEEDS:-1 2 3', 'TANK_SEEDS:-1')[0], /line pin/);
     assert.match(lineEdit('tests/games/siege/sim/run_sims.sh', 'exit "$status"', 'exit 0')[0], /line pin/);
     assert.match(lineEdit('tests/games/fishing/sim/run_sims.sh', 'node tests/games/fishing/sim/check_sims.mjs "${args[@]}"', 'true')[0], /line pin/);
@@ -1327,7 +1327,7 @@ describe('the real checkers under the real manifest', () => {
     const settings = 'addons/wattlands/core/settings.gd';
     const grow = withEdit(settings, (text) => `${text}\nconst BUS_DB := 0.0\n`);
     assert.deepEqual(checkPins({ pins: p, read: grow }), []);
-    assert.match(checkPins({ pins: p, read: withEdit(settings, swapOne('[0.0, 16.0]', '[0.0, 30.0]')) })[0], /line pin/);
+    assert.match(checkPins({ pins: p, read: withEdit(settings, swapOne('[0.0, 327.67]', '[0.0, 400.0]')) })[0], /line pin/);
   });
 
   test('run_tests.mjs: a new node suite passes; any other edit fails', () => {
@@ -1355,10 +1355,10 @@ describe('the real checkers under the real manifest', () => {
   });
 
   test('thresholds, helpers and callers are pinned, not only the named functions', () => {
-    assert.match(edited(TANK, swapOne('export const TOTAL_GRADE_MAX_PCT = 16;', 'export const TOTAL_GRADE_MAX_PCT = 99;')).join(), /TOTAL_GRADE_MAX_PCT: changed/);
-    assert.match(edited(TANK, swapOne('export const FIRST_ERG_MAX_PCT = 65;', 'export const FIRST_ERG_MAX_PCT = 100;')).join(), /FIRST_ERG_MAX_PCT: changed/);
+    assert.match(edited(TANK, swapOne('export const RANGE_GRADE_MAX_PCT = 10;', 'export const RANGE_GRADE_MAX_PCT = 99;')).join(), /RANGE_GRADE_MAX_PCT: changed/);
+    assert.match(edited(TANK, swapOne('export const FLOOR_W = 50;', 'export const FLOOR_W = 0;')).join(), /FLOOR_W: changed/);
     assert.match(edited(TANK, swapOne('export const DEFAULT_SEEDS = [1, 2, 3];', 'export const DEFAULT_SEEDS = [1];')).join(), /DEFAULT_SEEDS: a pinned entry/);
-    assert.match(edited(SIEGE, swapOne('export const WARMUP_MAX_PCT = 65;', 'export const WARMUP_MAX_PCT = 100;')).join(), /WARMUP_MAX_PCT: changed/);
+    assert.match(edited(SIEGE, swapOne('export const FLOOR_W = 50;', 'export const FLOOR_W = 0;')).join(), /FLOOR_W: changed/);
     assert.ok(pins.blocks.some((b) => b.file === FISHING && b.function === 'runProblems'), "checkAll's own rules");
     assert.ok(pins.blocks.some((b) => b.file === TANK && b.function === 'humanPeers'), 'an empty list here would switch off every rule');
     assert.ok(pins.blocks.some((b) => b.file === TANK && b.function === 'runChecks'));

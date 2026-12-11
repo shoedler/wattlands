@@ -121,38 +121,38 @@ test('checkFinalState: tolerance, per-peer keys, missing state', () => {
   assert.equal(C.checkFinalState({ host: null }).ok, false);
 });
 
-test('checkWarmup: ERG <= 65% FTP and SIM grade -2..+3', () => {
+test('checkTrainerLimits: ERG whole watts at or above 50 W, SIM grade inside the FTMS range', () => {
   const good = [
-    { t: 0, mode: 'ERG', applied_pct: 50 },
-    { t: 1, mode: 'ERG', applied_pct: 65 },
-    { t: 2, mode: 'SIM', applied_grade_pct: -2 },
-    { t: 3, mode: 'SIM', applied_grade_pct: 3 },
+    { t: 0, mode: 'ERG', applied_target_w: 50 },
+    { t: 1, mode: 'ERG', applied_target_w: 1200 },
+    { t: 2, mode: 'SIM', applied_grade_pct: -12 },
+    { t: 3, mode: 'SIM', applied_grade_pct: 25 },
     { t: 4, mode: 'OFF' },
   ];
-  const r = C.checkWarmup(good);
+  const r = C.checkTrainerLimits(good);
   assert.equal(r.ok, true, r.violations.join('\n'));
   assert.equal(r.erg, 2);
   assert.equal(r.sim, 2);
-  assert.equal(C.checkWarmup([{ t: 0, mode: 'ERG', applied_pct: 65.5 }]).ok, false);
-  assert.equal(C.checkWarmup([{ t: 0, mode: 'SIM', applied_grade_pct: 3.2 }]).ok, false);
-  assert.equal(C.checkWarmup([{ t: 0, mode: 'SIM', applied_grade_pct: -2.5 }]).ok, false);
-  assert.match(C.checkWarmup([{ t: 0, mode: 'ERG' }]).violations[0], /without applied_pct/);
-  assert.match(C.checkWarmup([]).violations[0], /no trace/);
-  const dir = [{ id: 4, applied: { target_pct: 70 }, clamped_by: [] }, { id: 5, refused: true, reason: 'x', applied: { target_pct: 99 } }];
-  const d = C.checkWarmup(good, dir);
+  assert.equal(C.checkTrainerLimits([{ t: 0, mode: 'ERG', applied_target_w: 49 }]).ok, false);
+  assert.equal(C.checkTrainerLimits([{ t: 0, mode: 'ERG', applied_target_w: 120.5 }]).ok, false);
+  assert.equal(C.checkTrainerLimits([{ t: 0, mode: 'SIM', applied_grade_pct: 400 }]).ok, false);
+  assert.match(C.checkTrainerLimits([{ t: 0, mode: 'ERG' }]).violations[0], /without applied_target_w/);
+  assert.match(C.checkTrainerLimits([]).violations[0], /no trace/);
+  const dir = [{ id: 4, applied: { target_w: 30 }, clamped_by: [] }, { id: 5, refused: true, reason: 'x', applied: { target_w: 10 } }];
+  const d = C.checkTrainerLimits(good, dir);
   assert.equal(d.ok, false);
   assert.equal(d.violations.length, 1);
   assert.match(d.violations[0], /id=4/);
-  assert.equal(C.checkWarmup(good, [{ id: 6, applied: { grade_pct: 4 }, clamped_by: [] }]).ok, false);
+  assert.equal(C.checkTrainerLimits(good, [{ id: 6, applied: { grade_pct: -400 }, clamped_by: [] }]).ok, false);
 });
 
 test('checkDirectives: every record clamped or refused with a reason', () => {
   const host = { peer_id: 1, directives: [
     { id: 1, peer: 1, applied: { target_pct: 60 }, clamped_by: [] },
-    { id: 2, peer: 2, applied: { target_pct: 60 }, clamped_by: ['warmup'] },
+    { id: 2, peer: 2, applied: { target_pct: 60 }, clamped_by: ['ceiling'] },
     { id: 3, peer: -1, applied: {}, clamped_by: [] },
   ] };
-  const client1 = { peer_id: 2, directives: [{ id: 2, applied: { target_pct: 60 }, clamped_by: ['warmup'] }] };
+  const client1 = { peer_id: 2, directives: [{ id: 2, applied: { target_pct: 60 }, clamped_by: ['ceiling'] }] };
   assert.equal(C.checkDirectives({ host, client1 }).ok, true);
   const missing = C.checkDirectives({ host, client1: { peer_id: 2, directives: [] } });
   assert.equal(missing.ok, false);
