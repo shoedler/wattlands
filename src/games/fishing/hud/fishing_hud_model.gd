@@ -33,6 +33,8 @@ const KEY_JIG := "FISHING_HUD_JIG"
 const KEY_JIG_HOLD := "FISHING_HUD_JIG_HOLD"
 const KEY_JIG_IN := "FISHING_HUD_JIG_IN"
 const KEY_JIG_RECAST := "FISHING_HUD_JIG_RECAST"
+const KEY_KCAL := "FISHING_HUD_KCAL"
+const KEY_ELAPSED := "FISHING_HUD_ELAPSED"
 ## The most crew strips shown (one per other rider in a fight).
 const CREW_MAX := 3
 ## Knots per m/s.
@@ -66,6 +68,8 @@ const KEYS: Array[String] = [
 	KEY_JIG_HOLD,
 	KEY_JIG_IN,
 	KEY_JIG_RECAST,
+	KEY_KCAL,
+	KEY_ELAPSED,
 ]
 ## English stand-ins when a key has no translation (headless tests without ctx.strings).
 const FALLBACK := {
@@ -95,6 +99,8 @@ const FALLBACK := {
 	KEY_JIG_HOLD: "Hold",
 	KEY_JIG_IN: "In: bites come sooner",
 	KEY_JIG_RECAST: "Recasts at the boat",
+	KEY_KCAL: "kcal",
+	KEY_ELAPSED: "elapsed",
 }
 
 static var _flat_cache: Vector3 = Vector3(-1, -1, 0)
