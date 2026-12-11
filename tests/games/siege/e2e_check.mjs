@@ -6,7 +6,7 @@
 // tools/e2e/run.mjs runs it after playing Siege's e2e content, the drill (a 20 s build break,
 // then wave 1 for 100 s at 60%, then the cool-down) with one host and two clients, one of which
 // is killed and restarted. The harness itself checks that the shared events are identical on
-// every peer, the directives, the warm-up limits and the FIT files; this checks Siege's events:
+// every peer, the directives, the trainer limits and the FIT files; this checks Siege's events:
 //   1. every Siege game event, on every peer, is a known type with every declared field the
 //      right type (the same schema as contracts/siege_events.gd), so no client applied an event
 //      it does not know and no int travelled as a float or a string;

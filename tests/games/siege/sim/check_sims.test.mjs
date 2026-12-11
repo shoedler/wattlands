@@ -264,21 +264,20 @@ test('S5 fails directives that are not exactly the Overdrive block', () => {
   assert.match(cs.checkS5({ r: report({ directives: [dropped] }) }).details.join('\n'), /dropped channels/);
 });
 
-test('S5 holds the warm-up limits against the trace', () => {
+test('S5 holds the floor, the 117% cap and no haptics against the trace', () => {
   const rows = (mutate) => ({
-    1: Array.from({ length: 400 }, (_, i) => mutate({ t: i, game_t: i, mode: 'ERG', applied_pct: 60, haptic: 0, rescue: false, phase: 0, clamped_by: [] }, i)),
+    1: Array.from({ length: 400 }, (_, i) => mutate({ t: i, game_t: i, mode: 'ERG', applied_pct: 60, applied_target_w: 120, haptic: 0, phase: 0, clamped_by: [] }, i)),
   });
   assert.equal(cs.checkS5({ r: report({ players: 1, trace: rows((x) => x) }) }).status, 'PASS');
-  let d = cs.checkS5({ r: report({ players: 1, trace: rows((x, i) => (i === 100 ? { ...x, applied_pct: 70 } : x)) }) }).details.join('\n');
-  assert.match(d, /at 70% FTP at 100 s \(warm-up max 65\)/);
-  d = cs.checkS5({ r: report({ players: 1, trace: rows((x, i) => (i === 10 ? { ...x, mode: 'SIM' } : x)) }) }).details.join('\n');
-  assert.match(d, /in SIM at 10 s/);
+  let d = cs.checkS5({ r: report({ players: 1, trace: rows((x, i) => (i === 100 ? { ...x, applied_target_w: 40 } : x)) }) }).details.join('\n');
+  assert.match(d, /ERG at 40 W at 100 s \(below the 50 W floor\)/);
   d = cs.checkS5({ r: report({ players: 1, trace: rows((x, i) => (i === 350 ? { ...x, applied_pct: 118 } : x)) }) }).details.join('\n');
   assert.match(d, /max 117/);
   d = cs.checkS5({ r: report({ players: 1, trace: rows((x, i) => (i === 350 ? { ...x, haptic: 0.5 } : x)) }) }).details.join('\n');
   assert.match(d, /haptics/);
-  // 70% is fine after the warm-up.
-  assert.equal(cs.checkS5({ r: report({ players: 1, trace: rows((x, i) => (i === 350 ? { ...x, applied_pct: 70 } : x)) }) }).status, 'PASS');
+  // No warm-up any more: 70% (or SIM) in the first 300 s is fine.
+  assert.equal(cs.checkS5({ r: report({ players: 1, trace: rows((x, i) => (i === 100 ? { ...x, applied_pct: 70 } : x)) }) }).status, 'PASS');
+  assert.equal(cs.checkS5({ r: report({ players: 1, trace: rows((x, i) => (i === 10 ? { ...x, mode: 'SIM' } : x)) }) }).status, 'PASS');
 });
 
 test('S5 fails plan warnings, wrong laps, wrong offsets, big snapshots and runs that did not complete', () => {
@@ -304,23 +303,27 @@ test('S5 fails plan warnings, wrong laps, wrong offsets, big snapshots and runs 
 
 // --- S6 --------------------------------------------------------------------------------------------------
 
-test('S6 wants a rescue after the collapse and every phase to run on', () => {
-  const rescue = { type: 'rescue', t: 1230, pt: 1230, peer: 1, active: true };
-  const ok = report({ content: 'sweetspot', events: [rescue] });
+test('S6 wants no rescue, the load on the plan and every phase to run on', () => {
+  const ok = report({ content: 'sweetspot' });
   assert.equal(cs.checkS6({ s6_sweetspot_cadence_drop: ok }).status, 'PASS');
   assert.equal(cs.checkS6({}).status, 'SKIP');
-  const none = report({ content: 'sweetspot' });
-  assert.match(cs.checkS6({ s6_sweetspot_cadence_drop: none }).details.join('\n'), /rescue never triggered/);
-  const early = report({ content: 'sweetspot', events: [{ ...rescue, t: 900 }] });
-  assert.match(cs.checkS6({ s6_sweetspot_cadence_drop: early }).details.join('\n'), /before the cadence collapse/);
-  const skipped = report({ content: 'sweetspot', events: [rescue] });
+  const rescue = report({ content: 'sweetspot', events: [{ type: 'rescue', t: 1230, pt: 1230, peer: 1, active: true }] });
+  assert.match(cs.checkS6({ s6_sweetspot_cadence_drop: rescue }).details.join('\n'), /a rescue event/);
+  const skipped = report({ content: 'sweetspot' });
   skipped.phases['1'][2].ended_by = 'end_phase';
   assert.match(cs.checkS6({ s6_sweetspot_cadence_drop: skipped }).details.join('\n'), /ended by "end_phase"/);
-  const fewer = report({ content: 'sweetspot', events: [rescue] });
+  const fewer = report({ content: 'sweetspot' });
   fewer.phases['1'].splice(3, 1);
   assert.match(cs.checkS6({ s6_sweetspot_cadence_drop: fewer }).details.join('\n'), /phases ran/);
-  const traceOnly = report({ content: 'sweetspot', trace: { 1: [{ game_t: 1300, t: 1300, rescue: true, mode: 'ERG' }] } });
-  assert.equal(cs.checkS6({ s6_sweetspot_cadence_drop: traceOnly }).status, 'PASS');
+  const traceRescue = report({ content: 'sweetspot', trace: { 1: [{ game_t: 1300, t: 1300, rescue: true, mode: 'ERG' }] } });
+  assert.match(cs.checkS6({ s6_sweetspot_cadence_drop: traceRescue }).details.join('\n'), /a rescue row at 1300 s/);
+  const drop = report({ content: 'sweetspot' });
+  const ph = drop.plans['1'].phases.findIndex((p) => p.kind === 'WORK');
+  const want = drop.plans['1'].phases[ph].target_pct;
+  drop.trace = { 1: [{ game_t: 1210, t: 1210, mode: 'ERG', phase: ph, applied_pct: want / 2 }] };
+  assert.match(cs.checkS6({ s6_sweetspot_cadence_drop: drop }).details.join('\n'), /the load dropped/);
+  drop.trace['1'][0].applied_pct = want;
+  assert.equal(cs.checkS6({ s6_sweetspot_cadence_drop: drop }).status, 'PASS');
 });
 
 // --- S7 --------------------------------------------------------------------------------------------------
@@ -466,7 +469,7 @@ function odTrace(spans, over = {}, opts = {}) {
     rows.push({
       t, game_t: t, phase, kind: plan.kind, mode: sp ? 'SIM' : 'ERG',
       applied_pct: w / 2, applied_target_w: w, power_w: sp ? simPower : planned,
-      clamped_by: [], rescue: false, haptic: 0, ...(over[t] ?? {}),
+      clamped_by: [], haptic: 0, ...(over[t] ?? {}),
     });
   }
   return rows;
@@ -529,9 +532,7 @@ test('S10 fails an Overdrive outside a WORK phase or with under 30 s left', () =
   assert.match(cs.overdriveProblems('x', late).join('\n'), /with 15 s of .* left \(need 30\)/);
 });
 
-test('S10 fails a rescue around an Overdrive, a SIM span that is not 30 s and a bot', () => {
-  const resc = s10report({ over: { 440: { rescue: true } } });
-  assert.match(cs.overdriveProblems('x', resc).join('\n'), /in rescue around the Overdrive/);
+test('S10 fails a SIM span that is not 30 s and a bot', () => {
   const long = s10report({ spans: [[450, 485], [560, 590], [750, 780], [1050, 1080], [1350, 1380]] });
   assert.match(cs.overdriveProblems('x', long).join('\n'), /SIM span from 450 s lasted 35 s/);
   const short = s10report({ spans: [[430, 455], [730, 760], [1030, 1060], [1330, 1360], [1630, 1660]] });
@@ -547,21 +548,20 @@ test('S10 fails a rescue around an Overdrive, a SIM span that is not 30 s and a 
 
 test('S10 accepts a surger put straight on the plan with clamped_by [] (GAME_SDK 21, 8.2)', () => {
   // 3 s power 260 W > the 224 W plan: min(3 s power, plan) is the plan, "exactly at a cap is neither
-  // clamped nor counted", so no switch_ramp and no slew on the rows. That is the platform working.
+  // clamped nor counted", so no switch_ramp on the rows. That is the platform working.
   const r = s10report();
   assert.deepEqual(r.trace[1][460].clamped_by, []);
   assert.equal(r.trace[1][460].applied_target_w, 224);
   assert.deepEqual(cs.overdriveProblems('x', r), []);
 });
 
-test('S10 accepts a slower rider ramped back up at 30 W/s', () => {
-  // 3 s power 150 W: ERG at 150 W, then +30 W/s up to the 224 W plan (reached 3 s later).
-  const ramp = (planned, k) => Math.min(150 + 30 * k, planned);
-  const r = s10report({ opts: { simPower: 150, ret: ramp } });
+test('S10 accepts a slower rider entered at the 3 s power, then on the plan', () => {
+  // 3 s power 150 W: ERG at 150 W for one write slot, then the 224 W plan.
+  const r = s10report({ opts: { simPower: 150, ret: (planned, k) => (k === 0 ? 150 : planned) } });
   assert.deepEqual(cs.overdriveProblems('x', r), []);
-  // The first row may be a second of slew past the 3 s power (a row is up to 1 s after the write).
-  const late = s10report({ opts: { simPower: 150, ret: (planned, k) => Math.min(180 + 30 * k, planned) } });
-  assert.deepEqual(cs.overdriveProblems('x', late), []);
+  // The first row may already be on the plan (a row is up to 1 s after the write).
+  const direct = s10report({ opts: { simPower: 150 } });
+  assert.deepEqual(cs.overdriveProblems('x', direct), []);
 });
 
 test('S10 fails a return to ERG that spikes above the plan', () => {
@@ -582,31 +582,27 @@ test('S10 fails a return to ERG that spikes above the plan', () => {
   assert.match(cs.overdriveProblems('x', brk).join('\n'), /150 W at 545 s is above the planned 100 W/);
 });
 
-test('S10 fails an unramped return: the first row above min(3 s power, plan) + one row of slew', () => {
-  // 3 s power 150 W but straight to 224 W: not the ramped switch.
-  const jump = s10report({ opts: { simPower: 150 } });
-  assert.match(cs.overdriveProblems('x', jump).join('\n'), /at 224 W, above min\(3 s power 150 W, planned 224 W\) \+ 30 W of slew: not a ramped switch/);
-  // The floor is the lowest the governor goes: a 20 W 3 s power returns at max(30 % FTP, 50 W) = 60 W.
-  const floor = s10report({ opts: { simPower: 20, ret: (planned, k) => Math.min(60 + 30 * k, planned) } });
+test('S10 accepts the floor as the lowest entry', () => {
+  // A 20 W 3 s power returns at the 50 W floor, then the plan.
+  const floor = s10report({ opts: { simPower: 20, ret: (planned, k) => (k === 0 ? 50 : planned) } });
   assert.deepEqual(cs.overdriveProblems('x', floor), []);
 });
 
-test('S10 wants the plan reached at the slew rate', () => {
+test('S10 wants the plan reached within 2 s', () => {
   const slow = s10report({ opts: { simPower: 150, ret: (planned, k) => Math.min(150 + 10 * k, planned) } });
   const d = cs.overdriveProblems('x', slow).join('\n');
-  assert.match(d, /never got back to the planned ERG target \(224 W\) within 4\.47 s/);
-  // The deadline is (224 - 150) / 30 + 2 = 4.47 s after the first row: 4 s later is in time, 5 s is not.
-  const ok = s10report({ opts: { simPower: 150, ret: (planned, k) => (k < 4 ? 150 + 20 * k : planned) } });
+  assert.match(d, /never got back to the planned ERG target \(224 W\) within 2 s/);
+  const ok = s10report({ opts: { simPower: 150, ret: (planned, k) => (k < 2 ? 150 : planned) } });
   assert.deepEqual(cs.overdriveProblems('x', ok), []);
-  const late = s10report({ opts: { simPower: 150, ret: (planned, k) => (k < 5 ? 150 + 20 * k : planned) } });
+  const late = s10report({ opts: { simPower: 150, ret: (planned, k) => (k < 3 ? 150 : planned) } });
   assert.match(cs.overdriveProblems('x', late).join('\n'), /never got back to the planned ERG target/);
   const stuck = s10report();
   for (let t = 460; t < 520; t++) stuck.trace[1][t] = { ...stuck.trace[1][t], applied_target_w: 140, applied_pct: 70 };
   assert.match(cs.overdriveProblems('x', stuck).join('\n'), /never got back to the planned ERG target/);
-  // An unverified FTP plans 0.85 x the target: 224 -> 198.9 W, so 224 W is above it.
+  // An unverified FTP plans the target as given: 224 W is on the plan.
   const unv = s10report();
   unv.slots[0].ftp_verified = false;
-  assert.match(cs.overdriveProblems('x', unv).join('\n'), /is above the planned 190\.4 W/);
+  assert.deepEqual(cs.overdriveProblems('x', unv), []);
 });
 
 test('S10 reads the return from the trace: a trace without applied_target_w is a problem, not a pass', () => {

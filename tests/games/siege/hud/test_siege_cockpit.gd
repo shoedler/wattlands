@@ -401,17 +401,18 @@ func test_next_uses_applied_style_watts_from_the_plan_and_this_ftp() -> void:
 	r.ftp_verified = false
 	assert_eq(
 		K.cockpit().face(g)["next"].to_upper(),
-		"NEXT: WAVE 1, 5:00 AT 242 W",
-		"x 0.85, rounded down"
+		"NEXT: WAVE 1, 5:00 AT 285 W",
+		"an unverified FTP is used as given"
 	)
 
 
 func test_applied_w_follows_the_governors_rules() -> void:
 	assert_eq(SiegeHudModel.applied_w(95.0, 200.0), 190)
 	assert_eq(SiegeHudModel.applied_w(95.0, 201.0), 190, "whole watts, rounded down")
-	assert_eq(SiegeHudModel.applied_w(95.0, 200.0, false), 161, "unverified x 0.85")
-	assert_eq(SiegeHudModel.applied_w(10.0, 200.0), 60, "the floor")
-	assert_eq(SiegeHudModel.applied_w(400.0, 200.0), 300, "the ceiling")
+	assert_eq(SiegeHudModel.applied_w(95.0, 200.0, false), 190, "unverified: as given")
+	assert_eq(SiegeHudModel.applied_w(10.0, 200.0), 50, "the 50 W floor")
+	assert_eq(SiegeHudModel.applied_w(400.0, 200.0), 800, "no FTP ceiling")
+	assert_eq(SiegeHudModel.applied_w(400.0, 600.0), 1800, "the trainer maximum")
 
 
 func test_a_ramp_names_now_and_its_end() -> void:
