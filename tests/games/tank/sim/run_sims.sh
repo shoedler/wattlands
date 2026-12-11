@@ -15,7 +15,7 @@
 #   s4  drill, compliant, crews 1-4 as the S4 rule checks' other content (s1 is the other)
 #   s5  cadence_drop to 30 rpm at at_phase + at_target_pct=60: crew 3 in a Gun phase (slot 1, plan
 #       phase 2, ERG 55-100% with the bank), crew 4 in a Lights phase (slot 3, plan phase 2, ERG 65-80%)
-#       (v3: Drive digs in SIM, so no 90% gun line arms rescue any more)
+#       (no rescue: the load stays on the plan and the plan runs on)
 #   s6  crew 3, haptics off for slot 0
 #   s7  the s1 crew 3 seed 1 run again (same arguments, another report name)
 #   s9  crew 1 with a scripted sprinter (mock `intervals`: 20 s at 300 W, 150 W for 17 s, FTP 200; it
@@ -26,7 +26,7 @@
 #       engine surges in its window: its `over` reaches the host as Telemetry.intents, owned by the
 #       steam engine; a client's `aim` needs a key, which headless sims cannot press: GUT-tested in
 #       tests/games/tank/integration), and slot 1 stopping dead for 60 s on the Gun in stage 1's Advance
-#       (rescue, AFK, a station on reserve, back; at_phase=2, after the warm-up's carried target, ERG target >= 60%)
+#       (AFK, a station on reserve, back, no rescue; at_phase=2, ERG target >= 60%)
 #   s11 free roam, compliant `erg` riders: roam_10 for crews 1 (SOLO) and 4 (HOST), roam_30 for crew 3 (HOST):
 #       time up, the overtime bound, no patrol after time up, the FIT laps (drive-out, roam, cool-down), the grade
 #   s12 free roam roam_10, crew 3 at 0 W (HOST): like s2's zero crew the host's shared pause holds the drive-out, so
@@ -36,8 +36,8 @@
 #   s14 ashfall_road on Easy, compliant, crews 1-4 x seeds: victory, no tank loss, T1
 #   s15 ashfall_road on Hard, compliant, crews 1-4 x seeds: 1-2 losses on most seeds, phases, 12 laps and S4 hold
 #   s16 ambush_15 on Normal and on Hard, compliant, crews 1, 3, 4 x seeds: 780-1010 game seconds, 7 laps, S4
-#   s17 crew 3 on Hard: compliance 0.85 x seeds (more losses than s15's crew 3: nobody rescues, ERG is out of band and
-#       the Loader gains only its 20% trickle) and compliance 0.70 seed 1 (under rescue's 75 %: rescue shields the crew, BRIEF 4.6.3)
+#   s17 crew 3 on Hard: compliance 0.85 x seeds (more losses than s15's crew 3: ERG is out of band and the Loader
+#       gains only its 20% trickle) and compliance 0.70 seed 1 (no rescue; the run still completes)
 #   s18 ambush_15 on Hard with bots: 1 human + 3 bots, 2 + 2 (complete, nothing refused, bots act only through their seats)
 #
 # A scenario that needs another's report (s3, s4, s7 need s1 crew 3, s17 needs s15 crew 3; the checks of s1 reuse

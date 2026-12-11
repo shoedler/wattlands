@@ -7,7 +7,7 @@
 // skirmish against two light tanks and a medium, a 30 s checkpoint, then the cool-down) with a
 // host and two clients (a crew of 3 on the v3 landship), Autopilot and mock trainers; client2 is killed at about 25 s
 // and rejoins. The harness checks the generic things (same shared events on every peer, final
-// state, directives, warm-up limits, FIT files); this checks Tank's:
+// state, directives, trainer limits, FIT files); this checks Tank's:
 //   1. every Tank game event, on every peer, is a known type with every declared field the right
 //      type (the schema of contracts/tank_events.gd: whole numbers, rotation rows of two), so no
 //      client applied an event it does not know and no int travelled as a float or a string;
