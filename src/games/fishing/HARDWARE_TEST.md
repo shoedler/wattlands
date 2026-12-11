@@ -6,7 +6,7 @@ Before you start: set your FTP and preferred cadence in your profile, haptics on
 
 ## 1. Drive-out (warm-up, Free Roam)
 
-- [ ] Start `roam_30` solo and pedal. Expected: SIM for the first 5 minutes, no ERG, no haptics, no bites; the resistance rises gently with boat speed (about 2.5 % grade at cruise, never above 3 %); the boat moves off the dock and speeds up with your power, the bow lifts when you hammer; at about 70 % FTP or more it climbs onto the plane (bow down to a flat ride, a little faster), the prop always in the water.
+- [ ] Start `roam_30` solo and pedal. Expected: SIM for the first 5 minutes, no ERG, no haptics, no bites; the resistance rises gently with boat speed (about 2.5 % grade at cruise; log the highest grade you see); the boat moves off the dock and speeds up with your power, the bow lifts when you hammer; at about 70 % FTP or more it climbs onto the plane (bow down to a flat ride, a little faster), the prop always in the water.
 - [ ] Ease off below about 20 % FTP. Expected: the boat drifts to a stop within a few seconds and the resistance drops to flat; the menu chips appear next to the boat.
 - [ ] Panic once while driving, then resume. Expected: trainer safe at once; the session goes on after resume.
 

@@ -806,7 +806,7 @@ Details: `tools/fit_check/README.md`. Expected laps: section 13 (a plan whose fi
 | Profile | Parameters | Behaviour |
 | --- | --- | --- |
 | `erg` | `compliance` 0–1, default 1.0 | In ERG, follows the applied target × compliance with τ ≈ 2 s settling (a second-order response, about 2.5 % overshoot, within 2 % after about 6 s); fatigue from W′ eventually fails high targets. In SIM, rides compliance × the centre of the power band published with `ctx.hud.power_band`, else 90 % FTP (Tank's steam rider relies on the 90 %) |
-| `zero` | none | 0 W and 0 rpm from t = 0 (the floor at 3 s, the rider paused at 5 s, AFK at 10 s in multiplayer) |
+| `zero` | none | 0 W and 0 rpm from t = 0 (the rider paused at 5 s, AFK at 10 s in multiplayer) |
 | `const` | `w` (required), `rpm` | Constant power (and cadence; default the preferred cadence) |
 | `ramp` | `from_w`, `to_w`, `over_s` (required), `rpm` | A linear power ramp |
 | `band` | `offset_rpm`, default 0 | Cadence follows the published cadence band's centre + `offset_rpm`, with a 2 s first-order lag and seeded noise bounded to ±1.5 rpm; with no band, the profile's rpm or the preferred cadence. `offset_rpm` is measured from the centre, so ±(half the band width + n) holds the rider n rpm outside it: with a 16 rpm band, `offset_rpm=-18` holds 10 rpm below the low edge and `18` 10 rpm above the high edge |
