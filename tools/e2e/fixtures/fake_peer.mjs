@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // A stand-in scripted peer for the harness tests: speaks the stdout contract of
 // docs/ARCHITECTURE.md "Scripted peers" and writes a report, without Godot. Faults come from
-// FAKE_PEER_FAULT: script_error, push_error, desync, event_mismatch, warmup, double_upload, state,
+// FAKE_PEER_FAULT: script_error, push_error, desync, event_mismatch, floor, double_upload, state,
 // host_exit, no_fit, bad_fit, wrong_peer, fast_victim, unclamped, missing_ack, bad_upload; and
 // late_replay, which is not a fault (the rejoined client's replayed phase arrives after a live
 // event).
@@ -83,16 +83,16 @@ events.unshift({ t: 0, type: 'session_state', state: 'running' });
 if (fault === 'event_mismatch' && role === 'client1') events = events.map((e) => (e.type === 'fake_event' && e.n === 2 ? { ...e, n: 3 } : e));
 
 const trace = [
-  { t: 0, mode: 'ERG', applied_target_w: 100, applied_pct: 50, applied_grade_pct: 0, warmup_active: true, clamped_by: [], rescue: false, afk: false },
-  { t: 1, mode: 'ERG', applied_target_w: 130, applied_pct: fault === 'warmup' && isHost ? 70 : 65, applied_grade_pct: 0, warmup_active: true, clamped_by: [], rescue: false, afk: false },
-  { t: 2, mode: 'SIM', applied_target_w: 0, applied_pct: 0, applied_grade_pct: 2.5, warmup_active: true, clamped_by: ['warmup'], rescue: false, afk: false },
+  { t: 0, mode: 'ERG', applied_target_w: 100, applied_pct: 50, applied_grade_pct: 0, clamped_by: [], afk: false },
+  { t: 1, mode: 'ERG', applied_target_w: fault === 'floor' && isHost ? 40 : 130, applied_pct: 65, applied_grade_pct: 0, clamped_by: [], afk: false },
+  { t: 2, mode: 'SIM', applied_target_w: 0, applied_pct: 0, applied_grade_pct: 2.5, clamped_by: ['grade_range'], afk: false },
 ];
 // The host records its own rider's directive and the applied record client1 acknowledged;
 // client1 records its own.
 const ack = { id: 2, peer: 2, kind: 'request', requested: { target_pct: 60 }, applied: { target_pct: 60 }, clamped_by: [], refused: false, reason: '', t: 6 };
 const directives = isHost
   ? [
-    { id: 1, peer: 1, kind: 'request', requested: { target_pct: 70 }, applied: { target_pct: 65 }, clamped_by: fault === 'unclamped' ? undefined : ['warmup'], refused: false, reason: '', t: 5 },
+    { id: 1, peer: 1, kind: 'request', requested: { target_pct: 70 }, applied: { target_pct: 65 }, clamped_by: fault === 'unclamped' ? undefined : ['ceiling'], refused: false, reason: '', t: 5 },
     ack,
   ]
   : role === 'client1' && fault !== 'missing_ack' ? [ack] : [];

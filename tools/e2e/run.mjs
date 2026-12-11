@@ -8,7 +8,7 @@
 // MockTrainer, all on Autopilot at --sim-speed=1), reads WATTLANDS_ROOM from the host to start the
 // clients, kills one client mid-session and restarts it with the same profile and code, and then
 // asserts BRIEF 7.7: the same event sequence on every peer, final state within tolerance, every
-// directive clamped, every applied ERG target and SIM grade inside the warm-up limits, no script
+// directive clamped, every applied ERG target and SIM grade inside the trainer limits, no script
 // errors, no desync warnings, no rate_limited, a valid FIT file per peer, exactly one mock upload
 // from the auto-upload peer, a working reconnect, and <= 6 minutes excluding the cool-down. It
 // writes build/e2e/<id>/report.json and runs tests/games/<id>/e2e_check.mjs <report> if present.

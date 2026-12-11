@@ -41,7 +41,7 @@ static func roam_slot(
 	def: FishingSpeciesDef, w: float, index: int, rng: FishingRandom, acc105_s: float
 ) -> FishingPlanSlot:
 	var top := _top(def, 0.0)
-	if top > FishingConst.LONG_PHASE_CAP_PCT and acc105_s + def.max_s > PlanValidator.LIMIT_105_S:
+	if top > FishingConst.LONG_PHASE_CAP_PCT and acc105_s + def.max_s > FishingConst.LIMIT_105_S:
 		top = FishingConst.LONG_PHASE_CAP_PCT
 	var s := _build(def, index, clampf(w, 0.0, 1.0), rng, top)
 	s.kg = def.kg_at(s.w)
@@ -116,7 +116,7 @@ static func _build(
 ## and the trip's top_pct (Base 100).
 static func _top(def: FishingSpeciesDef, top_pct: float) -> float:
 	var top := FishingConst.SELF_CAP_PCT
-	if def.max_s > PlanValidator.LONG_PHASE_S:
+	if def.max_s > FishingConst.LONG_PHASE_S:
 		top = FishingConst.LONG_PHASE_CAP_PCT
 	if top_pct > 0.0:
 		top = minf(top, top_pct)

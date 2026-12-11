@@ -3,10 +3,10 @@ extends AppScreen
 ## The FTP test page (BRIEF 3.2, P1; Settings -> FTP test). The platform's FtpTest
 ## (addons/wattlands/core/ftp_test.gd) is the one implementation: its plan, end rules, best
 ## 1-minute power, cool-down and save countdown run the test, and FtpTest.run_on() drives the
-## app's rider (the governor's ramp_test profile, the plan, every phase, the save through
-## Settings: FTP, CP = FTP, ftp_verified). This page:
+## app's rider (the plan, every phase, the save through Settings: FTP, CP = FTP,
+## ftp_verified). This page:
 ##   - sets the rider up as a recorded ride (game id "ftp_test"), after checking the plan with
-##     the PlanValidator ({ramp_test: true});
+##     the PlanValidator;
 ##   - ticks the rider in fixed 0.05 s steps while the test and its cool-down run
 ##     (AppServices.set_menu_ticking(false), so TrainerService doesn't tick it too);
 ##   - shows the target, the best minute, the end reason, the result and the save countdown;
@@ -115,8 +115,7 @@ func start_test() -> void:
 	var p := services.profile()
 	var max_w := float(device.power_range().get("max_w", 1800))
 	var checked := (
-		plan_finalizer.call(FtpTest.build_plan(maxf(p.ftp_w, 1.0), max_w), {"ramp_test": true})
-		as EffortPlan
+		plan_finalizer.call(FtpTest.build_plan(maxf(p.ftp_w, 1.0), max_w), {}) as EffortPlan
 	)
 	if checked == null:
 		_error(t("APP_FTP_PLAN_REJECTED"))
@@ -139,8 +138,7 @@ func start_test() -> void:
 			"game_id": GAME_ID,
 			"content_id": CONTENT_ID,
 			"utc_start_unix": services.utc_now(),
-			"seed": 0,
-			"skip_warmup": false
+			"seed": 0
 		}
 	)
 	services.set_menu_ticking(false)

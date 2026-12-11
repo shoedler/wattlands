@@ -4,7 +4,7 @@ extends RefCounted
 ## Contract, frozen after W0.
 ##
 ## Games return one plan per peer from `build_effort_plans()`. The PlanValidator
-## checks it against BRIEF 4.6 and the warm-up limits, then appends the 3-minute
+## checks its structure, then appends the 3-minute
 ## cool-down at 50% FTP (`cooldown_appended` becomes true). A game never writes its
 ## own cool-down.
 

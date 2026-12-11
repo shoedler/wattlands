@@ -142,7 +142,6 @@ func build_config(
 				"content_id": content_id,
 				"utc_start_unix": utc,
 				"seed": seed,
-				"skip_warmup": profile.skip_warmup,
 			}
 		)
 	)
@@ -188,7 +187,7 @@ func build_config(
 
 
 ## Overwrite the safety-relevant fields of this machine's own slot with the rider's profile: FTP
-## (the governor's absolute watt basis), ftp_verified (the 0.85 unverified factor), haptics on/off
+## (the governor's absolute watt basis), ftp_verified (reported only), haptics on/off
 ## and intensity (BRIEF 3.2, 4.6.6). Whatever the host sent for them is ignored.
 static func apply_own_profile(slot: PlayerSlot, profile: RiderProfile) -> void:
 	if slot == null or profile == null:
@@ -200,7 +199,7 @@ static func apply_own_profile(slot: PlayerSlot, profile: RiderProfile) -> void:
 
 
 ## The session clock's speed: --sim-speed (or params.sim_speed) only drives a MockTrainer. With a
-## real trainer every governor time rule (slew, write rate, rescue, coasting, warm-up, haptics)
+## real trainer every governor time rule (write rate, switch spacing, coasting, haptics)
 ## runs on platform time, so a speed other than 1 would scale them in wall time (BRIEF 4.5,
 ## 4.6): the session then runs at 1 and a warning says the flag was ignored (W3 SAF-3).
 ## TrainerService applies the same rule to its menu clock (trainer area).
@@ -270,7 +269,6 @@ func make_bot_rider(
 				"content_id": content_id,
 				"utc_start_unix": 0,
 				"seed": bot_seed,
-				"skip_warmup": false,
 			}
 		)
 	)

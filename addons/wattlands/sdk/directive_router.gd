@@ -1,17 +1,18 @@
 class_name DirectiveRouter
 extends DirectiveSink
-## `ctx.directives` on the authority (HOST and SOLO; BRIEF 3.6, 4.5, 4.6.6, 4.6.7;
+## `ctx.directives` on the authority (HOST and SOLO; BRIEF 3.6, 4.5, 4.6;
 ## docs/OWNERSHIP.md DS1-DS13, PL20; 3.1 C4, C25, C26). On a CLIENT every call is ignored
 ## with push_warning (only the authority simulates).
 ##
 ## request(peer, directive) checks, in order, refusing with:
 ##   unknown_peer, no_phase (before the session started), cooldown (the cool-down or a
 ##   finished plan), bad_fields (nothing set, non-finite values, negative duration_s, an
-##   unknown mode), erg_in_sim_phase (mode "ERG" in a SIM phase), outside_range_pct (an ERG
+##   unknown mode, a haptic_pull, crr or cw that is not > 0), erg_in_sim_phase (mode "ERG" in
+##   a SIM phase), outside_range_pct (an ERG
 ##   target outside the phase's effective range; target_w / target_wkg are converted to
 ##   % FTP first; a SIM phase has no ERG range), sim_block_length (a SIM block, i.e. mode
 ##   "SIM" in an ERG phase while no block runs, needs 10 s <= duration_s <= 30 s),
-##   sim_block_unsafe (a SIM block during rescue, coasting, AFK or pause), switch_spacing (a
+##   sim_block_unsafe (a SIM block during coasting, AFK or pause), switch_spacing (a
 ##   SIM block must start >= 30 s after the rider's previous ERG<->SIM switch: plan phase
 ##   changes and directive blocks; the block's own exit is exempt), mode_grade_outside_sim
 ##   (mode_grade outside a SIM phase or block), haptic_in_erg (a haptic for a rider in ERG),
@@ -446,6 +447,8 @@ func _fields_ok(d: EffortDirective) -> bool:
 			continue
 		if is_inf(v):
 			return false
+		if (f == "haptic_pull" or f == "crr" or f == "cw") and v <= 0.0:
+			return false
 		any = true
 	return any
 
@@ -483,7 +486,7 @@ func _unsafe(peer: int) -> bool:
 	if not (tm is Telemetry):
 		return false
 	var t: Telemetry = tm
-	return t.rescue or t.coasting or t.afk or t.paused
+	return t.coasting or t.afk or t.paused
 
 
 func _deliver_grade(peer: int, grade: float, tick: int) -> void:

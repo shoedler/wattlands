@@ -23,7 +23,7 @@ const KEY_NUMBER_PX := 64
 const KEY_NUMBER_MIN_PX := 48
 ## The big numeric readout widget.
 const BIG_READOUT_PX := 72
-## Banners (rescue, warm-up, pause, game banners).
+## Banners (pause, trainer notice, game banners).
 const BANNER_PX := 56
 ## Menu and pedal-scan items.
 const MENU_PX := 40
@@ -56,9 +56,9 @@ const BAND := Color(0.337, 0.706, 0.914, 0.38)
 const BAND_IN := Color(0.741, 0.922, 1.0, 0.55)
 const BAR_BG := Color(1.0, 1.0, 1.0, 0.12)
 const BAR_FILL := Color("#F4F6F8")
-## Okabe-Ito orange: warnings, rescue.
+## Okabe-Ito orange: warnings.
 const WARN := Color("#E69F00")
-## Okabe-Ito reddish purple: warm-up.
+## Okabe-Ito reddish purple: warm-up phases.
 const WARMUP := Color("#CC79A7")
 const PAUSED := Color("#5B6673")
 const DISABLED := Color(1.0, 1.0, 1.0, 0.35)

@@ -1,6 +1,5 @@
 keys,en
 SIM_MODULE_NAME,Simulation
-SIM_ZWO_PREFIX,Warm-up
 SIM_ZWO_WARMUP,Warm-up {range}
 SIM_ZWO_COOLDOWN,Cool-down ramp {range}
 SIM_ZWO_STEADY,Steady {range}
@@ -8,14 +7,7 @@ SIM_ZWO_RAMP,Ramp {range}
 SIM_ZWO_ON,Interval {n}/{count} {range}
 SIM_ZWO_OFF,Recovery {n}/{count} {range}
 SIM_ZWO_FREE,Free ride
-SIM_ZWO_CLAMP,"Block {block} ({label}): {from} to {to}, {reason}"
-SIM_ZWO_SPLIT,"Block {block} ({label}): split at 5:00, {reason}"
 SIM_ZWO_EXTEND,"Block {block} ({label}): {from} s to {to} s, {reason}"
-SIM_ZWO_REASON_WARMUP,warm-up: at most 65% FTP in the first 5 minutes
-SIM_ZWO_REASON_CEILING,at most 150% FTP
-SIM_ZWO_REASON_LONG_PHASE,blocks longer than 5 minutes: at most 105% FTP
-SIM_ZWO_REASON_LIMIT_105,at most 5 minutes above 105% FTP before 2 minutes at or below 90%
-SIM_ZWO_REASON_LIMIT_120,at most 60 s above 120% FTP before 2 minutes at or below 90%
 SIM_ZWO_REASON_SPACING,ERG and SIM switches at least 30 s apart
 SIM_ZWO_W_UNSUPPORTED,Block {block}: <{tag}> is not supported and was skipped
 SIM_ZWO_W_CHILD,Skipped {count} <{tag}> element(s) inside blocks (not supported)

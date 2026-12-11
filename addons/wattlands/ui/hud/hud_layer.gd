@@ -1,13 +1,12 @@
 class_name HudLayer
 extends CanvasLayer
-## The in-session HUD (BRIEF 3.9): builds the kit widgets and the game's Controls from a
-## HudSpec, at native resolution above the game view. Owned by ui-hud; public API frozen
-## after W0. Readable from 3 m: key numbers >= 48 px at 1080p.
-## It reads from the session's WlEventBus (power_band_changed, cadence_band_changed,
-## roster_changed, toast_requested, banner_requested, readout_changed, rescue_changed,
-## phase_started, paused_changed, governor_status, trainer_control_lost,
-## trainer_status_changed) and from update() calls the GameHost makes every tick for the local
-## rider. local_feed() draws here directly.
+## The in-session HUD (BRIEF 3.9): builds the kit widgets and the game's Controls from a HudSpec, at
+## native resolution above the game view. Owned by ui-hud; public API frozen after W0. Readable from
+## 3 m: key numbers >= 48 px at 1080p. It reads from the session's WlEventBus (power_band_changed,
+## cadence_band_changed, roster_changed, toast_requested, banner_requested, readout_changed,
+## phase_started, paused_changed, governor_status, trainer_control_lost, trainer_status_changed) and
+## from update() calls the GameHost makes every tick for the local rider. local_feed() draws here
+## directly.
 ##
 ## Layout (sizes in 1080p pixels, the window's base size):
 ## - Anchors: one stack per anchor, WlTheme.MARGIN_PX (32 px) from the screen edges. Entries
@@ -34,13 +33,9 @@ extends CanvasLayer
 ## - Raw W and %FTP always show: if the spec has no power gauge (and not both a power_w and
 ##   an ftp_pct readout), a power gauge is added at bottom_left (ensure_power_visible).
 ##   W/kg shows only if the rider opted in (profile `show_wkg`; or wkg_weight_kg).
-## - Safety banners: rescue (4.6.3) and warm-up (4.6.8), from set_safety_state(), update()'s
-##   telemetry (rescue) and the bus (rescue_changed, governor_status {warmup, rescue}) for the
-##   local rider. The rescue banner always shows; spec.show_safety_banners = false hides only
-##   the warm-up banner (W4).
 ## - Pause (BRIEF 3.5): the HudPauseBadge (two bars, UI_PAUSE_TITLE and the resume hint) shows
 ##   above the game, centred near the top, whenever the local rider is paused:
-##   set_safety_state(paused), update()'s Telemetry.paused (the rider's own pause on not
+##   set_paused(paused), update()'s Telemetry.paused (the rider's own pause on not
 ##   pedaling, also in multiplayer), paused_changed and governor_status {paused}. No HudSpec
 ##   hides it.
 ## - Help overlay (v0.3.0): HudSpec.help as a HudHelp above the game and the HUD (below the
@@ -92,7 +87,7 @@ const FRAME_FALLBACK_S := 0.5
 var screen_size_override: Vector2 = Vector2.ZERO
 ## Add a power gauge when the spec shows no raw W and %FTP (BRIEF 3.3, 3.1 pillar 2).
 var ensure_power_visible: bool = true
-## Play Sfx cues (toast, banner warning, rescue start, phase start).
+## Play Sfx cues (toast, banner warning, phase start).
 var sounds: bool = true
 ## >= 0 overrides the W/kg weight (0 hides W/kg); < 0 reads the profile opt-in.
 var wkg_weight_kg: float = -1.0
@@ -131,12 +126,8 @@ var _warned_no_pv: bool = false
 var _ftp: float = 200.0
 var _wprime: float = 20000.0
 var _weight: float = 0.0
-var _ext_warmup: bool = false
-var _ext_rescue: bool = false
 var _ext_paused: bool = false
-var _tele_rescue: bool = false
 var _tele_paused: bool = false
-var _rescue_shown: bool = false
 ## True from trainer_control_lost until the trainer reports ready again.
 var _control_lost: bool = false
 ## True from a trainer link drop until the trainer reports ready again.
@@ -200,7 +191,6 @@ func build(spec: HudSpec, ctx: GameContext, pixel_viewport: PixelViewport = null
 	_local_peer = ctx.local_peer if ctx != null else 0
 	_bus = ctx.events if ctx != null and ctx.events != null else _autoload_bus()
 	_read_rider_data()
-	_banner.show_safety = _spec.show_safety_banners
 	_palette = HudPalette.from_dict(_spec.palette)
 	_banner.set_palette(_palette)
 	_toasts.set_palette(_palette)
@@ -255,7 +245,7 @@ func build(spec: HudSpec, ctx: GameContext, pixel_viewport: PixelViewport = null
 		set_readout(id, _readouts[id])
 	_connect_bus()
 	_seed_trainer_notice()
-	_refresh_safety()
+	_refresh_pause()
 	relayout()
 
 
@@ -270,9 +260,8 @@ func update(telemetry: Telemetry, phase: PhaseState, plan: EffortPlan) -> void:
 		for c: Control in _game_controls:
 			if is_instance_valid(c) and c.has_method("set_telemetry"):
 				c.call("set_telemetry", telemetry)
-		_tele_rescue = telemetry.rescue
 		_tele_paused = telemetry.paused
-		_refresh_safety()
+		_refresh_pause()
 	if phase != null:
 		for w in _widgets:
 			w.set_phase(phase, plan)
@@ -340,12 +329,11 @@ func local_feed() -> HudFeed:
 	return _feed
 
 
-## Show the kit's warm-up or rescue banner state.
-func set_safety_state(warmup_active: bool, rescue: bool, paused: bool) -> void:
-	_ext_warmup = warmup_active
-	_ext_rescue = rescue
+## The session's pause as the app or the GameHost sees it (the pause badge also follows the
+## local rider's own Telemetry.paused).
+func set_paused(paused: bool) -> void:
 	_ext_paused = paused
-	_refresh_safety()
+	_refresh_pause()
 
 
 # --- drawing API (the local feed and the bus handlers use it) --------------------------------
@@ -1007,12 +995,7 @@ func _text(key: String, args: Variant) -> String:
 	return GameStrings.new().t(key, a)
 
 
-func _refresh_safety() -> void:
-	var rescue := _ext_rescue or _tele_rescue
-	if rescue and not _rescue_shown:
-		_play("rescue")
-	_rescue_shown = rescue
-	_banner.set_safety(_ext_warmup, rescue)
+func _refresh_pause() -> void:
 	_pause_badge.set_paused(_ext_paused or _tele_paused)
 
 
@@ -1036,7 +1019,6 @@ func _connect_bus() -> void:
 	_link(_bus.toast_requested, _on_toast)
 	_link(_bus.banner_requested, _on_banner)
 	_link(_bus.readout_changed, set_readout)
-	_link(_bus.rescue_changed, _on_rescue_changed)
 	_link(_bus.phase_started, _on_phase_started)
 	_link(_bus.paused_changed, _on_paused_changed)
 	_link(_bus.governor_status, _on_governor_status)
@@ -1069,12 +1051,6 @@ func _on_banner(key: String, args: Variant, seconds: float) -> void:
 	show_banner(key, args, seconds)
 
 
-func _on_rescue_changed(peer: int, active: bool) -> void:
-	if peer == _local_peer:
-		_ext_rescue = active
-		_refresh_safety()
-
-
 func _on_phase_started(peer: int, _index: int) -> void:
 	if peer == _local_peer:
 		_play("phase")
@@ -1082,19 +1058,15 @@ func _on_phase_started(peer: int, _index: int) -> void:
 
 func _on_paused_changed(paused: bool, _reason: String) -> void:
 	_ext_paused = paused
-	_refresh_safety()
+	_refresh_pause()
 
 
 func _on_governor_status(peer: int, status: Dictionary) -> void:
 	if peer != _local_peer:
 		return
-	if status.has("warmup"):
-		_ext_warmup = bool(status["warmup"])
-	if status.has("rescue"):
-		_ext_rescue = bool(status["rescue"])
 	if status.has("paused"):
 		_ext_paused = bool(status["paused"])
-	_refresh_safety()
+	_refresh_pause()
 
 
 ## Another app (Zwift, the Wahoo app) may hold control (BRIEF 4.4): one notice and one sound

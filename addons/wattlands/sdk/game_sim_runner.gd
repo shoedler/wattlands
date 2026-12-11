@@ -833,7 +833,6 @@ func _make_rider(slot: PlayerSlot, profile: RiderProfile, spec: String) -> Local
 		"content_id": str(args.get("content", "")),
 		"utc_start_unix": _utc_start,
 		"seed": SeededRng.derive(int(args.get("seed", 0)), "rider:slot%d" % slot.slot_index),
-		"skip_warmup": false,
 	}
 	var factory: Variant = args.get("rider_factory")
 	var rider: LocalRider = null

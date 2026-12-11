@@ -1,30 +1,15 @@
 class_name PlanValidator
 extends RefCounted
-## Validates EffortPlans against BRIEF 4.6 and the warm-up limits, then appends the
-## 3-minute cool-down at 50% FTP (BRIEF 3.6). Owned by sdk-runtime; public API frozen after
-## W0. It only accepts or rejects (the .zwo importer clamps before it runs).
+## Validates EffortPlans for structure, then appends the 3-minute cool-down at 50% FTP
+## (BRIEF 3.6). Owned by sdk-runtime; public API frozen after W0. It only accepts or rejects.
 ##
-## Rejects a plan whose first 300 s (the half-open window [0, 300): a phase that starts at
-## exactly 300 s is outside it) break the warm-up limits (4.6.8: every ERG target,
-## ramp end and range_pct bound <= 65% FTP; SIM phases are allowed there because the
-## governor clamps their grade to -2..+3 % and drops haptics during warm-up), or whose
-## ERG phases break 4.6.1: any target/ramp/range_pct value above 150% or below 0; a phase
-## longer than 300 s (worst case: max_s for open-ended phases) above 105%; more than 300 s
-## accrued above 105% or 60 s above 120% without an intervening reset of >= 120 consecutive
-## seconds of ERG at <= 90% (open-ended phases taken at max_s for accrual and at min_s for
-## the reset and for which phases fall inside the first 300 s). Checks range_pct as well as
-## target_pct and ramp_to_pct. Warns (not rejects) when two ERG<->SIM switches are less than
-## 30 s apart (open-ended phases at min_s). Also rejects structural errors (unknown kind or
-## mode, non-positive duration, open-ended without 0 < min_s <= max_s, course without a
-## profile, empty plan, a COOLDOWN phase written by the game).
+## Rejects structural errors (unknown kind or mode, non-positive duration, open-ended without
+## 0 < min_s <= max_s, a target, ramp or range_pct value that is not finite or below 0, course
+## without a profile, empty plan, a COOLDOWN phase written by the game). Warns (not rejects)
+## when two ERG<->SIM switches are less than 30 s apart (open-ended phases at min_s). How hard
+## a plan is stays the game's choice: the governor keeps the trainer inside its own limits.
 ##
 ## Details (docs/decisions/sdk-runtime.md):
-## - A phase's ERG peak is PlanPhase.peak_pct() (target, ramp end and range top). Directives
-##   may hold the target anywhere in the effective range for the whole phase, so a phase
-##   whose peak is above 105% (120%) accrues its whole worst-case length.
-## - Thresholds are inclusive where BRIEF 4.6.1 says so: a peak of exactly 105% is neither
-##   capped nor accrued; exactly 300 s (60 s) accrued is allowed; a reset run of exactly
-##   120 s at exactly 90% resets.
 ## - Fixed phases need duration_s > 0; an open-ended phase may have duration_s 0 (its
 ##   nominal length), but a ramp on it needs duration_s > 0 (C15).
 ## - A finalized plan (cooldown_appended = true) is accepted when it ends with exactly one
@@ -33,29 +18,14 @@ extends RefCounted
 
 const COOLDOWN_S := 180.0
 const COOLDOWN_PCT := 50.0
-const WARMUP_S := 300.0
-const WARMUP_MAX_PCT := 65.0
-const WARMUP_GRADE_MIN := -2.0
-const WARMUP_GRADE_MAX := 3.0
-const LONG_PHASE_S := 300.0
-const LONG_PHASE_CAP_PCT := 105.0
-const LIMIT_105_S := 300.0
-const LIMIT_120_S := 60.0
-const RESET_PCT := 90.0
-const RESET_S := 120.0
-const ABS_MAX_PCT := 150.0
 const SWITCH_SPACING_S := 30.0
-## Above this the 120% duration limit accrues.
-const LIMIT_120_PCT := 120.0
 ## Comparison slack for float thresholds (percent and seconds).
 const EPS := 1e-6
 
 
-## {"ok": bool, "errors": Array[String], "warnings": Array[String]}. `opts`:
-## {"ramp_test": bool} (the FTP test's profile, BRIEF 3.2: duration limits, the long-phase
-## cap and the 150% cap do not apply). The warm-up rules always apply to plans, even for a
-## rider who skipped warm-up in settings (that only changes the governor).
-static func validate(plan: EffortPlan, opts: Dictionary = {}) -> Dictionary:
+## {"ok": bool, "errors": Array[String], "warnings": Array[String]}. `_opts` is kept for the
+## frozen signature; no option is read.
+static func validate(plan: EffortPlan, _opts: Dictionary = {}) -> Dictionary:
 	var errors: Array[String] = []
 	var warnings: Array[String] = []
 	if plan == null:
@@ -64,7 +34,6 @@ static func validate(plan: EffortPlan, opts: Dictionary = {}) -> Dictionary:
 	if plan.phases.is_empty():
 		errors.append("plan: no phases")
 		return _result(errors, warnings)
-	var ramp_test := bool(opts.get("ramp_test", false))
 	var phases: Array[PlanPhase] = plan.phases.duplicate()
 	if plan.cooldown_appended:
 		var last: PlanPhase = phases[phases.size() - 1]
@@ -87,10 +56,6 @@ static func validate(plan: EffortPlan, opts: Dictionary = {}) -> Dictionary:
 		_check_structure(i, phases[i], errors)
 	if not errors.is_empty():
 		return _result(errors, warnings)
-	_check_warmup(phases, errors)
-	if not ramp_test:
-		_check_caps(phases, errors)
-		_check_accrual(phases, errors)
 	_check_switch_spacing(phases, warnings)
 	return _result(errors, warnings)
 
@@ -135,7 +100,7 @@ static func worst_case_length_s(plan: EffortPlan) -> float:
 
 ## `whole` with phase `index` closed at `elapsed_s`: a fixed phase of that length (at least one
 ## tick), the rest unchanged. What split() validates: the phase that ends now counts as the time it
-## ran, so the switch-spacing model and the warm-up windows see the real timeline from it on.
+## ran, so the switch-spacing model sees the real timeline from it on.
 static func split_model(whole: EffortPlan, index: int, elapsed_s: float) -> EffortPlan:
 	var out := EffortPlan.new()
 	if whole == null:
@@ -275,8 +240,8 @@ static func _check_course(n: String, profile: Array, errors: Array[String]) -> v
 		prev = d
 
 
-## Start times with open-ended phases at min_s (which phases fall inside the first 300 s
-## and where mode switches happen). One more entry than phases: the end.
+## Start times with open-ended phases at min_s (where mode switches happen). One more entry
+## than phases: the end.
 static func _best_case_starts(phases: Array[PlanPhase]) -> Array[float]:
 	var starts: Array[float] = []
 	var t := 0.0
@@ -285,102 +250,6 @@ static func _best_case_starts(phases: Array[PlanPhase]) -> Array[float]:
 		t += p.best_case_length_s()
 	starts.append(t)
 	return starts
-
-
-static func _check_warmup(phases: Array[PlanPhase], errors: Array[String]) -> void:
-	var starts := _best_case_starts(phases)
-	for i in phases.size():
-		if starts[i] >= WARMUP_S - EPS:
-			break
-		var p := phases[i]
-		if p.mode != Wl.ERG:
-			continue
-		var n := _name(i, p)
-		var checks: Array = [["target_pct", p.target_pct]]
-		if p.has_ramp():
-			checks.append(["ramp_to_pct", p.ramp_to_pct])
-		if p.range_pct.size() == 2:
-			checks.append(["range_pct[0]", float(p.range_pct[0])])
-			checks.append(["range_pct[1]", float(p.range_pct[1])])
-		for c: Array in checks:
-			if float(c[1]) > WARMUP_MAX_PCT + EPS:
-				errors.append(
-					(
-						"%s: %s %s%% > %s%% inside the first %d s (warm-up, BRIEF 4.6.8)"
-						% [n, c[0], _fmt(float(c[1])), _fmt(WARMUP_MAX_PCT), int(WARMUP_S)]
-					)
-				)
-
-
-static func _check_caps(phases: Array[PlanPhase], errors: Array[String]) -> void:
-	for i in phases.size():
-		var p := phases[i]
-		if p.mode != Wl.ERG:
-			continue
-		var n := _name(i, p)
-		var peak := p.peak_pct()
-		if peak > ABS_MAX_PCT + EPS:
-			errors.append(
-				"%s: peak %s%% > %s%% (BRIEF 4.6.1 ceiling)" % [n, _fmt(peak), _fmt(ABS_MAX_PCT)]
-			)
-		if p.worst_case_length_s() > LONG_PHASE_S + EPS and peak > LONG_PHASE_CAP_PCT + EPS:
-			(
-				errors
-				. append(
-					(
-						"%s: peak %s%% > %s%% in a phase longer than %d s (worst case %s s, BRIEF 4.6.1)"
-						% [
-							n,
-							_fmt(peak),
-							_fmt(LONG_PHASE_CAP_PCT),
-							int(LONG_PHASE_S),
-							_fmt(p.worst_case_length_s())
-						]
-					)
-				)
-			)
-
-
-static func _check_accrual(phases: Array[PlanPhase], errors: Array[String]) -> void:
-	var acc105 := 0.0
-	var acc120 := 0.0
-	var reset_run := 0.0
-	var reported105 := false
-	var reported120 := false
-	for i in phases.size():
-		var p := phases[i]
-		if p.mode != Wl.ERG:
-			reset_run = 0.0
-			continue
-		var peak := p.peak_pct()
-		if peak <= RESET_PCT + EPS:
-			reset_run += p.best_case_length_s()
-			if reset_run >= RESET_S - EPS:
-				acc105 = 0.0
-				acc120 = 0.0
-			continue
-		reset_run = 0.0
-		var length := p.worst_case_length_s()
-		if peak > LONG_PHASE_CAP_PCT + EPS:
-			acc105 += length
-			if acc105 > LIMIT_105_S + EPS and not reported105:
-				reported105 = true
-				errors.append(
-					(
-						"%s: %s s accrued above 105%% without a reset (limit %d s, BRIEF 4.6.1)"
-						% [_name(i, p), _fmt(acc105), int(LIMIT_105_S)]
-					)
-				)
-		if peak > LIMIT_120_PCT + EPS:
-			acc120 += length
-			if acc120 > LIMIT_120_S + EPS and not reported120:
-				reported120 = true
-				errors.append(
-					(
-						"%s: %s s accrued above 120%% without a reset (limit %d s, BRIEF 4.6.1)"
-						% [_name(i, p), _fmt(acc120), int(LIMIT_120_S)]
-					)
-				)
 
 
 static func _check_switch_spacing(phases: Array[PlanPhase], warnings: Array[String]) -> void:

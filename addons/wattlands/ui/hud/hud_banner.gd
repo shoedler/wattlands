@@ -1,35 +1,20 @@
 class_name HudBanner
 extends VBoxContainer
-## The banner area (BRIEF 3.9, 4.4, 4.6.3, 4.6.8): the kit's safety banner, the trainer
-## notice and the latest game banner. The safety banner shows the more urgent of rescue
-## (4.6.3) and warm-up (4.6.8), each with its own text and color (rescue orange, warm-up
-## purple, both with text so color is never the only cue); the warm-up banner is smaller.
-## `show_safety` off (HudSpec.show_safety_banners false) hides only the warm-up banner: the
-## rescue banner always shows (W4: 4.6.3 says show "rescue", and no game may hide it). Pause
-## has its own symbol (HudPauseBadge). The trainer notice (set_trainer_notice, 4.4: another app may hold
-## control) stays up until cleared, in the smaller size, dark with an orange border. Game
+## The banner area (BRIEF 3.9, 4.4): the trainer notice and the latest game banner. Pause has
+## its own symbol (HudPauseBadge). The trainer notice (set_trainer_notice, 4.4: another app may
+## hold control) stays up until cleared, in the smaller size, dark with an orange border. Game
 ## banners (ctx.hud.banner) show for their `seconds` of the session's platform time (HudLayer
 ## ticks them); a new one replaces the old. Banners line up on `side` (HudLayer sets it from
 ## the anchor). Owned by ui-hud.
 
-const SAFETY_NONE := ""
-const SAFETY_WARMUP := "warmup"
-const SAFETY_RESCUE := "rescue"
 ## Panel margins and border around a banner label.
 const PANEL_PAD := 44.0
-## Banner text never shrinks below this in a small rect: the rescue banner must read from
-## 3 m, so it wraps or overflows the rect instead.
+## Banner text never shrinks below this in a small rect: a banner must read from 3 m, so it
+## wraps or overflows the rect instead.
 const MIN_FONT_PX := 32
-## The smaller warm-up banner's floor.
-const MIN_WARMUP_PX := 28
+## The smaller trainer notice's floor.
+const MIN_SMALL_PX := 28
 
-## Show the kit's warm-up banner (HudSpec.show_safety_banners). The rescue banner shows either
-## way.
-var show_safety: bool = true:
-	set(value):
-		show_safety = value
-		if _safety_panel != null:
-			_refresh()
 var font_px: int = WlTheme.BANNER_PX
 ## Widest a banner may get (HudLayer keeps centre stacks clear of the corners); text wraps
 ## past it.
@@ -37,17 +22,13 @@ var max_width: float = INF
 ## Which side the banners line up on: -1 left, 0 centre, 1 right.
 var side: int = 0
 ## The game's colors (HudWidget.set_palette): banner_bg, banner_text. Only the game banner
-## follows it: the rescue, warm-up and trainer banners keep their safety colors.
+## follows it: the trainer notice keeps its warning colors.
 var palette: HudPalette = HudPalette.new()
 
-var _warmup: bool = false
-var _rescue: bool = false
 var _game_left: float = 0.0
 var _game_text: String = ""
 var _trainer_text: String = ""
 
-var _safety_panel: PanelContainer = null
-var _safety_label: Label = null
 var _trainer_panel: PanelContainer = null
 var _trainer_label: Label = null
 var _game_panel: PanelContainer = null
@@ -59,8 +40,6 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_theme_constant_override("separation", 10)
-	_safety_panel = _panel("Safety")
-	_safety_label = _safety_panel.get_child(0) as Label
 	_trainer_panel = _panel("Trainer")
 	_trainer_label = _trainer_panel.get_child(0) as Label
 	_trainer_panel.add_theme_stylebox_override(
@@ -76,23 +55,6 @@ func set_palette(p: HudPalette) -> void:
 	palette = p if p != null else HudPalette.new()
 	palette.style_item(_game_panel)
 	_refresh()
-
-
-func set_safety(warmup_active: bool, rescue: bool) -> void:
-	if warmup_active == _warmup and rescue == _rescue:
-		return
-	_warmup = warmup_active
-	_rescue = rescue
-	_refresh()
-
-
-## The banner state shown: "", "warmup" or "rescue". Rescue shows even with show_safety off.
-func safety_state() -> String:
-	if _rescue:
-		return SAFETY_RESCUE
-	if _warmup and show_safety:
-		return SAFETY_WARMUP
-	return SAFETY_NONE
 
 
 ## Show `text` as the trainer notice until it is cleared ("" clears it). Additive (W4).
@@ -126,7 +88,7 @@ func tick(dt: float) -> void:
 ## Line the banners up on `s` (-1 left, 0 centre, 1 right). Additive (W2).
 func set_side(s: int) -> void:
 	side = clampi(s, -1, 1)
-	for p: PanelContainer in [_safety_panel, _trainer_panel, _game_panel]:
+	for p: PanelContainer in [_trainer_panel, _game_panel]:
 		p.size_flags_horizontal = HudToasts.side_flags(side)
 		(p.get_child(0) as Label).horizontal_alignment = HudToasts.side_alignment(side)
 
@@ -138,14 +100,6 @@ func set_max_width(w: float) -> void:
 
 func game_text() -> String:
 	return _game_text
-
-
-func safety_text() -> String:
-	return _safety_label.text if _safety_panel.visible else ""
-
-
-func safety_label() -> Label:
-	return _safety_label
 
 
 func game_label() -> Label:
@@ -184,27 +138,6 @@ func _panel(panel_name: String) -> PanelContainer:
 
 
 func _refresh() -> void:
-	var state := safety_state()
-	_safety_panel.visible = state != SAFETY_NONE
-	var bg := WlTheme.WARN
-	var key := ""
-	var px := font_px
-	match state:
-		SAFETY_RESCUE:
-			bg = WlTheme.WARN
-			key = "UI_BANNER_RESCUE"
-		SAFETY_WARMUP:
-			bg = WlTheme.WARMUP
-			key = "UI_BANNER_WARMUP"
-			px = _small_px()
-	if state != SAFETY_NONE:
-		_safety_label.text = HudWidget._t(key)
-		_safety_label.label_settings.font_size = px
-		_safety_label.label_settings.font_color = WlTheme.text_on(bg)
-		_safety_label.label_settings.outline_size = 0
-		_safety_panel.add_theme_stylebox_override(
-			"panel", WlTheme.panel_style(Color(bg, 0.95), Color.BLACK, 3)
-		)
 	_trainer_panel.visible = not _trainer_text.is_empty()
 	_trainer_label.text = _trainer_text
 	_trainer_label.label_settings.font_size = _small_px()
@@ -223,11 +156,10 @@ func _refresh() -> void:
 		game_sb.set_content_margin_all(3.0 * palette.grid_px())
 	_game_panel.add_theme_stylebox_override("panel", game_sb)
 	HudPalette.snap_tree(self, palette.grid_px())
-	HudWidget.wrap_label(_safety_label, max_width - PANEL_PAD)
 	HudWidget.wrap_label(_trainer_label, max_width - PANEL_PAD)
 	HudWidget.wrap_label(_game_label, max_width - PANEL_PAD)
 
 
-## The smaller banners' text size (warm-up, trainer notice).
+## The smaller banner's text size (the trainer notice).
 func _small_px() -> int:
-	return maxi(MIN_WARMUP_PX, roundi(font_px * 0.6))
+	return maxi(MIN_SMALL_PX, roundi(font_px * 0.6))

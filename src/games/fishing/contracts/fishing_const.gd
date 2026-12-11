@@ -119,7 +119,7 @@ const SURGE_GAP_S := 15.0  ## at most one surge per 15 s (the governor's haptic 
 # --- Trainer load while driving (SIM, grade_source "game") ------------------------------------
 const GRADE_BASE_PCT := 0.5  ## water drag: 0.5 % + 2 x (v / V_FTP)^2, at most 3 %
 const GRADE_PER_VN2 := 2.0
-const GRADE_MAX_PCT := 3.0  ## inside the governor's warm-up range (-2 .. +3 %)
+const GRADE_MAX_PCT := 3.0  ## sized to the old warm-up range (-2 .. +3 %); the game's own cap
 const GRADE_STEP_PCT := 0.1  ## a new grade goes out when it moved this much
 const GRADE_EVERY_TICKS := 10  ## and at most twice a second
 
@@ -164,7 +164,11 @@ const SLOT_GAP_S := 30.0  ## each fight slot costs T_nom + 30 s of the fight bud
 const LAST_CALL_OVERRUN_S := 300.0  ## a workout fight must end <= 5 min after fishing ends
 const JUMP_SPACING_S := 115.0  ## jumps = min(rolled, floor(T_nom / 115 s))
 const SELF_CAP_PCT := 110.0  ## nothing above 110 %, ever
-const LONG_PHASE_CAP_PCT := 105.0  ## BRIEF 4.6.1: phases longer than 300 s (open-ended: max_s)
+const LONG_PHASE_CAP_PCT := 105.0  ## the old BRIEF 4.6.1 cap for phases longer than LONG_PHASE_S
+## The old BRIEF 4.6.1 limits the fights were sized to (the governor no longer enforces them; the
+## game keeps them as its own design until its feedback is redesigned).
+const LONG_PHASE_S := 300.0  ## a phase longer than this (open-ended: max_s) keeps <= 105 %
+const LIMIT_105_S := 300.0  ## at most this long above 105 % in a plan
 
 # --- Pull scheduler -------------------------------------------------------------------------
 const PULL_CHANGE_MIN_S := 8.0

@@ -27,7 +27,7 @@ signal trainer_status_changed(status: String, detail: String)
 ## Another app (Zwift, the Wahoo app) may hold control (Request Control 0x05 or status 0xFF).
 signal trainer_control_lost(detail: String)
 ## The local rider's governor state changed: {mode, applied_target_w, applied_grade_pct,
-## clamped_by, rescue, coasting, warmup, paused, gear}.
+## clamped_by, coasting, paused, gear}.
 signal governor_status(peer_id: int, status: Dictionary)
 
 # --- Network -------------------------------------------------------------------
@@ -48,9 +48,10 @@ signal session_state_changed(state: String)
 signal phase_started(peer_id: int, index: int)
 ## The game emitted finished(reason), or the plan ran out.
 signal game_finished(reason: String)
+## Never emitted (the governor has no rescue any more); kept for the frozen contract.
 signal rescue_changed(peer_id: int, active: bool)
 signal afk_changed(peer_id: int, afk: bool)
-## Solo pause (coasting rule 4.6.4, stop_5s, pause action) or resume.
+## Solo pause (10 s of not pedaling, stop_5s, pause action) or resume.
 signal paused_changed(paused: bool, reason: String)
 ## What a rider's governor did with a directive: {id, kind, requested: {...},
 ## applied: {...}, clamped_by: [...], refused: bool, reason: String, t: float}.

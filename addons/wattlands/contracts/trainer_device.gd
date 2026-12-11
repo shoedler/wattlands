@@ -48,6 +48,12 @@ func power_range() -> Dictionary:
 	return {"min_w": 0, "max_w": 1800, "step_w": 1}
 
 
+## Supported Inclination Range (0x2AD5) in %: {"min_pct": float, "max_pct": float}, or {} when
+## the trainer reports none (the default). Additive: the SafetyGovernor keeps SIM grade inside it.
+func inclination_range() -> Dictionary:
+	return {}
+
+
 ## Parsed Fitness Machine Feature (0x2ACC): {"machine": int, "target": int} bit fields.
 func features() -> Dictionary:
 	return {"machine": 0, "target": 0}

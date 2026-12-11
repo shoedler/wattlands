@@ -8,7 +8,6 @@ CORE_FTP_INTRO,"Five minutes of easy ramp-in, then one-minute steps that get har
 CORE_FTP_END_POWER,Test over: power fell below the target.
 CORE_FTP_END_CADENCE,Test over: cadence dropped below 50 rpm.
 CORE_FTP_END_COASTING,Test over: you stopped pedaling.
-CORE_FTP_END_RESCUE,Test over: rescue took the load off.
 CORE_FTP_END_BACK,Test stopped.
 CORE_FTP_END_COMPLETE,Test over: you finished every step.
 CORE_FTP_RESULT,New FTP: {ftp} W (best minute {best} W)

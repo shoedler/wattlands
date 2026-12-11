@@ -215,7 +215,9 @@ static func validate(data: Variant, content_id: String) -> Array[String]:
 	return errs
 
 
-static func _phase_errors(pd: Dictionary, i: int) -> Array[String]:
+## `max_pct`: the highest ERG target allowed (MAX_PCT for authored sessions; an imported .zwo
+## block keeps what its file says, so from_zwo passes INF).
+static func _phase_errors(pd: Dictionary, i: int, max_pct: float = MAX_PCT) -> Array[String]:
 	var errs: Array[String] = []
 	var at := "phases[%d]" % i
 	for key: Variant in pd.keys():
@@ -242,18 +244,18 @@ static func _phase_errors(pd: Dictionary, i: int) -> Array[String]:
 		if (
 			not _is_number(pd.get("target_pct"))
 			or float(pd["target_pct"]) <= 0.0
-			or float(pd["target_pct"]) > MAX_PCT
+			or float(pd["target_pct"]) > max_pct
 		):
-			errs.append("%s.target_pct: must be a number in (0, 150]" % at)
+			errs.append("%s.target_pct: must be a number in (0, %s]" % [at, _pct_text(max_pct)])
 		if (
 			pd.has("ramp_to_pct")
 			and (
 				not _is_number(pd["ramp_to_pct"])
 				or float(pd["ramp_to_pct"]) <= 0.0
-				or float(pd["ramp_to_pct"]) > MAX_PCT
+				or float(pd["ramp_to_pct"]) > max_pct
 			)
 		):
-			errs.append("%s.ramp_to_pct: must be a number in (0, 150]" % at)
+			errs.append("%s.ramp_to_pct: must be a number in (0, %s]" % [at, _pct_text(max_pct)])
 		if pd.has("grade_source"):
 			errs.append("%s.grade_source: only for SIM phases" % at)
 		if kind == Wl.FREE:
@@ -346,12 +348,16 @@ static func from_zwo(content_id: String, path: String, quiet: bool = false) -> W
 	if s.phases.is_empty():
 		errs.append("the workout has no supported blocks")
 	for i in s.phases.size():
-		var pe := _phase_errors(_phase_dict(s.phases[i]), i)
+		var pe := _phase_errors(_phase_dict(s.phases[i]), i, INF)
 		errs.append_array(pe)
 	if not errs.is_empty():
 		push_error("WorkoutSession: .zwo %s rejected: %s" % [path, "; ".join(errs)])
 		return null
 	return s
+
+
+static func _pct_text(max_pct: float) -> String:
+	return "%d" % roundi(max_pct) if is_finite(max_pct) else "inf"
 
 
 ## True for a sprint: a FREE phase of at most SPRINT_MAX_S (see SPRINT_MAX_S).

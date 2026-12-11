@@ -1,10 +1,9 @@
 class_name GameHost
 extends Node
-## Owns a session around a game on one peer (BRIEF 3.6): plan validation, the sim clock,
-## routing directives to each rider's governor, warm-up and cool-down, pause, rescue and AFK
-## callbacks, telemetry, snapshots and events over the network, the ride recorder and its
-## laps, and results. Runs in SOLO, HOST and CLIENT roles. Owned by sdk-runtime; public API
-## frozen after W0. Runs with PROCESS_MODE_ALWAYS.
+## Owns a session around a game on one peer (BRIEF 3.6): plan validation, the sim clock, routing
+## directives to each rider's governor, the cool-down, pause and AFK callbacks, telemetry, snapshots
+## and events over the network, the ride recorder and its laps, and results. Runs in SOLO, HOST and
+## CLIENT roles. Owned by sdk-runtime; public API frozen after W0. Runs with PROCESS_MODE_ALWAYS.
 ##
 ## Host/SOLO per fixed step: tick every local rider (own rider + bots) -> merge remote
 ## telemetry (stale > 3 s keeps age_s; dropped peers connected = false, power/cadence 0) ->
@@ -30,7 +29,7 @@ extends Node
 ## shift_up/shift_down also shift the gears) ->
 ## local_intents(actions, gestures) on every peer -> authority: unless paused, build the
 ## InputFrame (frame.tick/t = game ticks/seconds completed before this tick), call
-## on_rescue/on_afk on edges, sim_step(0.05, frame), feed ctx.stats, advance phases (a
+## on_afk on edges (on_rescue is never called), sim_step(0.05, frame), feed ctx.stats, advance phases (a
 ## change: LocalRider.set_plan/start_phase or `plan`/`phase` messages, EventBus.phase_started,
 ## a "wl.phase_started" event; cool-down: bands cleared), deliver coalesced course grades,
 ## flush events then a snapshot every 2nd platform tick, results once every rider finished
@@ -189,7 +188,6 @@ var _order: Array[int] = []
 ## peer -> {tm, rx_t, gestures, intents, dropped, await_pedal, seen}
 var _remote: Dictionary = {}
 var _inbox: Array = []
-var _rescue: Dictionary = {}
 var _afk: Dictionary = {}
 var _frame_tm: Dictionary = {}
 var _event_queue: Array = []
@@ -278,7 +276,7 @@ func _process(delta: float) -> void:
 ##   true: an injected `pause` toggles the pause and a `confirm` resumes it; false: the
 ##   GameHost never pauses or resumes on actions and the app calls pause()/resume() itself;
 ##   either way the SOLO pause on not pedaling (LocalRider.pause_requested: 10 s of
-##   not_pedaling, or the governor's 10 s coasting rule, BRIEF 3.5, 4.6.4) still pauses, and
+##   not_pedaling, or the governor's own 10 s rule, BRIEF 3.5) still pauses, and
 ##   ends when the rider's ride pause ends (LocalRider.ride_paused_changed: 1 s of pedaling
 ##   at >= 30 rpm) unless the rider paused it), session_nonce (String appended to results.session_id as
 ##   "<game>/<content>/<seed>/<nonce>"; default a fresh UTC-millisecond nonce, so every
@@ -328,8 +326,8 @@ func setup(p_config: Dictionary) -> String:
 	config = config.duplicate()
 	config.erase("local_riders")
 	# W3 SAF-3: every governor rule runs on platform time, so a sim speed other than 1 would
-	# speed up (or slow down) slew, the write rate, rescue, coasting and warm-up on a real
-	# trainer. Only sessions whose local riders all ride MockTrainers may change it.
+	# speed up (or slow down) the write rate, coasting, pause and AFK on a real trainer. Only
+	# sessions whose local riders all ride MockTrainers may change it.
 	if not is_equal_approx(clock.sim_speed, 1.0):
 		for peer: int in _local_riders.keys():
 			var dev := (_local_riders[peer] as LocalRider).device
@@ -1058,11 +1056,6 @@ func _remote_frame_telemetry(peer: int, pt: float) -> Telemetry:
 func _detect_edges(frame: InputFrame) -> void:
 	for peer in _order:
 		var tm: Telemetry = frame.players[peer]
-		if bool(_rescue.get(peer, false)) != tm.rescue:
-			_rescue[peer] = tm.rescue
-			game.on_rescue(peer, tm.rescue)
-			bus.rescue_changed.emit(peer, tm.rescue)
-			_event("rescue", {"peer": peer, "active": tm.rescue})
 		_set_afk(peer, tm.afk)
 
 
@@ -2651,10 +2644,7 @@ func _update_hud() -> void:
 	var tm := rider.telemetry() if rider != null else Telemetry.new()
 	var plan: EffortPlan = _client_plan if role == Wl.CLIENT else tracker.plan_of(_local_peer)
 	_hud_layer.update(tm, local_phase_state(), plan)
-	var warm := false
-	if rider != null and rider.governor != null:
-		warm = rider.governor.is_warmup_active()
-	_hud_layer.set_safety_state(warm, tm.rescue, state == "paused" or tm.paused)
+	_hud_layer.set_paused(state == "paused" or tm.paused)
 
 
 func _normalized_ack(rec: Dictionary, id: int = 0, requested: Dictionary = {}) -> Dictionary:

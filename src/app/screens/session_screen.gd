@@ -18,7 +18,7 @@ extends AppScreen
 ## Discard the ride, under End/Leave on every overlay menu but the error one, opens a confirm with
 ## Keep riding first (discard_ride(): end_ride() with this machine's ride thrown away, then the
 ## title). Pedals can never pick Yes: the confirm does not scan or auto-pick and a surge does
-## nothing there, since a surge can fire from riding alone (a rescue's recovery, a hard effort) and
+## nothing there, since a surge can fire from riding alone (a hard effort, a sprint) and
 ## the ride can't be had back. Yes takes a keyboard or controller pick. A coast still backs out
 ## (never in ERG, BRIEF 3.5), so a pedal-only rider can leave it.
 
@@ -379,7 +379,7 @@ func panic() -> void:
 	_show_overlay()
 
 
-## Leave the panic state (the governor resumes from the floor with slew).
+## Leave the panic state (the governor resumes through the ERG entry at the floor).
 func resume_trainer() -> void:
 	panicked = false
 	var r := local_rider()

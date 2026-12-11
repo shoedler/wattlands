@@ -94,7 +94,7 @@ static func start_run(
 	var dur := slot.run_dur_s(k)
 	var hi := _range_hi(slot)
 	var peak := clampf(slot.run_peak_pct(k), slot.range_lo, hi)
-	if slot.max_s > PlanValidator.LONG_PHASE_S:
+	if slot.max_s > FishingConst.LONG_PHASE_S:
 		peak = minf(peak, FishingConst.LONG_PHASE_CAP_PCT)
 	if peak > FishingConst.LONG_PHASE_CAP_PCT:
 		var over_run := dur > FishingConst.RUN_MAX_ABOVE_105_S + EPS

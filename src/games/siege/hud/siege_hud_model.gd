@@ -218,14 +218,12 @@ static func wave_title(state: SiegeState, strings: GameStrings) -> String:
 	return ""
 
 
-## The watts a plan's percent comes out as on the trainer: the unverified factor, whole watts
-## rounded down, the floor and the ceiling (BRIEF 4.6.1, 4.6.12; GovernorClamps). A preview of what
-## the governor will apply: what it does apply comes from telemetry.
-static func applied_w(pct: float, ftp: float, verified: bool = true) -> int:
-	var w := GovernorClamps.pct_to_w(pct, ftp) * GovernorClamps.unverified_factor(verified)
-	return clampi(
-		GovernorClamps.whole_w(w), GovernorClamps.floor_w(ftp), GovernorClamps.ceiling_w(ftp)
-	)
+## The watts a plan's percent comes out as on the trainer: whole watts rounded down, the 50 W
+## floor and the trainer maximum (BRIEF 4.6; GovernorClamps). A preview of what the governor will
+## apply: what it does apply comes from telemetry. `_verified` no longer changes anything.
+static func applied_w(pct: float, ftp: float, _verified: bool = true) -> int:
+	var w := GovernorClamps.pct_to_w(pct, ftp)
+	return clampi(GovernorClamps.whole_w(w), GovernorClamps.floor_w(), GovernorClamps.ceiling_w())
 
 
 ## The phase's planned target in percent `elapsed_s` into it (a ramp's value by then).

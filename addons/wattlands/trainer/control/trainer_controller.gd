@@ -1,31 +1,29 @@
 class_name TrainerController
 extends Node
-## The trainer's command shaper (BRIEF 4.1, 4.5, 4.6.2): modes ERG / SIM / RESISTANCE (P1) /
-## OFF, ERG slew, ramped mode switches and write coalescing. Owned by trainer-control.
+## The trainer's command shaper (BRIEF 4.1, 4.5): modes ERG / SIM / RESISTANCE (P1) / OFF,
+## ramped mode switches and write coalescing. Owned by trainer-control.
 ##
-## Safety structure (BRIEF 4.6.11): only SafetyGovernor holds a TrainerController, and only
+## Safety structure (BRIEF 4.6): only SafetyGovernor holds a TrainerController, and only
 ## this class calls the TrainerDevice setters (set_target_power, set_simulation,
 ## set_resistance, request_stop). tests/arch/test_no_bypass.gd enforces it.
 ##
 ## The governor decides WHAT the trainer should do each tick (command_erg / command_sim /
-## command_off, with every 4.6 rule already applied); the controller decides HOW and WHEN:
-##   - Slew (4.6.2): the applied ERG target rises at most SLEW_UP_W_PER_S; decreases are
-##     immediate. Slew is the last rule (4.6.12), so it lives here.
+## command_off, with every 4.6 limit already applied); the controller decides HOW and WHEN:
+##   - ERG targets change at once, up and down (in the next write slot).
 ##   - ERG -> SIM (4.5): first ERG at max(floor, min(applied target, 3 s power)) (skipped when
 ##     that is not lower than the written target), then SIM at grade 0 and wind 0, then the
 ##     stacked SIM state.
 ##   - SIM -> ERG (4.5): first SIM grade 0 and wind 0 (skipped when already flat), then ERG at
 ##     max(floor, min(3 s power, the governed target)), so the entry is never above the planned
-##     or directed target and never below the floor; then slew up. After a panic resume the
-##     entry is the floor.
+##     or directed target and never below the floor; the next write slot then writes the
+##     target. After a panic resume the entry is the floor.
 ##   - Coalescing (4.5): at most one write per MIN_WRITE_INTERVAL_S (so at most 2 writes per
 ##     second). Each write is computed from the newest command when its slot opens, so
 ##     superseded commands are dropped and the newest is always sent.
-##   - Haptic pull (4.6.6): command_erg's `pull_w` rides on top of the slewed target and is
-##     exempt from slew: it rises and falls at once. The entry write and its slew-up carry no
-##     pull. While the trainer holds a pull, a write that keeps the pull on waits rather than
-##     close the write slot past the pull's end, so the drop-back is written by that end and
-##     the trainer never holds a pull longer than the governor applies it.
+##   - Haptic pull: command_erg's `pull_w` rides on top of the target and rises and falls at
+##     once. The entry write carries no pull. While the trainer holds a pull, a write that keeps the
+##     pull on waits rather than close the write slot past the pull's end, so the drop-back is
+##     written by that end and the trainer never holds a pull longer than the governor applies it.
 ##   - Panic and shutdown write at once (safety outranks coalescing; ADR in
 ##     docs/decisions/trainer-control.md): emergency_safe() sends SIM grade 0 and wind 0;
 ##     shutdown() sends SIM flat, then Stop (0x08 0x01).
@@ -33,8 +31,6 @@ extends Node
 
 ## Minimum spacing between two control writes (2 writes per second).
 const MIN_WRITE_INTERVAL_S := 0.5
-## ERG increases at most this fast (BRIEF 4.6.2).
-const SLEW_UP_W_PER_S := 30.0
 ## FTMS resolutions used to quantize SIM writes and to compare SIM states (BRIEF 4.3).
 const GRADE_STEP := 0.01
 const WIND_STEP := 0.001
@@ -76,13 +72,13 @@ var _want_pull_w: int = 0
 var _pull_end_t: float = -1.0
 
 # ERG shaping.
-## The applied ERG target with slew (whole watts are taken by rounding down).
+## The applied ERG target (whole watts are taken by rounding down).
 var _erg_w: float = 0.0
 ## The haptic pull applied on top of _erg_w (whole watts; 0 outside ERG and during an entry).
 var _pull_w: int = 0
 ## The pull carried by the last ERG write.
 var _written_pull_w: int = 0
-## The current ERG target started at a SIM -> ERG entry and is still slewing up to the command.
+## The current ERG target is a SIM -> ERG entry below the command, held until the next tick.
 var _entry_active: bool = false
 ## The ERG -> SIM step-down has been decided for the current switch.
 var _stepped_down: bool = false
@@ -123,7 +119,7 @@ func setup(device: TrainerDevice) -> void:
 ## Request Control, SIM flat), so the trainer no longer holds what this controller last wrote.
 ## Added in W2. The written state becomes SIM flat (grade 0, wind 0, with `crr` and `cw` as
 ## the best guess), so the newest command re-enters its mode through the normal ramped path:
-## ERG through the SIM -> ERG entry (max(floor, min(3 s power, command)), then slew up); SIM
+## ERG through the SIM -> ERG entry (max(floor, min(3 s power, command)), then the command); SIM
 ## by writing the stacked state, which is always sent once even if it equals the guess. The
 ## flow's own SIM flat write counts for coalescing: the first restoring write waits one
 ## MIN_WRITE_INTERVAL_S slot. A panic hold re-sends SIM flat at once (safety outranks
@@ -148,7 +144,7 @@ func resync(crr: float, cw: float) -> void:
 
 ## Take over `other`'s knowledge of the trainer (W2r2, SafetyGovernor.adopt_connection): a new
 ## controller on the same device object after a session change. The written state (mode, ERG
-## target with its applied slew value, SIM state, resistance level, a pending forced SIM write,
+## target, SIM state, resistance level, a pending forced SIM write,
 ## a pending floor entry after a panic resume) and the time since `other`'s last write are
 ## copied, so the next command is ramped from what the trainer really holds (4.5) and the
 ## 0.5 s write slot (2 writes per second) holds across the hand-over. A stopped `other` (after
@@ -178,10 +174,9 @@ func device() -> TrainerDevice:
 	return _device
 
 
-## ERG with the governed target (every 4.6 rule except slew already applied), the floor and
-## the rider's 3 s power (for the SIM -> ERG entry). `pull_w` (additive, BRIEF 4.6.6) is a
-## governed haptic pull on top of the slewed target, already bounded by the governor, that
-## ends `pull_left_s` platform seconds from now; it is exempt from slew.
+## ERG with the governed target (every 4.6 limit already applied), the floor and the rider's
+## 3 s power (for the SIM -> ERG entry). `pull_w` is a governed haptic pull on top of the
+## target, already limited by the governor, that ends `pull_left_s` platform seconds from now.
 func command_erg(
 	governed_w: int, floor_w: int, power_3s_w: float, pull_w: int = 0, pull_left_s: float = 0.0
 ) -> void:
@@ -219,7 +214,7 @@ func command_off() -> void:
 	_want_pull_w = 0
 
 
-## Panic (BRIEF 4.6.5): SIM grade 0 and wind 0 at once, bypassing coalescing, then hold
+## Panic (BRIEF 4.6): SIM grade 0 and wind 0 at once, bypassing coalescing, then hold
 ## until release_safe().
 func emergency_safe(crr: float, cw: float) -> void:
 	_safe = true
@@ -232,7 +227,7 @@ func emergency_safe(crr: float, cw: float) -> void:
 	_write_sim({"wind_mps": 0.0, "grade_pct": 0.0, "crr": crr, "cw": cw})
 
 
-## Leave the panic hold; the next ERG entry starts at the floor and slews up.
+## Leave the panic hold; the next ERG entry starts at the floor.
 func release_safe() -> void:
 	if not _safe:
 		return
@@ -240,7 +235,7 @@ func release_safe() -> void:
 	_resume_floor = true
 
 
-## Exit, crash and disconnect paths (BRIEF 4.6.9): SIM flat, then Stop, at once.
+## Exit, crash and disconnect paths (BRIEF 4.6): SIM flat, then Stop, at once.
 func shutdown(crr: float, cw: float) -> void:
 	if _device == null or _stopped:
 		_stopped = true
@@ -253,13 +248,14 @@ func shutdown(crr: float, cw: float) -> void:
 	_safe = false
 
 
-## Advance by dt platform seconds: slew, then at most one write if its slot is open.
+## Advance by dt platform seconds: follow the command, then at most one write if its slot is
+## open.
 func tick(dt: float) -> void:
 	if dt > 0.0:
 		_t += dt
 	if _device == null or _stopped:
 		return
-	_update_slew(maxf(dt, 0.0))
+	_follow_command()
 	if _safe:
 		return
 	_try_write()
@@ -270,7 +266,7 @@ func mode() -> String:
 	return _mode
 
 
-## The applied ERG target in whole watts after slew, haptic pull included (0 outside ERG). It
+## The applied ERG target in whole watts, haptic pull included (0 outside ERG). It
 ## may run up to one write slot ahead of the last written target.
 func applied_target_w() -> int:
 	if _mode != Wl.ERG:
@@ -312,7 +308,7 @@ func in_transition() -> bool:
 	return _want_mode != _mode
 
 
-## True while the ERG target is still rising from a SIM -> ERG entry toward the command.
+## True while the ERG target is a SIM -> ERG entry below the command (until the next tick).
 func entry_active() -> bool:
 	return _entry_active and _mode == Wl.ERG
 
@@ -343,20 +339,15 @@ func write_log() -> Array[Dictionary]:
 	return _log.duplicate(true)
 
 
-func _update_slew(dt: float) -> void:
+## In ERG the applied target takes the command at once, up and down; the haptic pull goes on
+## and off with it.
+func _follow_command() -> void:
 	if _mode != Wl.ERG or _want_mode != Wl.ERG or _safe:
 		_pull_w = 0
 		return
-	var goal := float(_want_erg_w)
-	if goal <= _erg_w + 1e-9:
-		_erg_w = goal
-		_entry_active = false
-	else:
-		_erg_w = minf(goal, _erg_w + SLEW_UP_W_PER_S * dt)
-		if _erg_w >= goal - 1e-9:
-			_entry_active = false
-	# The haptic pull is exempt from slew (4.6.6): on and off at once, never during an entry.
-	_pull_w = 0 if _entry_active else _want_pull_w
+	_erg_w = float(_want_erg_w)
+	_entry_active = false
+	_pull_w = _want_pull_w
 
 
 func _slot_open() -> bool:

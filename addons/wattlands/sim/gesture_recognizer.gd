@@ -186,7 +186,7 @@ func advance(t: float) -> Array[StringName]:
 ## The shared not_pedaling detector on a single sample (BRIEF 3.5): power < NOT_PEDALING_W and
 ## cadence < NOT_PEDALING_RPM, strict on both edges (15 W, or 20 rpm, is pedaling). Pass -1 for
 ## an absent cadence: it counts as low. on_sample() (coast, stop_5s) and SafetyGovernor
-## (coasting 4.6.4, the warm-up's pedal strokes) both call it; GameHost's rejoin check still
+## (coasting 4.6.4) both call it; GameHost's rejoin check still
 ## inverts its own copy inline (see NOT_PEDALING_W).
 static func is_not_pedaling(power_w: float, cadence_rpm: float) -> bool:
 	return power_w < NOT_PEDALING_W and cadence_rpm < NOT_PEDALING_RPM

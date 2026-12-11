@@ -21,8 +21,8 @@ extends TrainerDevice
 ##     seconds since the mock was created or restart_profile() was last called);
 ##     at_phase is the plan phase index from set_phase() and after_s counts from entering it
 ##     (leaving the phase before the drop starts re-arms it); at_target_pct waits, inside
-##     at_phase if given, until the commanded ERG target (the governor's applied target, after
-##     the unverified factor) is >= n% of FTP, then counts after_s. While a drop is active the
+##     at_phase if given, until the commanded ERG target (the governor's applied target) is
+##     >= n% of FTP, then counts after_s. While a drop is active the
 ##     cadence is its rpm (several active drops: the lowest); rpm 0 means the rider stops
 ##     (0 W). Every instance is independent and fires once.
 ##   surge (every_s 60, for_s 2, lift 0.2, sim_pct): every every_s (first at profile time

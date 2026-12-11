@@ -22,8 +22,8 @@ var options: Dictionary = {}
 var progress: ProgressStore = null
 var hud: HudFeed = null
 var intents: IntentSink = null
-## The latest 5.5 roster, keyed by int peer id: {raw_w, cadence_rpm, ftp_pct, rescue, afk,
-## connected, status: {in_band, icon, text}, name, slot_index}.
+## The latest 5.5 roster, keyed by int peer id: {raw_w, cadence_rpm, ftp_pct, rescue (always
+## false now), afk, connected, status: {in_band, icon, text}, name, slot_index}.
 var roster: Dictionary = {}
 var strings: GameStrings = null
 ## The EventBus for this peer's session (the autoload in the app; a private instance in

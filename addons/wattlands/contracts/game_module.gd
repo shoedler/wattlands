@@ -56,7 +56,8 @@ func autopilot_intents(_peer_id: int) -> Array:
 	return []
 
 
-## Host/SOLO: a rider entered or left rescue (BRIEF 4.6.3). A stagger, never a wipe.
+## Never called: the governor has no rescue any more. Kept so games that override it still
+## load; a game may delete its override.
 func on_rescue(_peer_id: int, _active: bool) -> void:
 	pass
 

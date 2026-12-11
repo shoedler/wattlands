@@ -3,7 +3,7 @@ extends HudWidget
 ## Kit widget `teammates` (BRIEF 3.9, 5.5; HudSpec.TEAMMATES): one card per rider from the
 ## roster (ctx.roster, 2 Hz on every peer), ordered by slot: the slot chip from
 ## Wl.slot_look (color + shape + pattern, hollow for slots 4-7), raw W, %FTP, in band,
-## rescue, AFK, offline, and the latest teammate_status icon (a res:// texture path) and
+## AFK, offline, and the latest teammate_status icon (a res:// texture path) and
 ## text. The strip is roster-driven; what it can't show, games draw in their own Control
 ## beside it. Options: {"include_local": bool (default true), "vertical": bool (default
 ## false)}.

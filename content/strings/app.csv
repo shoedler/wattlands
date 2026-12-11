@@ -170,7 +170,6 @@ APP_FIELD_DRIVETRAIN,Drivetrain
 APP_FIELD_DIFFICULTY,Trainer difficulty
 APP_FIELD_GRADE_MIN,Lowest grade
 APP_FIELD_GRADE_MAX,Steepest grade
-APP_FIELD_SKIP_WARMUP,Skip the warm-up
 APP_FIELD_AUTOPILOT,Autopilot by default
 APP_UNITS_METRIC,Metric
 APP_UNITS_IMPERIAL,Imperial
@@ -186,7 +185,7 @@ APP_COLOR_6,Orange
 APP_COLOR_7,White
 APP_FIRST_RUN_TITLE,Welcome to WATTLANDS
 APP_RIDE_AT_OWN_RISK,"Wattlands makes your trainer push back, sometimes hard. Ride at your own risk, ask a doctor if you're not sure hard exercise is right for you, and stop pedaling if something feels wrong."
-APP_FIRST_RUN_INTRO,Set up your rider. Don't know your FTP? Keep 200 W: it stays unverified and ERG targets are eased by 15% until you set it or take the FTP test.
+APP_FIRST_RUN_INTRO,Set up your rider. Don't know your FTP? Keep 200 W and set it later or take the FTP test.
 APP_FIRST_RUN_DONE,Start riding
 APP_SETTINGS_TITLE,Settings
 APP_SET_TRAINER,Trainer

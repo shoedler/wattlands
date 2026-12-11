@@ -502,10 +502,8 @@ func sample_trace() -> void:
 			"applied_target_w": tm.applied_target_w,
 			"applied_grade_pct": tm.applied_grade_pct,
 			"clamped_by": tm.clamped_by,
-			"rescue": tm.rescue,
 			"afk": tm.afk,
-			"applied_pct": 0.0,
-			"warmup_active": false
+			"applied_pct": 0.0
 		}
 		if rider.slot != null and rider.slot.ftp > 0.0:
 			st["applied_pct"] = 100.0 * float(tm.applied_target_w) / rider.slot.ftp

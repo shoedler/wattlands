@@ -59,26 +59,27 @@ const ENDED_FINISHED := "finished"
 const ENDED_START := "start"
 
 # `clamped_by` rule names reported by the SafetyGovernor (BRIEF 4.6). A report lists
-# every rule that changed the requested value, in the order they applied.
-const CLAMP_UNVERIFIED := "unverified"  ## 4.6.1 x0.85 while FTP is unverified
-const CLAMP_CEILING := "ceiling"  ## 4.6.1 min(150% FTP, 1000 W, trainer max)
-const CLAMP_LONG_PHASE := "long_phase"  ## 4.6.1 105% cap in phases longer than 300 s
-const CLAMP_LIMIT_105 := "limit_105"  ## 4.6.1 duration limit latched at 105%
-const CLAMP_LIMIT_120 := "limit_120"  ## 4.6.1 duration limit latched at 120%
-const CLAMP_WARMUP := "warmup"  ## 4.6.8 warm-up caps (ERG 65%, grade -2..+3, no haptics)
-const CLAMP_FLOOR := "floor"  ## 4.6.1 floor max(30% FTP, 50 W)
-const CLAMP_RESCUE := "rescue"  ## 4.6.3 50% FTP during rescue
-const CLAMP_COASTING := "coasting"  ## 4.6.4 floor while coasting
-const CLAMP_SLEW := "slew"  ## 4.6.2 increases at most 30 W/s
+# every rule that changed the requested value, in the order they applied. The names marked
+# "no longer reported" belong to limits the governor dropped; they stay for old reports.
+const CLAMP_UNVERIFIED := "unverified"  ## no longer reported
+const CLAMP_CEILING := "ceiling"  ## 4.6 the trainer's Supported Power Range max
+const CLAMP_LONG_PHASE := "long_phase"  ## no longer reported
+const CLAMP_LIMIT_105 := "limit_105"  ## no longer reported
+const CLAMP_LIMIT_120 := "limit_120"  ## no longer reported
+const CLAMP_WARMUP := "warmup"  ## no longer reported
+const CLAMP_FLOOR := "floor"  ## 4.6 ERG floor 50 W
+const CLAMP_RESCUE := "rescue"  ## no longer reported
+const CLAMP_COASTING := "coasting"  ## no longer reported
+const CLAMP_SLEW := "slew"  ## no longer reported
 const CLAMP_SWITCH := "switch_ramp"  ## 4.5 ramped ERG<->SIM entry target
-const CLAMP_PANIC := "panic"  ## 4.6.5 emergency safe
-const CLAMP_GRADE_RANGE := "grade_range"  ## 4.6.6 user grade range (default -5..+10)
-const CLAMP_GRADE_LIMIT := "grade_limit"  ## 4.6.6 total -10..+16
-const CLAMP_HAPTIC := "haptic_limit"  ## 4.6.6 haptic <= +3% (or equal wind force), <= 8 s (only when that bound bites)
-const CLAMP_HAPTIC_INTENSITY := "haptic_intensity"  ## 4.6.6 haptic scaled by the rider's intensity setting
-const CLAMP_FACTOR := "factor_bounds"  ## 4.6.6 crr/cw factors in [0.5, 1.0]
+const CLAMP_PANIC := "panic"  ## 4.6 emergency safe
+const CLAMP_GRADE_RANGE := "grade_range"  ## the rider's own grade range (default -5..+10)
+const CLAMP_GRADE_LIMIT := "grade_limit"  ## 4.6 the trainer's inclination range, else the FTMS encoding range
+const CLAMP_HAPTIC := "haptic_limit"  ## no longer reported
+const CLAMP_HAPTIC_INTENSITY := "haptic_intensity"  ## haptic scaled by the rider's intensity setting
+const CLAMP_FACTOR := "factor_bounds"  ## no longer reported
 const CLAMP_PAUSE := "paused"  ## 4.1 paused: ERG floor or SIM flat
-const CLAMP_PULL := "haptic_pull"  ## 4.6.6 a haptic pull raises the applied ERG target
+const CLAMP_PULL := "haptic_pull"  ## a haptic pull raises the applied ERG target
 
 # Directive refusal reasons (DirectiveResult.reason, applied records)
 const REFUSE_NO_PHASE := "no_phase"
@@ -89,11 +90,12 @@ const REFUSE_SWITCH_SPACING := "switch_spacing"
 const REFUSE_MODE_GRADE := "mode_grade_outside_sim"
 const REFUSE_HAPTIC_ERG := "haptic_in_erg"
 const REFUSE_HAPTIC_OFF := "haptics_off"
+## No longer reported (the warm-up and the haptic cooldown are gone); kept for old reports.
 const REFUSE_HAPTIC_WARMUP := "haptic_in_warmup"
 const REFUSE_HAPTIC_COOLDOWN := "haptic_cooldown"
 ## A haptic pull for a rider in (or switching to) SIM, or during a SIM block.
 const REFUSE_PULL_SIM := "haptic_pull_in_sim"
-## A haptic pull during rescue and its ramp-back, coasting, AFK, pause, panic or a ramp test.
+## A haptic pull during pause or panic, or after shutdown.
 const REFUSE_PULL_UNSAFE := "haptic_pull_unsafe"
 const REFUSE_BAD_FIELDS := "bad_fields"
 const REFUSE_UNKNOWN_PEER := "unknown_peer"
@@ -105,7 +107,7 @@ const REFUSE_NOT_AUTHORITY := "not_authority"
 const REFUSE_ERG_IN_SIM := "erg_in_sim_phase"
 ## course_grade outside a grade_source "game" phase.
 const REFUSE_NOT_GAME_GRADE := "grade_source_not_game"
-## A SIM block requested during rescue, coasting, AFK or pause.
+## A SIM block requested during panic, coasting, AFK or pause.
 const REFUSE_SIM_BLOCK_UNSAFE := "sim_block_unsafe"
 
 # Input actions (BRIEF 3.5). The input map in project.godot defines each. `help` (F1, the left

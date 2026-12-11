@@ -6,8 +6,8 @@ extends RefCounted
 ##          rider ("phase_started", index), game events in arrival order ("game_event", event,
 ##          event_type) and results ("results", grade, session_id),
 ##  directives: [applied records, each with "peer"],
-##  trace: [{t, mode, applied_target_w, applied_pct, applied_grade_pct, warmup_active,
-##           clamped_by, rescue, afk}] (1 Hz, local rider),
+##  trace: [{t, mode, applied_target_w, applied_pct, applied_grade_pct, clamped_by, afk}]
+##         (1 Hz, local rider),
 ##  fit_paths: [...], uploads: [{state, activity_id}], desync_warnings, script_errors,
 ##  final_state: {...}}
 ## `t` is the peer's platform time in seconds. No secret or token is ever written here.
@@ -67,9 +67,7 @@ func add_trace(t: float, status: Dictionary) -> Dictionary:
 		"applied_target_w": int(status.get("applied_target_w", 0)),
 		"applied_pct": float(status.get("applied_pct", 0.0)),
 		"applied_grade_pct": float(status.get("applied_grade_pct", 0.0)),
-		"warmup_active": bool(status.get("warmup_active", false)),
 		"clamped_by": clamps,
-		"rescue": bool(status.get("rescue", false)),
 		"afk": bool(status.get("afk", false)),
 	}
 	trace.append(e)
