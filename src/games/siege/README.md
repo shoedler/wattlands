@@ -13,7 +13,7 @@ Presentation `2d`: a fixed isometric pixel-art view designed at 960 x 540 art pi
   - up: the mine;
   - down: the "hot" station (the Autopilot's pick).
   - Full stations are skipped. A change reconnects after 2 s, with no output in between. Your powered path (wheel, lane, clutch drum, column, station) lights in your colour at once, and the stations card shows a 2 s coupling bar.
-- **Overdrive.** `ability_1` or the HUD button starts a 30 s SIM sprint block when it is ready, the phase is a wave with at least 30 s left, you are not in rescue and you are pedaling. A `surge` (the ERG surge gesture) starts it too, but only while the Overdrive plate says SURGE TO START. While it runs, the cockpit shows a sprint band of 1.2-1.4 x FTP, virtual gears work and the HUD shows the gear. Keep your raw power at or above FTP and your output counts double. Hold 1.2 x FTP for 10 s and it counts as a scored sprint. The 90 s cooldown starts when it ends.
+- **Overdrive.** `ability_1` or the HUD button starts a 30 s SIM sprint block when it is ready, the phase is a wave with at least 30 s left and you are pedaling. A `surge` (the ERG surge gesture) starts it too, but only while the Overdrive plate says SURGE TO START. While it runs, the cockpit shows a sprint band of 1.2-1.4 x FTP, virtual gears work and the HUD shows the gear. Keep your raw power at or above FTP and your output counts double. Hold 1.2 x FTP for 10 s and it counts as a scored sprint. The 90 s cooldown starts when it ends.
 - **Breaks.** All output goes to the mine, and you keep your target. The shop opens in every break, the build break included. It is a pick list headed "Quartermaster, pick to add": the top entry is the Autopilot's pick and the second is "Save gold". With pedal navigation on (Settings) it scans and the surge picks the lit row; pedalling alone picks nothing. While the shop is open, the directions and the surge belong to it.
 - **The shared receipt.** A pick doesn't spend gold. It puts the item on a receipt everyone in the room sees, and your gold for it is held ("40 YOURS HELD" under your gold). Pick your own item again to take it back. Pick someone else's to vote no, and again to vote yes; the lit row says what a surge will do (TAKE BACK, VOTE NO, UNDO NO). When more riders vote no than yes, or the votes tie, the item comes off at once, the gold is back with its rider and everyone sees "Voted off". On your own, nobody can vote your pick off. An upgrade, a mine level or a pad upgrade stacks: while level 1 is on the receipt the shop offers level 2 as its own row, with its own vote, and if level 1 comes off, level 2 goes with it. Bots and the Autopilot add their picks and vote yes. When the break ends, what is left on the receipt is bought, in the order it was added, and the team sees the total. A rider who drops out changes nothing: their items and votes stay until the break ends.
 - **Zero input works.** A rider who only pedals is routed and shopped for by the Autopilot until their first deliberate `route` (routing) or `pick` (shop). The Autopilot's picks go on the receipt like anyone's. Bots never use Overdrive.
@@ -98,7 +98,7 @@ Numbers are the current content in `content/siege/*.json` (committed state). Whe
 - `c_budget` is 50.
 - `slot_factor` by slot count 1-4, bots included: 0.62, 0.58, 0.8, 1.0. One rider mans one station, so a small team covers fewer range bands. Total B still grows with every slot (0.62, 1.16, 2.4, 4.0 slot units).
 - `budget_factor` by shift: short 0.92, vo2 1.0, sweetspot 0.85, endurance 0.72. Long waves saturate the defense while short ones reset.
-- A slot's planned P_eff = planned % FTP x FTP x u x r. u is 0.85 for an unverified FTP. r is 250 / FTP in FAIR_FTP, 1 in RAW, and the slot's latest P_eff / power (power ≥ 50 W) in WKG. No weight is ever read.
+- A slot's planned P_eff = planned % FTP x FTP x r. r is 250 / FTP in FAIR_FTP, 1 in RAW, and the slot's latest P_eff / power (power ≥ 50 W) in WKG. No weight is ever read.
 - Example: `short`, 4 verified riders in FAIR_FTP, offset 0: each slot plans 0.95 x 250 W, so B = 50 x 0.92 x 1.0 x 3.8 x 4 = about 699 threat a wave. A solo rider: 50 x 0.92 x 0.62 x 0.95 x 4 = about 108.
 
 **Gate and Breach**
@@ -121,12 +121,12 @@ Numbers are the current content in `content/siege/*.json` (committed state). Whe
 The host resolves picks in arrival order (slot order inside a tick). A pick the shop would refuse goes out as a `buy` event with `ok` 0, and only that rider's peer toasts it. What is left on the receipt is bought when the break ends, each item with its picker's gold, and every purchase is a `buy` event. The Autopilot picks at most 2 items per break, at 4 s and 9 s into it, never one already on the receipt and only with gold its rider has free, in brief 2.5's order: repair below 50%, an upgrade for the station that did the most damage last wave, a Scorpion on the first empty pad, a mine level, Iron bands, perks, save.
 
 **Overdrive** is the only load directive Siege sends (it also publishes the 80-100 rpm cadence band once at the start, which changes no load): `{mode: SIM, duration_s: 30, reason: "overdrive", source: "siege"}`. It has no `mode_grade`, haptic, ERG target, `crr` or `cw`, so the stacked grade is the virtual-gear offset alone.
-- It is sent only in a WORK phase with at least 30 s left, never in rescue, never for a rider who is not pedaling (ADR "SAFE-1"), never from the Autopilot or a bot.
+- It is sent only in a WORK phase with at least 30 s left, never for a rider who is not pedaling (ADR "SAFE-1"), never from the Autopilot or a bot.
 - The prompt shows when Overdrive is ready and your station has an enemy in range (the tar works: a ram or tower within 60 m of the gate) or a rush is on.
 - A refusal (host or governor) sets a 30 s retry instead of the 90 s cooldown, and toasts only on that rider's peer.
-- A phase change, a rescue or going AFK ends a running one, with the 90 s cooldown from that moment. On expiry the platform returns to the planned ERG target through its ramped switch. Siege sends no restore.
+- A phase change or going AFK ends a running one, with the 90 s cooldown from that moment. On expiry the platform returns to the planned ERG target through its ramped switch. Siege sends no restore.
 
-**Rescue and AFK.** `on_rescue` is a stagger: the toast "The walkers stumble: spin back up" shows, the teammate strip marks the rider, and Overdrive is unavailable. Output keeps counting at the actual P_eff. `on_afk` stops the wheel and keeps the routing, the gold and the slot's share of B.
+**AFK.** `on_afk` stops the wheel and keeps the routing, the gold and the slot's share of B.
 
 **Plans.** Every slot gets the same phases; only WORK targets differ by the rider's wave offset (-10 to +5 points; bots 0). The offset is clamped to at least 50%, at most 105% in waves over 240 s and at most 117% in waves of 240 s or less. Every phase is `lap: true`. The platform appends a 180 s cool-down at 50%: nothing spawns, enemies retreat, the shop and Overdrive are closed, and the fort's people march out over the bridge.
 
@@ -138,7 +138,7 @@ The host resolves picks in arrival order (slot order inside a tick). A pick the 
 | `endurance` | 1 x 2700 s at 70%, with rushes | none | 55 min |
 | `drill` (e2e) | 100 s at 60% (WARMUP kind) | a 20 s build break at 50% (WARMUP kind) | 5 min |
 
-The first four start with a 300 s warm-up wave (ERG 50% ramping to 65%) and a 120 s build break at 50%; the totals include them. The first 300 s are ERG at no more than 65%, with no SIM and no haptics (BRIEF 4.6.8).
+The first four start with a 300 s warm-up wave (ERG 50% ramping to 65%) and a 120 s build break at 50%; the totals include them. The first 300 s are ERG at no more than 65%, with no SIM and no haptics: the game's own warm-up.
 
 **Score, grade, XP**
 - Score (waves 1-N, the warm-up excluded) = gate + breaches + earnings:
@@ -219,7 +219,7 @@ All in `content/siege/`, loaded at start, nothing in code. Never loosen a BRIEF 
 - `stations.json`: `align_deg` 2.0, `retarget_s` 1.0, `lead_rounds` 3, upgrade costs 40 / 50 / 70, `upgrade_out_mult` 1.4, `upgrade_range_mult` 1.25; per station its cap, wind or rack time, range, slew, projectile (speed or speed range, `k`, spread), damage and effect numbers, and `prefer` weights; the tar works' pump, cauldron, curtain and coat numbers; the Scorpion's cost, interval, range, bolt and upgrade numbers.
 - `enemies.json`: HP, armour, speed, gate damage, bounty, threat, body size, ranks and spacing per type; the chariot's speed spread, redraw and acceleration; the ram's crew; `lateral_m` 1.8, `cap` 150, `retreat_s` 3.
 - `waves.json`: `group_every_s` 6-12, `first_group_s` 3, `stop_before_end_s` 60, `budget_factor`, `slot_factor`, `group_var` 0.8-1.2, the mixes, `staging.reach_before_end_s` 21 and `formation_gap_m` 3, `engines` (`push_lead_s` 60, `pair_gap_m` 25, two rams from 3 slots, `escort_threat_per_slot` 10, `tower_min_wave_s` 300, `crew_back_m` 2-6), `warmup` (`budget_frac` 0.4, `spear_only_s` 180, `ram_hp_frac` 0.5, no escort, `gate_floor_hp` 50, a toast every 60 s), `rush` (spearmen and chariots, a group every 3 s).
-- `shifts.json`: waves, breaks, targets and rushes. The PlanValidator checks every change against BRIEF 4.6 at every offset.
+- `shifts.json`: waves, breaks, targets and rushes. The PlanValidator and the game's own tests check every change at every offset.
 
 ## Art pipeline
 
@@ -357,7 +357,7 @@ In PowerShell: `tools/godot.ps1 --path . -- --mock-trainer=erg`. Other profiles 
 ## Known gaps
 
 - **Endurance is uneven for a compliant team.** At `budget_factor` 0.72 seeds 1-3 grade D (one Breach), A and B. 0.70 gave B, B, B but put endurance 35% under the T3 mean; 0.74 kept T3 but graded D, C, D (ADR "Final T3 factors").
-- **Automated runs use MockTrainer.** The ERG targets, the 50 to 117% step, the Overdrive switches, rescue, coasting and panic on a KICKR CORE are checked by riding `HARDWARE_TEST.md`.
+- **Automated runs use MockTrainer.** The ERG targets, the 50 to 117% step, the Overdrive switches, coasting and panic on a KICKR CORE are checked by riding `HARDWARE_TEST.md`.
 - **The renderer is unmeasured on integrated graphics.** The view has only been measured on an NVIDIA GPU. 60 fps at 1080p on integrated graphics with 150 enemies, and the depth test (the anchor depth travels in the modulate colour), need a real check (`HARDWARE_TEST.md` sections 12 and 13).
 - **The sound is judged by measurement in automated runs.** Real sessions are recorded and read against the scorecard, but only a listen can say how it sounds (`HARDWARE_TEST.md` section 14, `docs/decisions/audio-siege.md`).
 - **`bake.mjs --check` checks the version and the files, not the pixels.** A change to the art code without a version bump and a re-bake passes the check.

@@ -8,7 +8,7 @@ Sport fishing for 1-4 riders (plus bots) on one shared ocean (docs/games/fishing
 
 The fight (both modes): in ERG the trainer holds the fish's pull, so cadence is the skill: keep it inside the tension band; too slow strains the line (snap), too fast throws the hook. The fish tires while you are in band; runs and jumps are surges. At the boat a 30 s Landing in SIM gives a 15 s gaff sprint (a full gaff meter is a Trophy, x1.5 points).
 
-Safety first (BRIEF 4.6): the game changes trainer load only through `ctx.directives`. Driving is SIM with a course grade of 0.5 % + 2 (v / 15 m/s)^2 (at most 3 %; v without the planing gain); a big fish's surge requests an ERG `haptic_pull` (+50 % FTP for 2 s, haptics on only; the governor bounds it); each fight is its own ERG phase, validated by the PlanValidator when it is replanned in; pull changes ramp at <= 25 W/s inside the phase's `range_pct`; phases longer than 300 s stay <= 105 %; only the giant grouper (105-110 % for 3-4.5 min, max 300 s) and the oarfish's runs pass 105 %, and a rider's plan never accrues more than 300 s above 105 % (a later giant caps at 105 %). The first 5 minutes are a SIM drive-out with no fights.
+Trainer limits first (BRIEF 4.6): the game changes trainer load only through `ctx.directives`, and the platform keeps every target between 50 W and the trainer's own maximum. Driving is SIM with a course grade of 0.5 % + 2 (v / 15 m/s)^2 (at most 3 %; v without the planing gain); a big fish's surge requests an ERG `haptic_pull` (+50 % FTP for 2 s, haptics on only); each fight is its own ERG phase, validated by the PlanValidator when it is replanned in; pull changes ramp at <= 25 W/s inside the phase's `range_pct`; by the game's own design, phases longer than 300 s stay <= 105 %; only the giant grouper (105-110 % for 3-4.5 min, max 300 s) and the oarfish's runs pass 105 %, and a rider's plan never holds more than 300 s above 105 % (a later giant caps at 105 %). The first 5 minutes are a SIM drive-out with no fights.
 
 ## Contents
 
@@ -69,7 +69,7 @@ node tools/e2e/run.mjs --games=fishing
 | R2 | `roam_30`, 4 riders | everyone lands fish |
 | R3 | `roam_30`, 1 rider + 3 bots, seeds 1-5 | every bot fishes, all four strategies appear, small and big within x2.5 |
 | R4 | `roam_10`, `erg:compliance=1.0` (no band), Autopilot | the zero-input session plays through |
-| R5 | `roam_30`, `--ftp=300,200 --unverified --haptics-off=1` | x0.85 on every ERG target, no haptic to the opted-out rider |
+| R5 | `roam_30`, `--ftp=300,200 --unverified --haptics-off=1` | an unverified FTP changes no target, no haptic to the opted-out rider |
 | R6 | `roam_30`, rider 2 stops pedaling at 900 s for 60 s | paused or AFK, no load meanwhile, fishes again |
 | R7 | `big_game_30`, 2 riders + 2 bots | everyone fishes, only tuna and grouper are cast at, bite and land, no bite in the drive-out |
 | W1 / W2 / W3 | `threshold` / `base_60` / `e2e_2min` | 4 tuna, 240-420 s fights / the plan's fish / one mackerel each by 135 s |

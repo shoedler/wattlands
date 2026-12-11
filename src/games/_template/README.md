@@ -13,7 +13,7 @@ FTP plays fair. The plan is a 5-minute warm-up ramp (50 -> 65% FTP), then 3 minu
 (plus the rider's `work_offset`), then the platform's 3-minute cool-down. 60 s into the WORK phase a
 "hill" raises the target by 5% for 30 s, inside the phase's `range_pct`. A lap marker splits the WORK
 phase at 90 s. Confirm, a `surge` or the HUD's Boost button boosts your marker for 5 s; Autopilot boosts
-every 30 s. Rescue and AFK make a marker wait. Results grade the team's time in band and give XP per kJ
+every 30 s. AFK makes a marker wait. Results grade the team's time in band and give XP per kJ
 and per lap; 3 laps unlock the gold marker.
 
 The `short` content (the e2e content, about 3 minutes plus the cool-down) shows the calls the default
