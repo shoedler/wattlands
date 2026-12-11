@@ -6,7 +6,8 @@ extends RefCounted
 ## Rolling road and sprint power bands, the in-band readout):
 ##  - top centre: the timeline (WorkoutHudTimeline), the toasts top left under the sky, banners under it;
 ##  - bottom left: my numbers (WorkoutHudMine: watts, %FTP, cadence, the instruction, W' and the gear);
-##  - bottom centre: the crew (WorkoutHudCrew); bottom right: the score (WorkoutHudScore).
+##  - bottom centre: the crew (WorkoutHudCrew); bottom right: the score (WorkoutHudScore), with the
+##    ride's kcal and elapsed time at its foot.
 ## WorkoutHudModel holds what they show. The platform's rescue, warm-up and link notices stay on.
 
 const READOUT_TIB := "workout_tib"
@@ -25,7 +26,7 @@ const LAYOUT := {
 	"timeline": Rect2i(240, 6, 480, 66),
 	"mine": Rect2i(6, 440, 222, 94),
 	"crew": Rect2i(288, 468, 416, 66),
-	"score": Rect2i(770, 468, 184, 66),
+	"score": Rect2i(770, 454, 184, 80),
 	"toasts": Rect2i(6, 76, 300, 24),
 	"banners": Rect2i(280, 104, 400, 32),
 }

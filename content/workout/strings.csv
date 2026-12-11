@@ -83,6 +83,8 @@ WORKOUT_HUD_GROUP,GROUP {0}
 WORKOUT_HUD_KMH,{0} KM/H
 WORKOUT_HUD_KM,{0} KM
 WORKOUT_HUD_PEAK,PEAK {0} W
+WORKOUT_HUD_KCAL,{0} KCAL
+WORKOUT_HUD_ELAPSED,ELAPSED {0}
 WORKOUT_HELP_NUMBERS,Your watts and the band to hold. Just pedal: ERG sets the load.
 WORKOUT_HELP_CADENCE,Your cadence. Your rider's legs turn exactly as you do.
 WORKOUT_HELP_TIMELINE,"The whole ride: this block, time left and what comes next."
