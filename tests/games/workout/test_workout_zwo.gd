@@ -138,7 +138,8 @@ func test_parser_failure_is_an_error() -> void:
 	assert_push_error("bad xml")
 
 
-func test_unsafe_imported_blocks_are_rejected() -> void:
+## No 150 % cap any more: an imported block keeps what its file asks for.
+func test_imported_blocks_above_150_percent_are_kept() -> void:
 	WorkoutSession.zwo_parser = func(_p: String) -> Dictionary:
 		return {
 			"ok": true,
@@ -146,8 +147,10 @@ func test_unsafe_imported_blocks_are_rejected() -> void:
 			"clamps": [],
 			"warnings": []
 		}
-	assert_null(WorkoutSession.load_id("zwo_sample"))
-	assert_push_error("target_pct")
+	var s := WorkoutSession.load_id("zwo_sample")
+	assert_not_null(s)
+	if s != null:
+		assert_eq(s.phases[0].target_pct, 180.0)
 
 
 ## W3 WO-5 (BRIEF 3.7: the importer clamps each block and lists the clamp): an imported ERG
@@ -249,7 +252,7 @@ func test_a_floor_raised_block_is_relabelled_and_listed_like_the_importers_clamp
 	assert_eq(s.phases[2].target_pct, WorkoutSession.FLOOR_PCT)
 	assert_eq(s.phases[3].label, "Cool-down ramp 40-30%", "a ramp down to 0 ends at the floor")
 	assert_eq([s.phases[3].target_pct, s.phases[3].ramp_to_pct], [40.0, WorkoutSession.FLOOR_PCT])
-	assert_eq(s.phases[4].label, "Steady 150%", "the importer's own clamp relabels as before")
+	assert_eq(s.phases[4].label, "Steady 160%", "an imported block keeps its target and label")
 	var lines: Array = s.preview()["lines"]
 	assert_has(lines, "1:00  Steady 30%  30% FTP")
 	assert_has(lines, "2:00  Ramp 30%  30% FTP")

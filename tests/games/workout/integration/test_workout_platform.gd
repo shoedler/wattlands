@@ -51,19 +51,19 @@ func test_every_session_passes_the_plan_validator_without_warnings() -> void:
 		)
 
 
-func test_the_sample_zwo_imports_with_clamps() -> void:
+func test_the_sample_zwo_imports_as_written() -> void:
 	var s := WorkoutSession.load_id("zwo_sample")
 	assert_not_null(s, "the real ZwoImport parses content/workout/zwo/sample.zwo")
 	if s == null:
 		return
 	assert_eq(s.source, "zwo")
-	assert_gt(s.clamps.size(), 0, "the sample breaks limits on purpose")
+	assert_eq(s.clamps.size(), 0, "imported as written: no caps to clamp to")
 	assert_gt(s.warnings.size(), 0, "MaxEffort is unsupported")
 	for p in s.phases:
 		assert_true(p.lap)
 		assert_ne(p.label, "")
 	var v := PlanValidator.validate(s.build_plan())
-	assert_true(bool(v["ok"]), "clamped plan accepted: %s" % [v["errors"]])
+	assert_true(bool(v["ok"]), "plan accepted: %s" % [v["errors"]])
 	var g := WorkoutGame.new()
 	autofree(g)
 	var pv := g.session_preview("zwo_sample")
