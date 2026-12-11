@@ -87,13 +87,14 @@ func test_gear_survives_phase_changes() -> void:
 	assert_eq(rig.gov.gear(), 15)
 
 
-func test_warmup_clamps_the_gears() -> void:
-	# BRIEF 7.7: the e2e sprint's gears are clamped to the warm-up grade limits.
-	var rig := make_rig({"skip_warmup": false}, follower())
+func test_the_riders_grade_range_clamps_the_gears() -> void:
+	# The gears add to the base grade, so the rider's own SIM grade range bounds them.
+	var rig := make_rig({"grade_min_pct": -2.0, "grade_max_pct": 3.0}, follower())
 	rig.start([sim(Wl.GRADE_FLAT, 60.0, Wl.FREE)])
 	rig.gov.shift(12)
 	rig.run(2.0)
 	assert_almost_eq(float(rig.s()["applied_grade_pct"]), 3.0, 1e-9)
+	assert_has(rig.s()["clamped_by"], Wl.CLAMP_GRADE_RANGE)
 	rig.gov.shift(-23)
 	rig.run(1.0)
 	assert_almost_eq(float(rig.s()["applied_grade_pct"]), -2.0, 1e-9)

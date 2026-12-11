@@ -3,7 +3,7 @@ extends "res://tests/governor/gov_test_base.gd"
 ## {mode: SIM, duration_s: 30, reason: "overdrive", source: "siege"}) is accepted with no
 ## dropped channel; its grade is the gear offset clamped to the user range; after 30 s it
 ## returns to ERG through the ramped entry (min(3 s power, planned target), never below the
-## floor, slewing up); it is refused during rescue, coasting, AFK or pause (C26).
+## floor, then the target); it is refused during panic, coasting, AFK or pause (C26).
 
 const OVERDRIVE := {"mode": "SIM", "duration_s": 30.0, "reason": "overdrive", "source": "siege"}
 
@@ -79,7 +79,7 @@ func test_return_entry_at_3_s_power_when_lower() -> void:
 	assert_eq(int(ergs[0]["w"]), 90, "min(3 s power 90 W, planned 130 W)")
 	dev.erg_follow = 1.0
 	rig.run(5.0)
-	assert_eq(rig.applied_w(), 130, "then slews up")
+	assert_eq(rig.applied_w(), 130, "then the target")
 
 
 func test_next_overdrive_needs_30_s_after_the_return() -> void:
@@ -98,11 +98,8 @@ func test_refused_when_unsafe() -> void:
 	rig.gov.set_game_paused(true)
 	assert_eq(rig.directive(OVERDRIVE)["reason"], Wl.REFUSE_SIM_BLOCK_UNSAFE, "paused")
 	rig.gov.set_game_paused(false)
-	var dev: ScriptedDevice = rig.device
-	dev.cadence_rpm = 30.0
-	rig.run(5.0)
-	assert_true(rig.s()["rescue"])
-	assert_eq(rig.directive(OVERDRIVE)["reason"], Wl.REFUSE_SIM_BLOCK_UNSAFE, "rescue")
+	rig.gov.emergency_safe()
+	assert_eq(rig.directive(OVERDRIVE)["reason"], Wl.REFUSE_SIM_BLOCK_UNSAFE, "panic")
 
 
 func test_refused_when_coasting_or_afk() -> void:

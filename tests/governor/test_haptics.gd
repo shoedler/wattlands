@@ -1,10 +1,9 @@
 extends "res://tests/governor/gov_test_base.gd"
-## BRIEF 4.6.6 haptics and OWNERSHIP DS8/GOV11: haptic grade x intensity adds at most +3%
-## for at most 8 s, with a 15 s cooldown per receiver from the end of its previous applied
-## haptic; haptic wind is bounded to the force of +3% grade at the current speed; haptics are
-## dropped (and logged) for ERG riders (never a mode switch), opted-out riders and during
-## warm-up. A haptic is its own channel: a 1.5 s haptic over a held mode_grade leaves the
-## grade in place (BRIEF 7.1).
+## BRIEF 4.6.6 haptics: the haptic grade and wind x the rider's intensity, for the duration
+## asked (0: until the phase or block ends), on top of the base grade and limited only by the
+## trainer's grade limits; no size or length cap and no cooldown. Haptics are dropped (and
+## logged) for ERG riders (never a mode switch) and opted-out riders. A haptic is its own
+## channel: a 1.5 s haptic over a held mode_grade leaves the grade in place (BRIEF 7.1).
 
 
 func _sim_rig(params: Dictionary = {}) -> Rig:
@@ -28,64 +27,52 @@ func test_intensity_scales_the_haptic() -> void:
 	assert_true(rig.s()["haptic_active"])
 
 
-func test_plus_3_pct_bound() -> void:
+func test_no_size_bound() -> void:
 	var rig := _sim_rig({"haptic_intensity": 1.0})
 	var rec := rig.directive({"mode": "SIM", "haptic": 5.0, "duration_s": 2.0})
-	assert_almost_eq(float(rec["applied"]["haptic_pct"]), 3.0, 1e-9)
-	assert_has(rec["clamped_by"], Wl.CLAMP_HAPTIC)
-	assert_does_not_have(
-		rec["clamped_by"], Wl.CLAMP_HAPTIC_INTENSITY, "full intensity changes nothing"
-	)
+	assert_almost_eq(float(rec["applied"]["haptic_pct"]), 5.0, 1e-9)
+	assert_eq(rec["clamped_by"], [], "full intensity changes nothing")
 	var rig2 := _sim_rig({"haptic_intensity": 0.7})
 	var rec2 := rig2.directive({"mode": "SIM", "haptic": 5.0, "duration_s": 2.0})
-	assert_almost_eq(
-		float(rec2["applied"]["haptic_pct"]), 3.0, 1e-9, "3.5% after intensity, bounded"
-	)
-	assert_eq(rec2["clamped_by"], [Wl.CLAMP_HAPTIC_INTENSITY, Wl.CLAMP_HAPTIC])
+	assert_almost_eq(float(rec2["applied"]["haptic_pct"]), 3.5, 1e-9, "only the intensity scales")
+	assert_eq(rec2["clamped_by"], [Wl.CLAMP_HAPTIC_INTENSITY])
 
 
-func test_8_s_bound() -> void:
+func test_lasts_as_asked() -> void:
 	var rig := _sim_rig({"haptic_intensity": 1.0})
 	var t0 := rig.t
 	var rec := rig.directive({"mode": "SIM", "haptic": 2.0, "duration_s": 20.0})
-	assert_almost_eq(float(rec["applied"]["haptic_s"]), 8.0, 1e-9)
-	assert_has(rec["clamped_by"], Wl.CLAMP_HAPTIC)
-	var ended := rig.run_until(func() -> bool: return not bool(rig.s()["haptic_active"]), 12.0)
-	assert_time(ended, t0 + 8.0, "ends at 8 s")
-	var rig2 := _sim_rig({"haptic_intensity": 1.0})
-	var rec2 := rig2.directive({"mode": "SIM", "haptic": 2.0, "duration_s": 0.0})
-	assert_almost_eq(
-		float(rec2["applied"]["haptic_s"]), 8.0, 1e-9, "duration 0 still lasts at most 8 s"
-	)
+	assert_almost_eq(float(rec["applied"]["haptic_s"]), 20.0, 1e-9)
+	assert_does_not_have(rec["clamped_by"], Wl.CLAMP_HAPTIC)
+	var ended := rig.run_until(func() -> bool: return not bool(rig.s()["haptic_active"]), 25.0)
+	assert_time(ended, t0 + 20.0, "ends at 20 s")
 
 
-func test_8_s_bound_holds_in_platform_time_while_paused() -> void:
-	var rig := _sim_rig({"haptic_intensity": 1.0})
+func test_pause_holds_the_grade_flat() -> void:
+	var rig := _sim_rig({"haptic_intensity": 1.0, "difficulty_pct": 100.0})
+	rig.gov.set_course_grade(4.0)
 	rig.directive({"mode": "SIM", "haptic": 2.0, "duration_s": 6.0})
 	rig.run(2.0)
+	assert_almost_eq(float(rig.s()["applied_grade_pct"]), 6.0, 1e-9)
 	rig.gov.set_game_paused(true)
-	rig.run(10.0)
-	rig.gov.set_game_paused(false)
 	rig.step()
-	assert_false(rig.s()["haptic_active"], "never more than 8 s of real time")
+	assert_almost_eq(float(rig.s()["applied_grade_pct"]), 0.0, 1e-9, "flat while paused")
+	assert_has(rig.s()["clamped_by"], Wl.CLAMP_PAUSE)
 
 
-func test_cooldown_from_the_end_of_the_previous_haptic() -> void:
+func test_no_cooldown() -> void:
 	var rig := _sim_rig({"haptic_intensity": 1.0})
 	assert_false(rig.directive({"mode": "SIM", "haptic": 2.0, "duration_s": 2.0})["refused"])
-	var during := rig.directive({"mode": "SIM", "haptic": 2.0, "duration_s": 2.0})
-	assert_true(during["refused"])
-	assert_eq(during["reason"], Wl.REFUSE_HAPTIC_COOLDOWN, "no haptic while one is active")
+	var during := rig.directive({"mode": "SIM", "haptic": 4.0, "duration_s": 2.0})
+	assert_false(during["refused"], "a new haptic replaces a running one")
+	rig.step()
+	assert_almost_eq(float(rig.s()["applied_grade_pct"]), 4.0, 1e-9)
 	rig.run(2.0)
 	assert_false(rig.s()["haptic_active"])
-	var end_t := rig.t
-	rig.run_until(func() -> bool: return rig.t >= end_t + 14.95 - 1e-6, 20.0)
-	var early := rig.directive({"mode": "SIM", "haptic": 2.0, "duration_s": 2.0})
-	assert_true(early["refused"])
-	assert_eq(early["reason"], Wl.REFUSE_HAPTIC_COOLDOWN, "14.95 s after the end")
-	rig.step()
-	var ok := rig.directive({"mode": "SIM", "haptic": 2.0, "duration_s": 2.0})
-	assert_false(ok["refused"], "15 s after the end")
+	assert_false(
+		rig.directive({"mode": "SIM", "haptic": 2.0, "duration_s": 2.0})["refused"],
+		"right after the end"
+	)
 
 
 func test_dropped_for_an_erg_rider_never_a_mode_switch() -> void:
@@ -174,27 +161,19 @@ func test_haptic_over_a_held_mode_grade_leaves_the_grade() -> void:
 	assert_almost_eq(float(rig.s()["mode_grade_pct"]), 4.0, 1e-9)
 
 
-func test_wind_bounded_to_plus_3_pct_force() -> void:
+func test_wind_is_not_bounded() -> void:
 	var rig := _sim_rig({"haptic_intensity": 1.0})
 	var rec := rig.directive({"mode": "SIM", "haptic_wind": 10.0, "duration_s": 3.0})
 	assert_false(rec["refused"])
-	var v := 30.0 / 3.6
-	var cw := 0.51
-	var f_budget := 83.0 * 9.80665 * sin(atan(0.03))
-	var w_max := -v + sqrt(v * v + f_budget / cw)
-	assert_almost_eq(float(rec["applied"]["haptic_wind_mps"]), w_max, 1e-6)
-	assert_has(rec["clamped_by"], Wl.CLAMP_HAPTIC)
-	var added := cw * ((v + w_max) * (v + w_max) - v * v)
-	assert_almost_eq(added, f_budget, 1e-6, "added force equals +3% grade's")
+	assert_almost_eq(float(rec["applied"]["haptic_wind_mps"]), 10.0, 1e-9)
+	assert_does_not_have(rec["clamped_by"], Wl.CLAMP_HAPTIC)
 
 
-func test_grade_and_wind_share_one_budget() -> void:
+func test_grade_and_wind_apply_together() -> void:
 	var rig := _sim_rig({"haptic_intensity": 1.0})
 	var rec := rig.directive({"mode": "SIM", "haptic": 3.0, "haptic_wind": 5.0, "duration_s": 3.0})
 	assert_almost_eq(float(rec["applied"]["haptic_pct"]), 3.0, 1e-9)
-	assert_almost_eq(
-		float(rec["applied"]["haptic_wind_mps"]), 0.0, 1e-9, "+3% grade used the whole budget"
-	)
+	assert_almost_eq(float(rec["applied"]["haptic_wind_mps"]), 5.0, 1e-9, "no shared budget")
 
 
 func test_small_wind_passes_unbounded() -> void:
@@ -217,9 +196,9 @@ func test_haptic_during_a_sim_block() -> void:
 	assert_eq(rec["applied"]["mode"], "SIM", "mode SIM confirms the running block")
 
 
-func test_stacks_with_the_base_grade_within_16() -> void:
+func test_stacks_on_the_base_grade_past_the_riders_range() -> void:
 	var rig := _sim_rig({"haptic_intensity": 1.0, "grade_max_pct": 16.0, "difficulty_pct": 100.0})
 	rig.directive({"mode": "SIM", "mode_grade": 15.0, "duration_s": 0.0})
 	var rec := rig.directive({"mode": "SIM", "haptic": 3.0, "duration_s": 2.0})
-	assert_almost_eq(float(rec["applied"]["grade_pct"]), 16.0, 1e-9)
-	assert_has(rec["clamped_by"], Wl.CLAMP_GRADE_LIMIT)
+	assert_almost_eq(float(rec["applied"]["grade_pct"]), 18.0, 1e-9, "no fixed +16% total")
+	assert_does_not_have(rec["clamped_by"], Wl.CLAMP_GRADE_LIMIT)

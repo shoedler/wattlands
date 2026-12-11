@@ -1,7 +1,7 @@
 extends "res://tests/governor/gov_test_base.gd"
 ## BRIEF 4.6.5 panic: emergency_safe() turns ERG off and sets SIM grade 0 and wind 0
 ## immediately (no coalescing wait), overrides every other rule (4.6.12) and stays safe until
-## resume(); the plan then resumes from the floor with slew. OWNERSHIP GOV13 (panic during an
+## resume(); the plan then resumes through the ERG entry (the floor with no power yet). OWNERSHIP GOV13 (panic during an
 ## Overdrive SIM block).
 
 
@@ -56,7 +56,7 @@ func test_stays_safe_until_resume() -> void:
 	assert_true(rig.s()["panic"])
 
 
-func test_resume_from_the_floor_with_slew() -> void:
+func test_resume_from_the_floor_then_the_target() -> void:
 	var rig := make_rig({}, follower())
 	rig.start([erg(Wl.WORK, 100.0, 120.0)])
 	rig.run(20.0)
@@ -68,11 +68,10 @@ func test_resume_from_the_floor_with_slew() -> void:
 	assert_false(rig.s()["panic"])
 	rig.step()
 	assert_eq(dev.writes[n]["op"], "erg")
-	assert_eq(int(dev.writes[n]["w"]), 60, "resumes from the floor")
+	assert_eq(int(dev.writes[n]["w"]), 50, "resumes from the floor")
 	rig.run(1.0)
-	assert_lte(rig.applied_w(), 60 + 30)
-	rig.run(5.0)
-	assert_eq(rig.applied_w(), 200)
+	assert_eq(rig.applied_w(), 200, "then the target: no slew")
+	assert_eq(dev.target_w, 200)
 	var ev := rig.events_named("panic_changed")
 	assert_eq(ev.size(), 2)
 	assert_eq(ev[1]["value"], false)
@@ -97,14 +96,16 @@ func test_panic_during_a_sim_block() -> void:
 	assert_almost_eq(dev.wind_mps, 0.0, 1e-9)
 
 
-func test_panic_overrides_rescue_and_coasting() -> void:
+func test_panic_overrides_coasting() -> void:
 	var rig := make_rig({}, follower())
 	rig.start([erg(Wl.WORK, 100.0, 120.0)])
 	rig.run(20.0)
 	var dev: ScriptedDevice = rig.device
-	dev.cadence_rpm = 30.0
+	dev.erg_follow = -1.0
+	dev.power_w = 0.0
+	dev.cadence_rpm = 0.0
 	rig.run(5.0)
-	assert_true(rig.s()["rescue"])
+	assert_true(rig.s()["coasting"])
 	rig.gov.emergency_safe()
 	rig.run(2.0)
 	assert_eq(rig.s()["clamped_by"], [Wl.CLAMP_PANIC])

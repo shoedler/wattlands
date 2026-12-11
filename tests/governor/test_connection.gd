@@ -1,12 +1,9 @@
 extends "res://tests/governor/gov_test_base.gd"
 ## W2r2: what a governor does with no phase (menus ride free at SIM grade 0, wind 0), and what
 ## it takes over from the governor it replaces on the same device (SafetyGovernor
-## .adopt_connection, called by LocalRider.setup()): the BRIEF 4.6.8 warm-up, "counted from the
-## first pedal stroke after the trainer connects, and reset after 20 minutes without pedaling",
-## and what the controller last wrote to the trainer, so the next mode change is ramped (4.5)
-## and the 2 writes per second hold across the hand-over.
-
-const WARM := {"skip_warmup": false}
+## .adopt_connection, called by LocalRider.setup()): what the controller last wrote to the
+## trainer, so the next mode change is ramped (4.5) and the 2 writes per second and the switch
+## spacing hold across the hand-over.
 
 
 ## What LocalRider.setup() does on the same device: a fresh governor that adopts the old one's
@@ -18,9 +15,6 @@ func _next_governor(
 	var dev := device if device != null else rig.device
 	var g := SafetyGovernor.new()
 	autofree(g)
-	g.warmup_changed.connect(
-		func(v: bool) -> void: rig.events.append({"t": rig.t, "name": "warmup_changed", "value": v})
-	)
 	g.setup(dev)
 	g.adopt_connection(old)
 	var p := BASE_PARAMS.duplicate()
@@ -188,7 +182,7 @@ func test_clear_plan_ramps_from_erg_to_sim_flat() -> void:
 	assert_eq(dev.mode, Wl.SIM)
 
 
-func test_clear_plan_ends_rescue_and_a_sim_block() -> void:
+func test_clear_plan_ends_a_sim_block() -> void:
 	var dev: ScriptedDevice = follower()
 	var rig := make_rig({}, dev)
 	rig.start([erg(Wl.WORK, 80.0, 600.0).with_range(50.0, 100.0)])
@@ -198,128 +192,24 @@ func test_clear_plan_ends_rescue_and_a_sim_block() -> void:
 	assert_true(rig.s()["sim_block_active"])
 	rig.gov.clear_plan()
 	assert_false(rig.s()["sim_block_active"], "every channel cleared")
-	var rig2 := make_rig({}, follower())
-	var dev2: ScriptedDevice = rig2.device
-	rig2.start([erg(Wl.WORK, 100.0, 600.0)])
-	rig2.run(20.0)
-	dev2.erg_follow = -1.0
-	dev2.cadence_rpm = 30.0
-	dev2.power_w = 150.0
-	rig2.run_until(func() -> bool: return rig2.gov.is_rescue(), 10.0)
-	assert_true(rig2.gov.is_rescue())
-	rig2.gov.clear_plan()
-	assert_false(rig2.gov.is_rescue(), "the rescue ends with the plan")
-	assert_eq(rig2.events_named("rescue_changed").back()["value"], false)
 
 
-# --- adopt_connection: warm-up ------------------------------------------------------------------
-
-
-func test_warmup_begun_with_no_plan_continues_under_the_next_governor() -> void:
-	var rig := make_rig(WARM, follower())
-	rig.run(100.0)
-	var first_pedal := 1.0
-	assert_almost_eq(float(rig.s()["warmup_remaining_s"]), 300.0 - (rig.t - first_pedal), 1e-6)
-	var g := _next_governor(rig, WARM)
-	assert_true(g.is_warmup_active())
-	assert_almost_eq(
-		float(g.status()["warmup_remaining_s"]),
-		300.0 - (rig.t - first_pedal),
-		1e-6,
-		"the menus' warm-up carries into the session"
-	)
-	rig.start([erg(Wl.WORK, 80.0, 900.0)])
-	rig.run(10.0)
-	assert_eq(rig.applied_w(), 130, "the 65% cap still holds")
-	var ended := rig.run_until(func() -> bool: return not g.is_warmup_active(), 250.0)
-	assert_time(
-		ended, first_pedal + 300.0, "ends 300 s after the first stroke after the connection"
-	)
-	rig.run(5.0)
-	assert_eq(rig.applied_w(), 160)
-
-
-func test_a_finished_warmup_stays_finished_for_the_next_governor() -> void:
-	var rig := make_rig(WARM, follower())
-	rig.start([erg(Wl.WORK, 60.0, 900.0)])
-	rig.run(305.0)
-	assert_false(rig.gov.is_warmup_active())
-	var g := _next_governor(rig, WARM)
-	assert_false(g.is_warmup_active(), "back-to-back sessions share one warm-up")
-	assert_almost_eq(float(g.status()["warmup_remaining_s"]), 0.0, 1e-12)
-	rig.start([erg(Wl.WORK, 80.0, 900.0)])
-	rig.run(10.0)
-	assert_eq(rig.applied_w(), 160, "no 65% cap")
-
-
-func test_skip_warmup_still_applies_after_adopting() -> void:
-	var rig := make_rig(WARM, follower())
-	rig.run(50.0)
-	var g := _next_governor(rig, {"skip_warmup": true})
-	assert_false(g.is_warmup_active())
-	rig.start([erg(Wl.WORK, 80.0, 900.0)])
-	rig.run(10.0)
-	assert_eq(rig.applied_w(), 160)
-
-
-func test_twenty_minutes_without_pedaling_resets_it_across_governors() -> void:
-	var rig := make_rig(WARM, follower())
-	rig.run(310.0)
-	assert_false(rig.gov.is_warmup_active())
-	var dev: ScriptedDevice = rig.device
-	var last_pedal := dev.sample_times[dev.sample_times.size() - 1]
-	_stop_pedaling(dev)
-	rig.run(600.0)
-	var g := _next_governor(rig, WARM)
-	assert_false(g.is_warmup_active(), "a 10-minute stop keeps it")
-	rig.run_until(func() -> bool: return rig.t >= last_pedal + 1200.0 - DT - 1e-6, 700.0)
-	assert_false(g.is_warmup_active(), "not before 20 minutes")
-	rig.step()
-	assert_true(g.is_warmup_active(), "20 minutes without pedaling reset it")
-	assert_almost_eq(
-		float(g.status()["warmup_remaining_s"]), 300.0, 1e-9, "pending until the next stroke"
-	)
-
-
-func test_a_new_device_starts_a_new_warmup() -> void:
-	var rig := make_rig(WARM, follower())
-	rig.run(305.0)
-	assert_false(rig.gov.is_warmup_active())
-	var other: ScriptedDevice = follower()
-	var g := _next_governor(rig, WARM, other)
-	assert_true(g.is_warmup_active(), "another trainer object is a new connection")
-	assert_almost_eq(float(g.status()["warmup_remaining_s"]), 300.0, 1e-9)
-	assert_eq(g.status()["mode"], Wl.OFF, "nothing is assumed about the new trainer")
-	assert_eq(float(g.warmup_state()["started_t"]), -1.0)
-
-
-func test_a_reconnect_keeps_it() -> void:
-	var rig := make_rig(WARM, follower())
-	rig.run(120.0)
-	var before := float(rig.s()["warmup_remaining_s"])
-	rig.gov.on_trainer_reconnected()
-	assert_almost_eq(float(rig.s()["warmup_remaining_s"]), before, 1e-9, "same object reconnected")
-	var other: ScriptedDevice = follower()
-	autofree(other)
-	rig.gov.setup(other)
-	assert_almost_eq(
-		float(rig.s()["warmup_remaining_s"]),
-		before,
-		1e-9,
-		"a rebind to a new object of the same trainer"
-	)
+# --- adopt_connection: guards -------------------------------------------------------------------
 
 
 func test_adopt_does_nothing_with_null_itself_or_another_device() -> void:
-	var rig := make_rig(WARM, follower())
-	rig.run(305.0)
+	var rig := make_rig({}, follower())
+	rig.start([erg(Wl.WORK, 60.0, 600.0)])
+	rig.run(20.0)
+	var before := rig.s()
 	rig.gov.adopt_connection(null)
 	rig.gov.adopt_connection(rig.gov)
-	assert_false(rig.gov.is_warmup_active())
+	assert_eq(rig.s()["mode"], before["mode"])
+	assert_eq(rig.s()["applied_target_w"], before["applied_target_w"])
 	var lone: SafetyGovernor = autofree(SafetyGovernor.new())
 	lone.adopt_connection(rig.gov)
-	assert_true(lone.is_warmup_active(), "not bound to a device: nothing taken over")
-	assert_eq(float(lone.warmup_state()["t"]), 0.0)
+	assert_eq(lone.status()["mode"], Wl.OFF, "not bound to a device: nothing taken over")
+	assert_almost_eq(float(lone.status()["last_switch_t"]), -1.0e9, 1.0e3, "no switch known")
 
 
 # --- adopt_connection: the trainer's written state -------------------------------------------------
@@ -370,71 +260,10 @@ func test_the_write_slot_holds_across_the_hand_over() -> void:
 
 
 func test_a_shut_down_predecessor_leaves_the_mode_off() -> void:
-	var rig := make_rig(WARM, follower())
+	var rig := make_rig({}, follower())
 	rig.start([erg(Wl.WORK, 60.0, 600.0)])
 	rig.run(20.0)
 	rig.gov.shutdown()
-	var g := _next_governor(rig, WARM)
+	var g := _next_governor(rig)
 	assert_eq(g.status()["mode"], Wl.OFF, "SIM flat then Stop went out")
 	assert_false(bool(g.status()["shut_down"]))
-	assert_almost_eq(
-		float(g.status()["warmup_remaining_s"]),
-		300.0 - (rig.t - 1.0),
-		1e-6,
-		"the warm-up still carries"
-	)
-
-
-# --- adopt_connection: duration limits (W4, SAF-2) ------------------------------------------------
-# BRIEF 4.6.1: a latched limit "stays there until the applied target has been <= 90% FTP for 120
-# consecutive seconds of ERG (inclusive)"; "time in SIM adds nothing". A new session on the same
-# trainer is no release, so the counters, both latches and the reset run carry over.
-
-
-func test_a_latch_carries_to_the_next_governor_on_the_same_trainer() -> void:
-	var rig := make_rig({}, follower())
-	rig.start([erg(Wl.WORK, 125.0, 60.0)])
-	rig.run(70.0)
-	assert_true(bool(rig.s()["latched_120"]), "precondition: the 120% limit latched")
-	var left_105 := float(rig.s()["s_left_105"])
-	var g := _next_governor(rig)
-	var s := g.status()
-	assert_true(bool(s["latched_120"]), "the 120% latch carries over")
-	assert_almost_eq(float(s["s_left_120"]), 0.0, 1e-9)
-	assert_almost_eq(float(s["s_left_105"]), left_105, 1e-9, "the 105% count carries over")
-	# The next session: SIM first (adds nothing, restarts the reset count), then 125% ERG.
-	rig.start([sim(Wl.GRADE_FLAT, 300.0, Wl.WARMUP), erg(Wl.WORK, 125.0, 60.0)])
-	rig.run(300.0)
-	g.start_phase(1)
-	rig.run(30.0)
-	assert_eq(rig.applied_w(), 240, "no ERG reset run happened: the 120% cap (240 W) holds")
-	assert_has(rig.s()["clamped_by"], Wl.CLAMP_LIMIT_120)
-
-
-func test_the_reset_run_carries_and_completes_under_the_next_governor() -> void:
-	var rig := make_rig({}, follower())
-	rig.start([erg(Wl.WORK, 125.0, 70.0), erg(Wl.RECOVERY, 80.0, 600.0)])
-	rig.run(70.0)
-	assert_true(bool(rig.s()["latched_120"]))
-	rig.gov.start_phase(1)
-	rig.run(80.0)
-	var run_s := float(rig.s()["reset_run_s"])
-	assert_gt(run_s, 60.0, "precondition: most of the 120 s reset run done")
-	var g := _next_governor(rig)
-	assert_almost_eq(float(g.status()["reset_run_s"]), run_s, 1e-9, "the reset run carries over")
-	assert_true(bool(g.status()["latched_120"]))
-	rig.start([erg(Wl.RECOVERY, 80.0, 600.0)])
-	var released := rig.run_until(func() -> bool: return not bool(g.status()["latched_120"]), 60.0)
-	assert_gt(released, 0.0, "the run completes under the new governor")
-	assert_lte(float(g.status()["reset_run_s"]) - 120.0, 1.0)
-
-
-func test_a_new_trainer_connection_starts_the_limits_afresh() -> void:
-	var rig := make_rig({}, follower())
-	rig.start([erg(Wl.WORK, 125.0, 60.0)])
-	rig.run(70.0)
-	assert_true(bool(rig.s()["latched_120"]))
-	var g := _next_governor(rig, {}, follower())
-	assert_false(bool(g.status()["latched_120"]), "another device object is a new connection")
-	assert_almost_eq(float(g.status()["s_left_120"]), 60.0, 1e-9)
-	assert_almost_eq(float(g.status()["s_left_105"]), 300.0, 1e-9)

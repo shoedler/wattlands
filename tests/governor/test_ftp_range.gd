@@ -16,8 +16,7 @@ func test_an_out_of_range_low_ftp_is_not_replaced_by_200_w() -> void:
 	p.ftp_w = 25.0
 	p.cp_w = 25.0
 	p.ftp_verified = true
-	p.skip_warmup = true
-	r.setup(1, p, p.to_slot(1, Wl.FAIR_FTP), dev, {"multiplayer": false, "skip_warmup": true})
+	r.setup(1, p, p.to_slot(1, Wl.FAIR_FTP), dev, {"multiplayer": false})
 	assert_push_error("ftp_w must be within")
 	assert_eq(float(r.governor.status()["ftp_w"]), 30.0, "the lowest basis, not the 200 W default")
 	r.set_plan(plan_with_cooldown([erg(Wl.WORK, 100.0, 600.0)]))
