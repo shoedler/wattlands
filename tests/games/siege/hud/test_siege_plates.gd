@@ -480,6 +480,26 @@ func test_the_gate_banner_shows_only_while_it_fails_in_a_wave() -> void:
 	assert_eq(ctl.model["banner"], "", "the shop has that corner in breaks")
 
 
+## The platform's RideTotals: the session plate's foot shows the elapsed ride time and the kcal, and
+## the plate stays inside its rect in a wave too.
+func test_the_session_plate_shows_the_rides_elapsed_time_and_kcal() -> void:
+	var g := _g()
+	var session := K.ctl(SiegeHudSession.new(), g, SiegeHudSession.RECT) as SiegeHudSession
+	add_child_autofree(session)
+	session.refresh()
+	assert_eq(session.model["kcal"], "", "no totals yet: no line")
+	var totals := RideTotals.new()
+	for i in 8000:
+		totals.add_tick(200.0)
+	session.set_ride_totals(totals)
+	session.refresh()
+	assert_eq(str(session.model["elapsed"]).to_upper(), "ELAPSED 6:40")
+	assert_eq(str(session.model["kcal"]).to_upper(), "80 KCAL", "80 kJ is 79.7 kcal")
+	assert_lte(SiegeHudSession.plate_h(true, true), SiegeHudSession.RECT.size.y, "fits its rect")
+	await wait_physics_frames(1)
+	assert_gt(session.draws, 0)
+
+
 func test_session_and_world_draw_in_every_phase() -> void:
 	var g := _g()
 	var session := K.ctl(SiegeHudSession.new(), g, SiegeHudSession.RECT) as SiegeHudSession
