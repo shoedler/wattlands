@@ -295,3 +295,23 @@ func test_the_barrel_check_catches_an_arc_inside_the_barrels_reach() -> void:
 		if barrel.has(p):
 			hits += 1
 	assert_gt(hits, 0, "an arc 20 px out runs under the barrel")
+
+
+## The platform's RideTotals: the ride plate on top of my numbers shows the elapsed time and the
+## kcal, and nothing before the HUD sends them.
+func test_the_ride_plate_shows_elapsed_time_and_kcal() -> void:
+	var g: TankGame = autofree(X.game(X.state(3)))
+	var ride := _place(TankHudRide.new().setup(g, TankHud.LAYOUT["ride"])) as TankHudRide
+	ride.refresh()
+	assert_eq(ride.m, {}, "no totals yet: an empty plate")
+	var totals := RideTotals.new()
+	for i in 8000:
+		totals.add_tick(200.0)
+	ride.set_ride_totals(totals)
+	ride.refresh()
+	assert_eq(ride.m["elapsed"], "ELAPSED 6:40")
+	assert_eq(ride.m["kcal"], "80 KCAL", "80 kJ is 79.7 kcal")
+	assert_eq(Vector2i(TankHudRide.W, TankHudRide.H), TankHud.LAYOUT["ride"].size)
+	ride.queue_redraw()
+	await wait_physics_frames(2)
+	assert_gt(ride.draws, 0)

@@ -13,10 +13,10 @@ const CANVASES: Array[Vector2i] = [
 ]
 ## The plates of the mission HUD and of free roam (each set shares one canvas).
 const MISSION_KEYS: Array[String] = [
-	"mission", "toasts", "hull", "boss", "banners", "lost", "mine", "seats"
+	"mission", "toasts", "hull", "boss", "banners", "lost", "mine", "ride", "seats"
 ]
 const ROAM_KEYS: Array[String] = [
-	"roam_strip", "roam_toasts", "roam_board", "roam_hull", "lost", "mine", "seats"
+	"roam_strip", "roam_toasts", "roam_board", "roam_hull", "lost", "mine", "ride", "seats"
 ]
 ## The help's entries that explain a panel of the split screen, not a plate (TankHud.HELP_V4 without the
 ## Repairs card; test_tank_hud_v4 checks where their arrows land).
@@ -52,7 +52,13 @@ func test_the_spec_has_only_the_games_own_controls() -> void:
 		assert_true(c["at"] is Rect2i)
 		kinds.append((c["control"] as Object).get_script().get_global_name())
 	for k: String in [
-		"TankHudMission", "TankHudHull", "TankHudBoss", "TankHudMine", "TankHudSeats", "TankHudLost"
+		"TankHudMission",
+		"TankHudHull",
+		"TankHudBoss",
+		"TankHudMine",
+		"TankHudRide",
+		"TankHudSeats",
+		"TankHudLost"
 	]:
 		assert_has(kinds, k)
 	assert_eq(kinds[-1], "TankHudTags", "the tags last: help points in a plate move with it")
