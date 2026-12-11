@@ -1324,6 +1324,27 @@ export function parseTestRemovals(message) {
   return out;
 }
 
+/** The reason of a commit message's `Floor-Reset: <reason>` trailer, or null without one. */
+export function parseFloorReset(message) {
+  const m = /^Floor-Reset:[ \t]+(\S.*)$/m.exec(String(message));
+  return m ? m[1].trim() : null;
+}
+
+/**
+ * Where the green floor's history starts. `entries`: the commits that touched the floor file, newest
+ * first (descendants before ancestors), each {sha, message, floor, parentFloors} with null for a missing
+ * file. The newest commit that lowers the floor below its highest parent and carries a Floor-Reset trailer,
+ * or null: the floor may fall only in such a commit, and the rule counts from it on.
+ */
+export function floorResetCommit(entries) {
+  for (const e of entries) {
+    if (parseFloorReset(e.message) === null || !Number.isInteger(e.floor)) continue;
+    const parents = (e.parentFloors ?? []).filter((n) => Number.isInteger(n));
+    if (parents.length > 0 && e.floor < Math.max(...parents)) return e.sha;
+  }
+  return null;
+}
+
 /**
  * Per-file test counts at the merge base and at HEAD. `baseFiles`, `headFiles`: {path: source}. Only what
  * GUT collects counts (isGutFile), so renaming a file out of test_*.gd loses its tests here too.

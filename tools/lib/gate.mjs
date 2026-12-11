@@ -51,6 +51,7 @@ import {
   parseAddedLines,
   parsePlan,
   parseTestRemovals,
+  floorResetCommit,
   pinSpecOf,
   planShards,
   poolSizes,
@@ -106,7 +107,9 @@ Every command also takes --project=<dir> (default: this checkout).
 Exit: 0 pass, 1 fail, 2 usage, 3 refused, 4 wait has no verdict (none written, another gate's, another tree),
 75 lock timeout, 124 wait timed out (the gate still runs: wait again).
 fast narrows GUT and the Node suites to what the change since --base reaches, and keeps audio verdicts in
-build/test_cache: --games=all (or deleting that folder) runs and scores everything.`;
+build/test_cache: --games=all (or deleting that folder) runs and scores everything.
+tests/green_count_floor.txt never falls below the highest value in its history, except in a commit that lowers it
+and carries a "Floor-Reset: <reason>" trailer: the floor's history starts anew at the newest such commit.`;
 
 const CHECK_FLAGS = ['base', 'ws', 'allow', 'allowPin', 'contributor'];
 const COMMANDS = {
@@ -453,15 +456,43 @@ function floorAt(project, rev) {
   return parseFloor(readAt(project, rev, GREEN_FLOOR_FILE));
 }
 
-/** The highest floor any commit in HEAD's history held, or null. The count never goes down, in steps or at once. */
+/**
+ * The highest floor any commit in HEAD's history held, or null. The count never goes down, in steps or at once,
+ * except in a commit that lowers it and carries a `Floor-Reset: <reason>` trailer: the history then starts anew
+ * at the newest such commit, and only it and its descendants count.
+ */
 function highestFloor(project) {
   // --full-history: plain `git log -- <file>` drops the side of a merge that holds the evidence (`-s ours`).
-  const shas = git(project, ['log', '--full-history', '--format=%H', '--', GREEN_FLOOR_FILE]).split('\n').map((l) => l.trim()).filter(Boolean);
-  const blobs = catBlobs(project, shas.map((sha) => `${sha}:${GREEN_FLOOR_FILE}`));
+  const text = git(project, ['log', '--full-history', '--topo-order', '--format=%x1e%H%x1f%P%x1f%B', '--', GREEN_FLOOR_FILE]);
+  const entries = [];
+  for (const chunk of text.split('\x1e')) {
+    if (!chunk.trim()) continue;
+    const [sha, parents, message] = chunk.split('\x1f');
+    entries.push({ sha: sha.trim(), parents: parents.trim().split(/\s+/).filter(Boolean), message: message ?? '' });
+  }
+  const specs = new Set();
+  for (const e of entries) {
+    specs.add(`${e.sha}:${GREEN_FLOOR_FILE}`);
+    if (/^Floor-Reset:/m.test(e.message)) for (const p of e.parents) specs.add(`${p}:${GREEN_FLOOR_FILE}`);
+  }
+  const blobs = catBlobs(project, [...specs]);
+  const floorOf = (rev) => {
+    const b = blobs.get(`${rev}:${GREEN_FLOOR_FILE}`);
+    return b ? parseFloor(b.toString('utf8')) : null;
+  };
+  for (const e of entries) {
+    e.floor = floorOf(e.sha);
+    e.parentFloors = e.parents.map(floorOf);
+  }
+  const reset = floorResetCommit(entries);
+  let counted = entries;
+  if (reset) {
+    const after = new Set(git(project, ['rev-list', '--ancestry-path', `${reset}..HEAD`]).split('\n').map((l) => l.trim()).filter(Boolean));
+    counted = entries.filter((e) => e.sha === reset || after.has(e.sha));
+  }
   let top = null;
-  for (const b of blobs.values()) {
-    const n = b ? parseFloor(b.toString('utf8')) : null;
-    if (n !== null && (top === null || n > top)) top = n;
+  for (const e of counted) {
+    if (e.floor !== null && (top === null || e.floor > top)) top = e.floor;
   }
   return top;
 }
