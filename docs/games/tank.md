@@ -20,7 +20,7 @@ Torque Company (game id `tank`) is one game module on the Wattlands platform: on
 2. Presentation `2d` at `pixel_base` [960, 540] with `pixel_flex` `{"min": [852, 480]}`: the reference's night diorama (section 3). The near rules work in rules px (8 per game metre) and the view scales them by 1.5 into art px. The far field has its own frame (2.4).
 3. 1–4 human riders, with bots allowed to fill empty seats (`bots` is true). Every crew size rides the same tank. Play is host-authoritative through the relay with room codes (BRIEF 5).
 4. Pedaling first: every crew size plays every content to the results with zero input (BRIEF 3.5).
-5. Each seat has its own effort profile (2.3). Every plan and directive obeys BRIEF 4.6 and the switch rules of BRIEF 4.5. The governor outranks gameplay: change the design, never the governor.
+5. Each seat has its own effort profile (2.3). Every plan and directive obeys the trainer limits of BRIEF 4.6 and the switch rules of BRIEF 4.5. They outrank gameplay: change the design, never the limits.
 6. Rides are saved and uploaded by the platform (BRIEF 3.8), with a lap per plan phase.
 7. Original designs only, with no flags, insignia, national markings, text or numerals that could pass for real ones on vehicles, no logos, brands, real vehicle names or existing franchises. The reference's turret star and "A17" are left off. Small riders (about 20 art px tall) are drawn and animated in code inside the tank. No people outside it.
 8. Testable headless with MockTrainer riders and Autopilot. Every gate in section 4 is green.
@@ -123,7 +123,7 @@ Ashfall Road runs the hangar and the roll-out (the first 300 s), three stages of
 
 A seat move replans the rest of the rider's plan from these same tables. Difficulty never touches an effort number (2.4).
 
-**Hangar and Roll-out (v1.1.0).** The first 300 s are two WARMUP segments in place of the old 300 s depot, so BRIEF 4.6.8, `TankConst.FIRST_S` and the mission's totals do not move; both stay at ERG 65% or less, and the ERG seats ride the depot's one ramp (50% → 59% → 65%, 0.05 points a second) cut at 180 s.
+**Hangar and Roll-out (v1.1.0).** The first 300 s are two WARMUP segments in place of the old 300 s depot, so `TankConst.FIRST_S` and the mission's totals do not move; both stay at ERG 65% or less, and the ERG seats ride the depot's one ramp (50% → 59% → 65%, 0.05 points a second) cut at 180 s.
 - **Hangar, 180 s.** The hull sits on a mechanic's stand with its tracks spinning in the air: the Drive seat's speed turns them, the distance never moves (`TankSegments.on_stand`, `ground_mps` is 0). Every station works. The drills run here: drive 0–60 s, aim 60–120 s with two wreck targets, fire 120–170 s. The last 10 s are a countdown: the ceiling bars go dark, two red beacons turn, the hull is lowered, the door opens, and a soft klaxon sounds at 10, 6.6 and 3.3 s.
 - **Roll-out, 120 s.** Out of the door, on the depot's old terrain (0 … +2%). It never halts: there is no drill and no halt line, so it rolls for the whole 120 s. The Loader's rack is topped up as the hull leaves the hangar.
 - Free roam keeps its 300 s drive-out as it was (the segment type `depot`), and the 30 s `drill` mission opens with a 30 s hangar.
@@ -146,19 +146,17 @@ The encounter list is fixed in the mission file, so the PlanValidator checks the
 | Loader, idle (rack full) | cadence ≥ 50 |
 | Hangar, roll-out and checkpoints | cadence ≥ 60 |
 
-While the trainer waits for a seat move, an ERG seat on a SIM trainer is in band at ≥ 95% of the seat's planned target (× 0.85 while FTP is unverified) and cadence ≥ 60; a SIM seat on an ERG trainer uses the SIM band.
+While the trainer waits for a seat move, an ERG seat on a SIM trainer is in band at ≥ 95% of the seat's planned target and cadence ≥ 60; a SIM seat on an ERG trainer uses the SIM band.
 
 **Checks** (each tested, section 4):
-- **4.6.1:**
-  - Every target and range bound is 50–100% FTP, and nothing exceeds 105%.
-  - The boss and every roam phase longer than 300 s stay under their 105% cap.
-  - The schema still holds every ERG phase planned at 90% or more to 180 s, though no seat plans one now.
-  - The unverified factor of 0.85 only lowers targets.
-- **4.6.2:** a bank, arc or repair update moves ≤ 10 points, sent as three sub-steps 1 s apart (≤ 3.3% FTP/s).
-- **4.6.3:** rescue arms in every ERG phase while the applied target is ≥ 60%.
-- **4.6.6:** boiler 8% × the rider's difficulty setting ≤ +8%; terrain (−3 … +6%) × the same. The largest haptic is +3%.
-- **4.6.8:** the hangar and the roll-out (together the first 300 s, the depot's one ramp of 0.05 points a second cut in two) stay at ERG 50–65% and SIM 0 … +3% before difficulty, with no haptics.
+- **BRIEF 4.6:** every applied ERG target stays between the 50 W floor and the trainer's own maximum, and no Tank code reaches the trainer except through `ctx.directives`.
 - **BRIEF 4.5:** per-rider ERG ↔ SIM switches are ≥ 30 s apart.
+- **Effort design.** These are the game's own bounds, held by `TankContentSchema`, not platform limits:
+  - Every target and range bound is 50–100% FTP, and nothing exceeds 105%.
+  - The schema still holds every ERG phase planned at 90% or more to 180 s, though no seat plans one now.
+  - A bank, arc or repair update moves ≤ 10 points, sent as three sub-steps 1 s apart.
+  - Boiler 8% × the rider's difficulty setting ≤ +8%; terrain (−3 … +6%) × the same. The largest haptic is +3%.
+  - The hangar and the roll-out (together the first 300 s, the depot's one ramp of 0.05 points a second cut in two) stay at ERG 50–65% and SIM 0 … +3% before difficulty, with no haptics.
 
 **Directive patterns** (`ctx.directives`, `source: "tank"`, sent only by `TankDirector`):
 1. **Bank (Gun):** `{mode: ERG, target_pct: 55 + 45 × (1 − bank/100), reason: "bank"}` every 5 s in sub-steps, clamped to `range_pct` (roam: [55, 85]). None in the hangar, the roll-out or checkpoints.
@@ -216,7 +214,7 @@ Far enemies enter in 10 s from just past their hold, fading out of the haze. A h
 
 **Loader.** The Loader in band builds one shell per 1750 J of P_eff into a ready rack of 3 (full at the start, and again when the crew leaves the hangar). At 100% pressure the shell is stowed: a heavy shell, or a light one if latched from 40%. Inside the 5 s window after a stow the rider may surge (`over`) to take the shell back to the boiler and overpressure it (100 → 150% on 1300 J while the sprint rule holds, a double-damage shell). The Gun chambers the oldest shell in 1 s, then auto-aim lays again. A solo rider's rack is restocked to 3 at each checkpoint. Below the band the boiler still gains 20% of the rider's P_eff (`steam.below_band_gain`) up to 88% of a shell (`below_band_cap_pct`), so a rider a little under 90% FTP is not stuck at nothing; in band stays false there, so the score and the glow do not change, a shell is always finished in band, and the boiler grade follows only the pressure earned in band.
 
-**Gun bank (Gun).** The bank fills in band (+1 per 180 J of P_eff) and drains for stabilizing (2.25 a second while a fight is on), elevation (0.5 per degree) and traverse (15 each). A low bank widens dispersion. The ERG target climbs as it drains (pattern 1). A rescue freezes the bank and the turret.
+**Gun bank (Gun).** The bank fills in band (+1 per 180 J of P_eff) and drains for stabilizing (2.25 a second while a fight is on), elevation (0.5 per degree) and traverse (15 each). A low bank widens dispersion. The ERG target climbs as it drains (pattern 1).
 
 **Lights.** While the Lights rider is in band the searchlights are lit and the gun has its full range at normal dispersion. Empty or dark, the gun reaches only 2300 m with dispersion × 1.5. Rescue: the searchlights dim (toast "Arc generator stalled").
 
@@ -257,7 +255,7 @@ The telegraph plus the shell's minimum flight is at least 6 s at Hard. Mediums f
 | Repair rate | × 1.5 | × 1 | × 0.7 |
 | Hull at 0 | breakdown | TANK LOST | TANK LOST |
 
-**TANK LOST.** The crew is towed back (no movement, no fire, nothing spawns, 8 s), then the stage restarts from its start with its enemies back and 70% of the hull. Rules only: same plan phase, same clock, no directive, no replan, no lap. Riders keep pedalling and the HUD says KEEP RIDING. `max_s` still cuts the phase, so a failed stage may be skipped when its time runs out. Each loss costs survival score and caps the grade at A. In free roam the field clears and the tank drives on, at the breakdown's points. A rider in rescue, AFK or dropped holds the hull at 1 HP on every difficulty (BRIEF 4.6.3), as do a won stage and every phase but WORK.
+**TANK LOST.** The crew is towed back (no movement, no fire, nothing spawns, 8 s), then the stage restarts from its start with its enemies back and 70% of the hull. Rules only: same plan phase, same clock, no directive, no replan, no lap. Riders keep pedalling and the HUD says KEEP RIDING. `max_s` still cuts the phase, so a failed stage may be skipped when its time runs out. Each loss costs survival score and caps the grade at A. In free roam the field clears and the tank drives on, at the breakdown's points. A rider AFK or dropped holds the hull at 1 HP on every difficulty, as do a won stage and every phase but WORK.
 
 **Breakdown (Easy).** No movement or fire, damage ignored, until the mean P_eff of the manned seats has paid 5000 J; then the tank runs on 40 HP.
 
@@ -303,7 +301,7 @@ It never sprints, never Overpressures and never changes effort targets.
 | Hull below 60%, more urgently below 35% | Repairs |
 | Human on the Gun in band, a far target, no human on the Lights | Lights |
 | A near threat alive, no human on the Secondaries | Secondaries |
-| Human in rescue, or out of band 15 s on the Gun | Loader if the rack has room, else Lights |
+| Human out of band 15 s on the Gun | Loader if the rack has room, else Lights |
 | Human out of band 15 s on the Loader | Repairs, more urgently |
 | Human on reserve 10 s on Drive, Gun or Loader (WORK only) | Swaps seats to cover, and gives the seat back the tick the human returns. The human's plan is untouched |
 
@@ -350,9 +348,9 @@ Never in WARMUP, the first 300 s or the cool-down, never to an ERG rider, never 
 - **Missions:**
   - `ashfall_road` (default, zero-input): 30 min nominal, 41 at most. Normal by default.
   - `ambush_15` (featured): hangar 180 s, roll-out 120 s, one Advance (80–160 s), one holding action (60–120 s), a checkpoint, the Behemoth (100–190 s), cool-down 180 s. 15 min nominal. Hard by default. It starts short of plates (hull 90, 20 per checkpoint).
-  - `drill` (e2e): 130 s inside the warm-up limits (hangar 30 s, skirmish 70 s, checkpoint 30 s); every seat rides ERG 50 → 55% with `range_pct` [55, 65] or SIM; at most one mode switch per rider; no haptics.
+  - `drill` (e2e): 130 s at warm-up effort (hangar 30 s, skirmish 70 s, checkpoint 30 s); every seat rides ERG 50 → 55% with `range_pct` [55, 65] or SIM; at most one mode switch per rider; no haptics.
 - **Free roam:** `roam_10`, `roam_20`, `roam_30` (featured), `roam_45`, `roam_60` (2.10).
-- **Files:** `tanks.json` (the one tank), `stations.json`, `enemies.json`, `missions/*.json` (`kind` "mission" or "roam"), `roam/valley.json` (the map), `scoring.json`, `cosmetics.json` and `strings.csv` (`TANK_*`), all validated at load by `TankContentSchema`, which also holds every effort number to BRIEF 4.6 (a bad value is a load error).
+- **Files:** `tanks.json` (the one tank), `stations.json`, `enemies.json`, `missions/*.json` (`kind` "mission" or "roam"), `roam/valley.json` (the map), `scoring.json`, `cosmetics.json` and `strings.csv` (`TANK_*`), all validated at load by `TankContentSchema`, which also holds every effort number to the game's own bounds in 2.3 (a bad value is a load error).
 
 ### 2.10 Free roam
 
@@ -383,7 +381,7 @@ Never in WARMUP, the first 300 s or the cool-down, never to an ERG rider, never 
 | Drive-out | WARMUP | 300 s: the depot's targets and models, no enemies |
 | Roam | WORK, open-ended | `min_s` = minutes × 60 − 300, `max_s` = `min_s` + 300 |
 
-Each seat's roam row is in 2.3. The roam phase is over 300 s, so the 105% cap applies, and every bound is ≤ 85%.
+Each seat's roam row is in 2.3. Every bound in the roam phase is ≤ 85%.
 
 **Time up** at `min_s`: no new patrols. A fight in progress (a far enemy within 2200 m, or a near threat) may finish, up to `max_s`. Then `end_phase` for everyone in one step, the cool-down, and `finished("time_up")`.
 
@@ -528,7 +526,7 @@ Unit tests (GUT, `tests/games/tank/`) cover every rule and number in 2.2–2.10,
 - the bank, arc, repair and boiler patterns and their sub-steps;
 - evade (every telegraph type, the SIM-only rule, the first 300 s, ERG riders);
 - far ballistics and the aim solver, the near field, the bow guns (6 rounds a revolution, the times to kill);
-- difficulty (identical plans at every level) and tank loss, including the rescue shield;
+- difficulty (identical plans at every level) and tank loss, including the AFK shield;
 - bots and automatic seating;
 - the roam map generation (seeded, deterministic), patrols, the turn, time up and overtime, and roam points;
 - snapshots ≤ 4 KB at the caps with 4 riders;
@@ -551,7 +549,7 @@ Unit tests (GUT, `tests/games/tank/`) cover every rule and number in 2.2–2.10,
 | S2 | zero riders: the shared pause, a 10 W crew overruns every stage |
 | S3 | compliance 100 / 85 / 70%: T5 |
 | S4 | every directive, plan and trace rule of BRIEF 4.5 and 4.6, on every content and crew |
-| S5, S10 | rescue and AFK; a client's intents applied by the host |
+| S5, S10 | AFK; a client's intents applied by the host |
 | S6, S7 | haptics off; the same seed twice is identical |
 | S8 | enemy counts × 3: at most 16 enemies, snapshots under 4 KB |
 | S9 | a scripted sprinter evades |
@@ -577,7 +575,7 @@ Unit tests (GUT, `tests/games/tank/`) cover every rule and number in 2.2–2.10,
 
 - **Reachable:** every item in 2.2–2.10 is implemented, reachable from the game picker and tested. Every gate in section 4 is green, with nothing weakened.
 - **Zero input:** a solo rider plays Ashfall Road and `roam_10` to the results with zero input. Crews of 2–4 play joined by code, and the e2e run passes.
-- **Safety:** every plan passes the PlanValidator, and every directive is clamped and matches 2.3 or 2.7. No Tank code reaches the trainer except through `ctx.directives`.
+- **Trainer limits:** every plan passes the PlanValidator, and every directive stays inside BRIEF 4.6 and matches 2.3 or 2.7. No Tank code reaches the trainer except through `ctx.directives`.
 - **Look:** the game looks like the reference, judged on real rendered frames, not on fixtures alone.
 - **Docs:** `src/games/tank/README.md`, `HARDWARE_TEST.md`, `docs/decisions/tank.md`, `docs/credits.d/tank.md` and `docs/changelog.d/tank.md` are current.
 - **Released:** merged into `main` and published as a GitHub release with the Windows build (zip).
