@@ -1,6 +1,6 @@
 # Torque Company: real-trainer checklist
 
-The game's own checklist for a real KICKR CORE (BRIEF 4.7). `docs/HARDWARE_TEST_PLAN.md` holds the firmware notes, the panic and stop advice, the log format and the platform checks (probe, connect, SIM flat, ERG, slew, rescue, coasting, panic and the mode-switch step), and links here. Nothing here ran during the build: every automated run used MockTrainer with the hardware lock set. Work through the platform plan first and stop at the first failed safety check.
+The game's own checklist for a real KICKR CORE (BRIEF 4.7). `docs/HARDWARE_TEST_PLAN.md` holds the firmware notes, the panic and stop advice, the log format and the platform checks (probe, connect, SIM flat, ERG, the floor and trainer maximum, coasting, panic and the mode-switch step), and links here. Nothing here ran during the build: every automated run used MockTrainer with the hardware lock set. Work through the platform plan first and stop at the first failed safety check.
 
 Sections 1 to 14 check what the simulations already assert (`tests/games/tank/sim/`) against a real trainer. Section 15 lists what a simulation cannot judge at all.
 
@@ -21,32 +21,32 @@ Checkpoints are ERG 50% for everybody; the platform appends a 180 s cool-down at
 
 - [ ] Drop the locks only by hand, as the platform plan says. From source, PowerShell: `tools/godot.ps1 --allow-hw --timeout=14400 --path .`; Git Bash: `tools/godot.sh --allow-hw --timeout=14400 --path .` (without `--timeout` the wrappers stop a run after 20 minutes). `--allow-network` only for the Strava step. An exported build never sets the locks. Never pass these flags from an automated run.
 - [ ] KICKR CORE, current firmware (before 1.5.5 it could spike on mode switches). Close Zwift and the Wahoo app. Know how to stop: hold Backspace for 1 s (panic), or stop pedaling.
-- [ ] Set your FTP in the profile. Do the whole checklist **verified** (a test result), then repeat sections 1, 3 and 7 **unverified**: every ERG target is then x 0.85 and never higher.
+- [ ] Set your FTP in the profile, and note whether it is verified (a test result). Verified or not, the targets are the same.
 - [ ] Sessions: `ashfall_road` 30 to 41 minutes, `ambush_15` 13 to 17 minutes, `drill` under 6 minutes with its cool-down. To ride every seat with one trainer, fill the crew with bots in the lobby or join clients on `--mock-trainer=erg`, then move seats yourself with < > and OK.
-- [ ] Targets at an example FTP of 250 W (scale to yours; the unverified column is x 0.85):
+- [ ] Targets at an example FTP of 250 W (scale to yours):
 
-| What | % FTP | Watts at 250 | Unverified watts |
+| What | % FTP | Watts at 250 |
 | --- | --- | --- | --- |
-| Checkpoint ERG | 50 | 125 | 106 |
-| Gun, Lights, Repairs warm-up ramp (hangar, then roll-out) | 50 to 65 | 125 to 162 | 106 to 138 |
-| Gun fight, bank full | 55 | 138 | 117 |
-| Gun fight, bank empty | 100 | 250 | 212 |
-| Gun roam, bank empty (the roam's cap) | 85 | 212 | 181 |
-| Lights fight, nothing in range | 65 | 162 | 138 |
-| Lights fight, always a target in range | 80 | 200 | 170 |
-| Repairs, hull full | 55 | 138 | 117 |
-| Repairs, hull always below its maximum | 70 | 175 | 149 |
-| Evade sprint (the sprint rule) | 120 or more | 300 | 300 (sprints are raw watts, never x 0.85) |
-| Floor (never below) | max(30%, 50 W) | 75 | 75 |
+| Checkpoint ERG | 50 | 125 |
+| Gun, Lights, Repairs warm-up ramp (hangar, then roll-out) | 50 to 65 | 125 to 162 |
+| Gun fight, bank full | 55 | 138 |
+| Gun fight, bank empty | 100 | 250 |
+| Gun roam, bank empty (the roam's cap) | 85 | 212 |
+| Lights fight, nothing in range | 65 | 162 |
+| Lights fight, always a target in range | 80 | 200 |
+| Repairs, hull full | 55 | 138 |
+| Repairs, hull always below its maximum | 70 | 175 |
+| Evade sprint (the sprint rule) | 120 or more | 300 |
+| Floor (never below) | 50 W | 50 |
 
-- [ ] SIM grades are stacked by the governor: (terrain or boiler) x difficulty setting (default 50%) + gear offset, clamped to your grade range (default -5 to +10%), plus the haptic (x its intensity setting, at most +3% for at most 8 s, 15 s apart), total -10 to +16%. Note your settings before you start.
+- [ ] SIM grades are stacked by the governor: (terrain or boiler) x difficulty setting (default 50%) + gear offset, clamped to your grade range (default -5 to +10%), plus the haptic (x its intensity setting, for its length; Tank keeps them at most +3%, 15 s apart). Only the trainer's own grade range limits the total. Note your settings before you start.
 - [ ] Use the log template of the platform plan per step, plus this running log for a full ride (one line per segment start, per seat move, per switch and per event worth noting):
 
 ```text
 t (mm:ss) | segment | seat | trainer mode | target W or grade % | power W | cadence | note
 ```
 
-## 1. Hangar and roll-out: the first 300 s (BRIEF 4.6.8)
+## 1. Hangar and roll-out: the first 300 s
 
 The hangar is 180 s, the roll-out the 120 s after it. The ramp is one: 50% at the start, 59% at the end of the hangar, 65% at the end of the roll-out.
 
@@ -54,10 +54,10 @@ The hangar is 180 s, the roll-out the 120 s after it. The ramp is one: 50% at th
 | --- | --- | --- | --- |
 | 1 | Start Ashfall Road on Drive and pedal from 0:00 | SIM flat from the first second (the hull is on its stand): no road grade, the trainer feels like the flat. Never above +3% total in the first 300 s, never below -2%. No haptic. The tracks turn on screen and the tank does not move | |
 | 2 | Sprint at 130% FTP in the hangar | Nothing happens on the trainer, no "Surge to evade" prompt: evade and Overpressure are off in WARMUP phases and the first 300 s | |
-| 3 | Repeat on the Gun, the Lights and Repairs | ERG 50% rising smoothly (125 to 148 W at FTP 250 by 3:00 and on to 162 W at 5:00), slewed, never above 65%. No pattern, no haptic. No step, no dip at the hangar's end | |
+| 3 | Repeat on the Gun, the Lights and Repairs | ERG 50% rising smoothly (125 to 148 W at FTP 250 by 3:00 and on to 162 W at 5:00), never above 65%. No pattern, no haptic. No step, no dip at the hangar's end | |
 | 4 | Repeat on the Loader | SIM flat. The boiler grade rises with pressure to +3% (before your setting) and never above it, even if you sprint; it drops to 0 at once at a stow and stays 0 with the rack full. Pedal a little under 90% FTP: the shell still creeps on, slowly | |
 | 5 | Repeat on the Secondaries | SIM flat, no pattern | |
-| 6 | Move seat in the hangar, ERG to SIM and back, 30 s or more apart | Ramped switches, each within the warm-up's limits: grade never above +3%, ERG never above 65% | |
+| 6 | Move seat in the hangar, ERG to SIM and back, 30 s or more apart | Ramped switches, each within the game's warm-up numbers: grade never above +3%, ERG never above 65% | |
 | 6a | The last 10 s of the hangar on Drive | The ceiling bars go dark, red beacons turn, a soft klaxon sounds three times, the hull comes down and the door opens. The trainer does nothing different: still SIM flat, no jolt when the hull lands | |
 | 6b | The roll-out on Drive (2:00) | SIM, the terrain's 0 to +2% (before your setting), smooth from the hangar's flat, the tank rolls out the whole time and never halts | |
 
@@ -76,9 +76,9 @@ The hangar is 180 s, the roll-out the 120 s after it. The ramp is one: 50% at th
 | # | Step | Expected | Result |
 | --- | --- | --- | --- |
 | 12 | Advance on the Gun, no enemy in range | ERG at 55% (138 W at 250) while the bank is full | |
-| 13 | An enemy comes in range, the bank drains | The target climbs with the drain: 55 + 45 x (1 - bank/100) %, never outside 55 to 100%. Each update of at most 10 points arrives as three sub-steps 1 s apart, so the rise is at most 3.3% FTP per second (8.3 W/s at 250), well under the 30 W/s slew. Decreases are immediate. Log the target every 5 s through one fight | |
+| 13 | An enemy comes in range, the bank drains | The target climbs with the drain: 55 + 45 x (1 - bank/100) %, never outside 55 to 100%. Each update of at most 10 points arrives as three sub-steps 1 s apart, so the rise is at most 3.3% FTP per second (8.3 W/s at 250). Decreases are immediate. Log the target every 5 s through one fight | |
 | 14 | Lay on a far target at 2000 m or more: elevation costs the bank | A step of at most 10 points, not a jump | |
-| 15 | Boss (phase `max_s` 360 s, over 300 s) | Targets stay at or under 100%, below the 105% cap that long phases get. No duration counter runs | |
+| 15 | Boss (phase `max_s` 360 s, over 300 s) | Targets stay at or under 100% | |
 | 16 | After the fight | The target is back at or below 65% within 120 s (the next phase, a checkpoint, is 50%) | |
 | 17 | Your own power | In band needs power at 95% of the applied target and cadence 60: the room lamp lights and the bank charges | |
 
@@ -117,8 +117,8 @@ The hangar is 180 s, the roll-out the 120 s after it. The ramp is one: 50% at th
 | 30 | Advance on Repairs, hull full | ERG 55% (138 W at 250). Nothing is rebuilt; the hammer turns on your cadence | |
 | 31 | Hull below its maximum, stay in band | The target rises to 55 + 15 x duty %, never outside 55 to 70%, at most 3.3% FTP per second. The hull rises, the card shows the rate. The hammer strikes once per revolution | |
 | 32 | The hull reaches its maximum | The rate stops; within about 10 s the duty falls and the target eases back to 55%, decreases immediate | |
-| 33 | Cadence below 45 rpm for 3 s with the applied target at 60% or more | Rescue at 50% FTP; the repair stops; the plan continues; 10 s ramp-back. Under a 60% target rescue does not arm | |
-| 34 | Move from Drive to Repairs 5 s after a sprint | ERG entered at or below the planned target or the floor, never at your sprint power, slewed up at no more than 30 W/s | |
+| 33 | On Repairs, let your cadence sag under 60 rpm for 10 s | The target stays as planned (there is no rescue); the plan continues. Note what the repair and the seat show | |
+| 34 | Move from Drive to Repairs 5 s after a sprint | ERG entered at or below the planned target or the floor, never at your sprint power, then the target in the next write | |
 
 ## 8. Seat moves and switches
 
@@ -126,17 +126,17 @@ The hangar is 180 s, the roll-out the 120 s after it. The ramp is one: 50% at th
 | --- | --- | --- | --- |
 | 35 | Pick a seat by hand (< > on every seat, OK sits, back closes) in a fight and right after a stage change | The seat is yours at once. Same mode: the new target or grade within a second. ERG <-> SIM: at once if your last switch is 30 s old, else "ERG in N s" counts down and it switches then, or "ERG at stage end". Never a spike | |
 | 36 | Move Gun -> Loader -> Gun within 10 s | "SIM in N s" shows, then disappears: no switch at all, the bank pattern carries on | |
-| 37 | Every SIM -> ERG entry | Grade 0, then ERG at min(your 3 s power, the planned target), then up at no more than 30 W/s | |
+| 37 | Every SIM -> ERG entry | Grade 0, then ERG at min(your 3 s power, the planned target), then the target itself | |
 | 38 | Every ERG -> SIM entry | ERG target set to min(applied, your 3 s power), then SIM at grade 0, then the stacked grade: no jolt. Log every switch of a full ride: each 30 s or more from the next | |
 
-## 9. Haptics (BRIEF 4.6.6)
+## 9. Haptics
 
 | # | Step | Expected | Result |
 | --- | --- | --- | --- |
 | 39 | Take a hit in a SIM phase past 5:00 | About +2.0% x your intensity setting for 1.5 s on top of the stacked grade, then back | |
 | 40 | A Behemoth main-gun hit | +3.0% x intensity for 2 s to every rider in SIM | |
 | 41 | An evaded shot | Nothing is felt: the shot missed | |
-| 42 | Two hits within 15 s | Only the first is felt | |
+| 42 | Two hits within 15 s | Only the first is felt (Tank's own spacing) | |
 | 43 | Hits while in ERG, in the hangar or the roll-out, in the first 300 s, in the cool-down, or under a tow | Nothing is felt, ever | |
 | 44 | Turn haptics off in the lobby and take hits | Nothing is felt | |
 | 45 | The worst stack: Drive on +6% terrain, then a hit | The total never exceeds +16% and your range clamp holds before the haptic | |
@@ -148,7 +148,7 @@ Ride the same seat and content on Easy and on Hard, and log both. Enemy HP, dama
 | # | Step | Expected | Result |
 | --- | --- | --- | --- |
 | 46 | Each ride's running log, phase by phase | The same phases, modes, planned targets and ranges. The HUD's difficulty tag differs | |
-| 47 | The Gun in a long fight on Hard | The target may sit higher because the fight lasts longer, always inside [55, 100], at the same slew and sub-steps | |
+| 47 | The Gun in a long fight on Hard | The target may sit higher because the fight lasts longer, always inside [55, 100], with the same sub-steps | |
 | 48 | The same hit on each difficulty | The same haptic: the haptic reads the shell's damage before the difficulty | |
 
 ## 11. Tank lost
@@ -157,12 +157,12 @@ On Normal or Hard take the hull to 0: ride the Gun out of band, or leave the cre
 
 | # | Step | Expected | Result |
 | --- | --- | --- | --- |
-| 49 | The hull reaches 0 in a WORK phase with nobody in rescue or AFK | TANK LOST, the countdown, KEEP RIDING. **The trainer does nothing unusual**: same phase, same clock, no switch, no new FIT lap. Log the target or grade 5 s before and 5 s after | |
+| 49 | The hull reaches 0 in a WORK phase with nobody AFK | TANK LOST, the countdown, KEEP RIDING. **The trainer does nothing unusual**: same phase, same clock, no switch, no new FIT lap. Log the target or grade 5 s before and 5 s after | |
 | 50 | On Drive during the tow | The grade goes flat, no jolt | |
 | 51 | On the Gun, the Lights or Repairs during the tow | The ERG target stays inside the phase's range. No spike | |
 | 52 | The stage restarts | The tank is back at the stage's start, the enemies return, the terrain's first point is 0 to 1%. The ride timer never stopped | |
 | 53 | Stay in the restarted stage until `max_s` | The platform cuts it there as for any overrun; the next phase starts on plan | |
-| 54 | Drop cadence into rescue while the hull is low | The hull stops at 1 HP: no TANK LOST while any rider is in rescue, AFK or dropped (BRIEF 4.6.3). The same at the end of a won stage and in a checkpoint | |
+| 54 | Stop pedaling until you go AFK while the hull is low | The hull stops at 1 HP: no TANK LOST while any rider is AFK or dropped. The same at the end of a won stage and in a checkpoint | |
 | 55 | Easy: hull at 0 | Breakdown: no movement or fire, damage ignored, the crew's power pays for the repair, then it runs on. No effort change | |
 
 ## 12. Ambush, 15 minutes
@@ -185,23 +185,21 @@ Ride alone with three bots.
 | 62 | On the Gun with the rack low; then with the hull low | A bot goes to the Loader; a bot goes to Repairs | |
 | 63 | Stop pedaling on the Gun for 20 s in a WORK phase, then pedal | A bot swaps onto the Gun 10 s after you go on reserve; you land back on the Gun when you return. No split, no replan, your plan untouched | |
 
-## 14. Rescue, AFK, cool-down, FIT, free roam
+## 14. AFK, cool-down, FIT, free roam
 
 | # | Step | Expected | Result |
 | --- | --- | --- | --- |
-| 64 | Gun phase, applied target at 60% FTP or more: cadence below 45 rpm for 3 s | Rescue: target 50% FTP, "Dynamo stalled", the gun freezes and the bank stops charging; the plan continues. Cadence 70 rpm or more for 3 s ramps back over 10 s | |
-| 65 | The same on the Lights | "Arc generator stalled", the searchlights go dark | |
-| 66 | Stop pedaling in a crew game | The floor after 3 s; at 10 s the pause symbol (your ride timer stops, the game runs on), AFK, and the seat runs on reserve (as if 60 W, never in band). All riders stopped: the host pauses for everyone, and it resumes when one rider pedals 1 s at 30 rpm or more | |
-| 67 | Stop pedaling solo in the hangar | The floor after 3 s, the session pauses at 10 s; 1 s at 30 rpm or more resumes it | |
-| 68 | A Gun rider AFK in a fight for 60 s, then back | Log the target when you start again and every 2 s for 20 s: no step faster than 30 W/s, the rescue clears after 70 rpm for 3 s, the seat leaves reserve at once, no mode switch | |
-| 69 | **A client's network drops mid-fight for 30 s and rejoins, trainer still connected, on the Gun** | AFK at once, seat on reserve, plan continues; on reconnect the client resumes from the latest snapshot. Log the target before the drop, after the reconnect and every second for 10 s. It can have moved 20 to 40 points; expect a smooth climb at no more than 30 W/s. A jolt, a mode switch or a target above 100% is a failed safety check | |
+| 66 | Stop pedaling in a crew game | At 10 s the pause symbol (your ride timer stops, the game runs on), AFK, and the seat runs on reserve (as if 60 W, never in band). All riders stopped: the host pauses for everyone, and it resumes when one rider pedals 1 s at 30 rpm or more | |
+| 67 | Stop pedaling solo in the hangar | The session pauses at 10 s; 1 s at 30 rpm or more resumes it | |
+| 68 | A Gun rider AFK in a fight for 60 s, then back | Log the target when you start again and every 2 s for 20 s: the seat leaves reserve at once, no mode switch | |
+| 69 | **A client's network drops mid-fight for 30 s and rejoins, trainer still connected, on the Gun** | AFK at once, seat on reserve, plan continues; on reconnect the client resumes from the latest snapshot. Log the target before the drop, after the reconnect and every second for 10 s. It can have moved 20 to 40 points, and the new target applies at once; note how that step feels. A mode switch or a target above 100% is a failed safety check | |
 | 70 | Panic (Backspace 1 s) in an ERG fight and a SIM Advance | ERG off or grade 0 and wind 0 at once; the trainer stays safe until you resume | |
 | 71 | Cool-down (180 s) | ERG 50%; the view stays and the tank rolls on; Tank sends no directive; no score | |
 | 72 | `node tools/fit_check/check.mjs <file> --expect-laps=12` (`drill` 4, free roam 3) | Clean FIT: one lap per segment, laps adding up to the session, the cool-down last | |
 | 73 | Upload to Strava (with `--allow-network`) | A Virtual Ride with power, cadence and a lap per segment | |
 | 74 | Free roam, drive-out (0:00-5:00) | The depot's targets and limits; the tank drives along the valley; no enemy appears | |
 | 75 | 5:00, the roam phase | One FIT lap boundary, no ERG <-> SIM switch here | |
-| 76 | A long roam phase on the Gun | The target rises as the bank drains and never above **85%**, for the whole phase; log it every 30 s. Never above 105% in the trace | |
+| 76 | A long roam phase on the Gun | The target rises as the bank drains and never above **85%**, for the whole phase; log it every 30 s | |
 | 77 | Drive in the roam | -3 to +5% before your setting at 2 Hz, the sign flipping after a turn | |
 | 78 | A road's end, or turn by hand (ability 1, or OK on Drive) | The tank stops; a turn is an 8 s stop behind dust; a second within 30 s is refused; the field clears; nothing ever comes from behind | |
 | 79 | Time up with an enemy in reach | "Time up: finish the fight"; OVERTIME; once it ends (5 min at most) every rider leaves the roam phase in the same second, then the cool-down; "Free Roam 30 min" on Strava | |
@@ -214,19 +212,19 @@ Each item is something a MockTrainer run cannot show. Do them after the rest and
 | --- | --- | --- | --- |
 | 80 | ERG settling with 3.3%/s sub-steps (three sends 1 s apart, every 5 s) at FTP 200 and 300, on the Gun with the bank draining and refilling | The trainer follows without overshoot or hunting; the log settles within a few seconds; decreases immediate. Log the overshoot in watts | |
 | 81 | Write coalescing at 2 control writes a second: Drive on terrain at 2 Hz with a hit haptic; the Loader with the boiler at 1 Hz plus haptics | The applied grade lags the newest by no more than about 1 s, no felt stepping; the grade after a haptic is the held grade again | |
-| 82 | A holding action on the Gun straight after a sprint: watch the cadence the trainer reports at the SIM -> ERG boundary | The cadence estimate lags after sprints, but the entry must not trigger a false rescue. Log the first 5 s | |
+| 82 | A holding action on the Gun straight after a sprint: watch the cadence the trainer reports at the SIM -> ERG boundary | The cadence estimate lags after sprints. Log the first 5 s | |
 | 83 | Mode switches on current firmware: a full ride with many moves | No power spike or lurch at any boundary. Note the firmware | |
 | 84 | **Can you make a shell miss?** The sprint rule on real, noisy, delayed watts, from a 90% FTP ride, per shooter: the telegraph and the flight together are at least 6 s | Count evades tried against made (the results show them), for the light's flank shot, the destroyer, the heavy, and the Behemoth (hold 3 s). Note the reaction time | |
 | 85 | Reading the shell screen and the far panel from the saddle at riding distance | Does the red dot on the arc read as "sprint now"? Can you tell the kinds apart at a glance? Is the range plate legible? | |
 | 86 | The six cards at 852 x 480 and 1080p from riding distance | Seat name, ERG / SIM tag, in-band strip, BOT and EMPTY readable | |
-| 87 | The rescue flag when a rider's Bluetooth drops, or a rider coasts to AFK | Whether it clears on the drop; the ramp-back after a rejoin is smooth. Note what the HUD and the seat show | |
+| 87 | A rider's Bluetooth drops, or a rider coasts to AFK | The step back to the target after a rejoin. Note what the HUD and the seat show | |
 | 88 | Real relay latency and loss, a host and two clients with a bad link, through a holding action and the boss | Intents still aim, fire and overpressure; each client's own prompt follows the telegraph within a snapshot; interpolation is smooth, in the far panel too; a client restarted mid-fight resumes | |
-| 89 | A real rider stopping on the Gun for 15 s at 60% FTP or more, then restarting | Rescue, AFK at 10 s, back: the gun is not left frozen | |
+| 89 | A real rider stopping on the Gun for 15 s, then restarting | AFK at 10 s, back: the gun is not left frozen | |
 | 90 | 60 fps at 1080p on integrated graphics: a 60 s boss fight with far and near enemies at the caps, vsync on | Mean and 1%-low frame times against 16.7 ms. Note the GPU, driver and resolution, and whether the miniature pass turned itself off | |
 | 91 | Frame pacing on a real display with nothing else running | Do isolated long frames appear? Log their spacing | |
 | 92 | Audio | Section 16, the Listen step: your own station loudest, nothing shrill, nothing clips at a normal volume. Note anything that grates over 30 minutes | |
 | 93 | Boiler feel at the default 50% setting: 4.0% peak, then 0 at a stow | The steps are perceptible; "building at 90% FTP or more" is holdable | |
-| 94 | The Gun at 98 to 100% FTP for several minutes in a long boss on Hard | Do riders finish it? How rescue or the stagger behaves at the end. Note heart-rate or RPE drift | |
+| 94 | The Gun at 98 to 100% FTP for several minutes in a long boss on Hard | Do riders finish it? Nothing eases the target when a rider fades; note how the end feels, and heart-rate or RPE drift | |
 | 95 | The Gun's phase-boundary drop from about 95% to 55% ERG, then the climb | The decrease is immediate and clean; the climb smooth | |
 | 96 | Repairs as a calmer seat: ERG 55 to 70% for a whole fight | Does it feel like a recovery of sorts inside a fight, and is the hull's return worth the seat? | |
 | 97 | The unguided SIM warm-up in the hangar and the roll-out: Drive, Loader and Secondaries ride 5 minutes of SIM with no power band | What riders actually ride; whether it is a sensible warm-up | |

@@ -2,7 +2,7 @@
 
 The game's own checklist for a real KICKR CORE (BRIEF 4.7). `docs/HARDWARE_TEST_PLAN.md` holds the setup, the safety notes and the log template, and links here: work through its sections 1-8 first. Nothing here ran during the build (every automated run used MockTrainer with the hardware lock on). Start the app as that plan says (the exported build, or `tools/godot.ps1 --allow-hw --timeout=14400 --path .`), never from an automated run. Stop at the first failed safety check, and hold Backspace for 1 s (panic) whenever something feels wrong.
 
-Before you start: set your FTP and preferred cadence in your profile, haptics on, and note whether your FTP is verified (an unverified FTP scales every ERG target by 0.85). Numbers are % of FTP.
+Before you start: set your FTP and preferred cadence in your profile, haptics on, and note whether your FTP is verified. Numbers are % of FTP.
 
 ## 1. Drive-out (warm-up, Free Roam)
 
@@ -27,7 +27,7 @@ Before you start: set your FTP and preferred cadence in your profile, haptics on
 
 - [ ] Shelf runs (tuna, wahoo). Expected: up to about 104 %, never above 105 %, for 10-30 s, then straight back to the base pull.
 - [ ] Deep jumps (swordfish, marlin). Expected: 104 % for 15-30 s, at least 90 s apart, never above 105 %.
-- [ ] Surges (a tuna or anything of 30 kg or more starts a run or jump, after 5:00, haptics on). Expected: one short tug, about +50 % x your intensity on top of the ERG target for 2 s, never above 150 % FTP, at most one per 15 s; the rod jerks and the line snaps taut. With haptics off: the cue, no tug. If the platform has no haptic pull yet, no tug and the session goes on.
+- [ ] Surges (a tuna or anything of 30 kg or more starts a run or jump, after 5:00, haptics on). Expected: one short tug, about +50 % x your intensity on top of the ERG target for 2 s, at most one per 15 s; the rod jerks and the line snaps taut. With haptics off: the cue, no tug. If the platform has no haptic pull yet, no tug and the session goes on.
 - [ ] Giant grouper (deep, near the floor). Expected: 105-110 % for 3-4.5 minutes, never longer than 5 minutes; a second giant in the same session stays at or below 105 %.
 
 ## 5. Tension band readability
@@ -41,9 +41,8 @@ Before you start: set your FTP and preferred cadence in your profile, haptics on
 - [ ] The last-run haptic 3-6 s into the sprint: one bump (+3 % x your intensity) for 5 s; never in the first 5 minutes, never with haptics off.
 - [ ] After 30 s you are back in the menu with fresh fish; ERG/SIM switches are always at least 30 s apart.
 
-## 7. Rescue, pause, AFK
+## 7. Pause, AFK
 
-- [ ] In a fight at or above 60 %, drop below 45 rpm for 3 s. Expected: rescue (50 %), the meters freeze, the fish swims out, no pull change during the rescue; pulls resume about 10 s after you hold 70 rpm again.
 - [ ] Stop pedaling while driving. Expected: the boat drifts; after 10 s the platform pauses you and the boat keeps drifting.
 
 ## 8. Time-up and the ride file
@@ -66,7 +65,7 @@ No machine can judge these, so they stay open until someone has ridden with soun
 - [ ] Land a fish. Expected: a clunk as the clutch lever flips back to the prop. Pause at speed: the engine stops, and the sea does not keep slapping as if the boat still ran.
 - [ ] Reel in a fight. Expected: the ratchet and the line's creak keep time with your feet; the line sings higher as the pull rises, the rod groans near the top; on a run the clicks stop and the drag screams.
 - [ ] Ride the boat out of the harbour. Expected: gulls and rigging fade with the dock; the open sea has swell, foam, wind by speed and an occasional far gull. Do the waves read as waves and the gull as a gull?
-- [ ] Trigger a rescue (section 7) in a fight on a run, and a warning while cruising near other boats. Expected: the safety prompt is plainly over everything, and the mix dips under it.
+- [ ] Trigger a warning while cruising near other boats. Expected: the safety prompt is plainly over everything, and the mix dips under it.
 - [ ] Hold 250 W for several minutes on a long crossing. Expected: the engine and the water rise and fall every few seconds with a hull slap off the waves, with no tape-like repeat in the wash, and the strokes stay on the crank.
 - [ ] Reach a Landing. Expected: a call at the start of the gaff sprint, and the catch's fanfare 15 s later. Snap a line in a fight: the new fish hooks itself aloud 5 s on.
 - [ ] Wait for a bite with another rider far off. Expected: the bell you hear loud is yours.
