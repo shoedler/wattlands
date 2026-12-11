@@ -210,6 +210,8 @@ var _fit_paths: Dictionary = {}
 var _view_root: Node = null
 var _pixel_viewport: PixelViewport = null
 var _hud_layer: HudLayer = null
+## RideTotals per local rider ({peer: RideTotals}; ride_totals()).
+var _ride_totals: Dictionary = {}
 # client side
 var _configured: bool = false
 var _pending_gestures: Array[StringName] = []
@@ -484,6 +486,10 @@ func report_data() -> Dictionary:
 	d["resyncs"] = resync_count
 	d["game_seconds"] = clock.game_tick * DT if clock != null else 0.0
 	d["platform_seconds"] = clock.platform_tick * DT if clock != null else 0.0
+	var totals := {}
+	for peer: int in _ride_totals:
+		totals[str(peer)] = (_ride_totals[peer] as RideTotals).to_dict()
+	d["ride_totals"] = totals
 	return d
 
 
@@ -562,6 +568,17 @@ func local_peer() -> int:
 ## and the no-bypass gate fails any file under src/games/ that names local_rider.
 func local_rider(peer: int) -> LocalRider:
 	return _local_riders.get(peer) as LocalRider
+
+
+## The running work, kcal and elapsed ride time of the local rider `peer` (0: this machine's
+## rider), on every role (GAME_SDK 10.5). Each game tick of running time (the cool-down included,
+## never a paused one) adds the rider's measured power; the HudLayer hands the local rider's to
+## game Controls. Read only.
+func ride_totals(peer: int = 0) -> RideTotals:
+	var p := _local_peer if peer == 0 else peer
+	if not _ride_totals.has(p):
+		_ride_totals[p] = RideTotals.new()
+	return _ride_totals[p]
 
 
 ## The players in slot order (authority: from setup; client: from session_start).
@@ -974,6 +991,7 @@ func _authority_step() -> void:
 		_detect_edges(frame)
 		game.sim_step(DT, frame)
 		_feed_stats(frame)
+		_feed_ride_totals(frame)
 		for c in tracker.advance(tick):
 			_on_phase_change(c, false)
 		directive_router.flush(tick + 1)
@@ -1089,6 +1107,15 @@ func _feed_stats(frame: InputFrame) -> void:
 			float(band[0]),
 			float(band[1])
 		)
+
+
+## Authority: one running game tick of every local rider's measured power (the same samples
+## SessionStatsTracker takes, so the local rider's kJ matches its results row).
+func _feed_ride_totals(frame: InputFrame) -> void:
+	for peer in _local_order():
+		var tm: Telemetry = frame.players.get(peer)
+		if tm != null:
+			ride_totals(peer).add_tick(tm.power_w, DT)
 
 
 func _platform_actions(actions: Array[StringName]) -> Array[StringName]:
@@ -1419,6 +1446,7 @@ func _client_step() -> void:
 		_call_local_intents(filtered, gestures)
 		if rider != null:
 			game.client_predict(DT, rider.telemetry())
+			ride_totals(_local_peer).add_tick(rider.telemetry().power_w, DT)
 	if _client_phase >= 0 and state != "paused":
 		_client_phase_ticks += 1
 		_release_held_rider_phase()
@@ -2651,6 +2679,7 @@ func _update_hud() -> void:
 	var tm := rider.telemetry() if rider != null else Telemetry.new()
 	var plan: EffortPlan = _client_plan if role == Wl.CLIENT else tracker.plan_of(_local_peer)
 	_hud_layer.update(tm, local_phase_state(), plan)
+	_hud_layer.set_ride_totals(ride_totals(_local_peer))
 	var warm := false
 	if rider != null and rider.governor != null:
 		warm = rider.governor.is_warmup_active()

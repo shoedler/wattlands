@@ -125,6 +125,7 @@ What more than one game needs lives in the platform, with no game's name in it, 
 | --- | --- | --- | --- |
 | A client's moving things between snapshots | `SnapHistory` (a game's subclass names its rows) | `addons/wattlands/sdk/snap_history.gd` | 12.1 |
 | The time to draw them at, behind the newest snapshot | `SnapRenderClock` (`new(min_delay)`) | `addons/wattlands/sdk/snap_render_clock.gd` | 12.1 |
+| A rider's running work, kcal and elapsed ride time for the HUD | `RideTotals` (the GameHost keeps it; the HudLayer hands it on) | `addons/wattlands/sdk/ride_totals.gd` | 10.5 |
 | Plain-data state to and from a Dictionary | `WlRecord` | `addons/wattlands/sdk/wl_record.gd` | 12.2 |
 | A host's per-peer intent limit, on game ticks | `IntentRateLimiter` | `addons/wattlands/sdk/intent_rate_limiter.gd` | 12.2 |
 | Reading an intent's flags and whole numbers | `IntentValue` | `addons/wattlands/sdk/intent_value.gd` | 12.2 |
