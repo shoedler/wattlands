@@ -64,17 +64,18 @@ The host picks Easy, Normal or Hard, which changes the enemy and the repair rate
 
 This is hard exercise on a machine that pushes back. You ride at your own risk, and the software comes with no warranty ([LICENSE](LICENSE)). If you're not sure hard efforts are right for you, ask a doctor first.
 
-Everything that changes the load goes through one safety governor on your own PC. Other riders' machines can only ask, and yours decides. These are the limits it holds in every game:
+Everything that changes the load goes through one place in the app on your own PC. Other riders' machines can only ask, and yours decides. These are the limits it holds in every game:
 
 | | |
 | --- | --- |
-| Ramps | In ERG the target rises by at most 30 W per second and drops at once. The one exception is a haptic pull, which adds up to 50% of FTP at once for at most 3 s. In SIM the load follows the grade, and haptics add at most +3% for at most 8 s. Settings > Haptics turns all haptics off. |
-| Warm-up | For your first 5 minutes of riding, ERG stays at or under 65% of FTP, grade between -2% and +3%, and haptics are off. The count starts at your first pedal stroke and starts over after 20 minutes off the bike. You can skip this in your profile. |
-| Rescue | In ERG at 60% of FTP or more, if cadence falls under 45 rpm for 3 s or power under 75% of target for 5 s, the target drops to 50% of FTP. Back at 70 rpm for 3 s and it ramps up again over 10 s. A game never ends your ride for this. |
-| Hard efforts | ERG tops out at 150% of FTP, with at most 5 minutes above 105% and 1 minute above 120%. After that it holds you down until you've ridden 2 minutes at 90% or less. The FTP test lifts these limits up to 1000 W or your trainer's maximum, since it ends when you fade. |
-| Coasting | After 3 s, ERG drops to 30% of FTP or 50 W, whichever is higher. After 10 s a solo ride pauses until you pedal again. In a group you're marked away, and the game only stops once every rider has. |
+| Floor | In ERG the target never goes under 50 W. |
+| Maximum | ERG never asks for more than your trainer says it can hold, and in SIM the grade stays inside the range your trainer reports. |
+| Changes | A new target applies at once, up or down. Haptics follow your intensity setting, and Settings > Haptics turns them all off. In SIM, the difficulty and your grade range in Settings shape the climbs. |
+| Stopping | After 10 s without pedaling a solo ride pauses until you pedal again. In a group you're marked away, and the game only stops once every rider has. |
 | Panic | Hold Backspace for 1 s, or View + Menu on a controller. The app sets the trainer to a flat road at once and holds it there until you resume. |
 | Exit | The app sets the trainer flat and lets go of it. |
+
+The built-in workouts and games open with their own warm-up, but nothing caps a hard effort or eases the load when your cadence drops: a target is what the plan says, from your FTP. Keep your FTP honest in your profile, and use panic whenever it's too much.
 
 The app can only do this while it's running and connected. After a crash, a killed app, a PC going to sleep or a lost Bluetooth link, the trainer may keep its last load. Stop pedaling, and switch the trainer off at the wall if you need to.
 
