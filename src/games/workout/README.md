@@ -44,7 +44,7 @@ Four plates of the game's own Controls in an enamel road-sign look, placed by `W
 
 - **Timeline**, top centre: this block and its target, its time left, the whole session as a block profile, what comes next.
 - **Mine**, bottom left: mode, heart rate and in-band lamp; watts (a 3 s mean through `HudRiderNumbers`) with %FTP and a gauge against the band; cadence with a crank icon that turns 1:1 with the rider's legs; one instruction line; W′ and the gear (lit in SIM, `-` in ERG).
-- **Crew**, bottom centre: one card per rider with watts, %FTP, lamp and time in band, or `RESCUE`, `AFK` or `LINK`. Your card is outlined.
+- **Crew**, bottom centre: one card per rider with watts, %FTP, lamp and time in band, or `AFK` or `LINK`. Your card is outlined.
 - **Score**, bottom right: session time in band with the live grade, this block's and the group's time in band, then speed and distance, or peak watts in a sprint.
 
 A warm-up sprint shows `FREE RIDE`, never `SPRINT`. F1 shows the help overlay, which also opens once on a rider's first session.

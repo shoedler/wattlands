@@ -216,7 +216,7 @@ Far enemies enter in 10 s from just past their hold, fading out of the haze. A h
 
 **Gun bank (Gun).** The bank fills in band (+1 per 180 J of P_eff) and drains for stabilizing (2.25 a second while a fight is on), elevation (0.5 per degree) and traverse (15 each). A low bank widens dispersion. The ERG target climbs as it drains (pattern 1).
 
-**Lights.** While the Lights rider is in band the searchlights are lit and the gun has its full range at normal dispersion. Empty or dark, the gun reaches only 2300 m with dispersion × 1.5. Rescue: the searchlights dim (toast "Arc generator stalled").
+**Lights.** While the Lights rider is in band the searchlights are lit and the gun has its full range at normal dispersion. Empty or dark, the gun reaches only 2300 m with dispersion × 1.5.
 
 **Secondaries.** The Secondaries rider fires 6 rounds per pedal revolution (`TankFeedState.ROUNDS_PER_REV`; 540 a minute at 90 rpm), alternating the two bow guns, at the nearest near threat whose near edge is 4–200 px off the hull front, else at a barricade there. 0.375 damage a round. Power in band sets the slew speed (8 or 40°/s); a round hits within 3° of the target. Near threats and barricades are scaled to this rate: at 90 rpm a recon car (22.5 HP) takes about 6.7 s, a tankette (13.5 HP) and a barricade (36 rounds that hit) about 4 s. The bow guns never hit far enemies.
 
@@ -427,7 +427,7 @@ The reference, at 960 × 540 art px (2× at 1080p, 4× at 4K, nearest filtering)
 
 Lights are the only near-saturated pixels. The world's lights draw on their own layer behind the tank. The tank's lights:
 - the headlight, always on;
-- the turret searchlight, forward and about 11° down, and the rear searchlight, aft and about 13° down: both on while the Lights seat is manned and powered, with a 0.4 s fade and a 2 s hold, and a dim standby lens glow while off. An empty seat, a breakdown or a stalled arc puts them out at once;
+- the turret searchlight, forward and about 11° down, and the rear searchlight, aft and about 13° down: both on while the Lights seat is manned and powered, with a 0.4 s fade and a 2 s hold, and a dim standby lens glow while off. An empty seat or a breakdown puts them out at once;
 - the room lamps. Unpowered, the rooms fade over 0.5 s to backup lighting: a dim multiply layer and one red emergency lamp per room;
 - the position lights.
 
@@ -506,7 +506,7 @@ No kit widgets: `hud_spec()` adds the game's own Controls with `add_control(cont
 - the gun's elevation as a thin arc at the turret while the gunner aims, and a small blue-white dial for the bow guns while the Secondaries are manned (both fade in and out);
 - the turn marker at the map's ends.
 
-**Toasts and banners:** toasts sit under the mission plate, banners in the centre, and both carry the prompts ("Surge to overpressure", "Dynamo stalled", "Arc generator stalled", "Turn around"). TANK LOST and KEEP RIDING sit above the banners.
+**Toasts and banners:** toasts sit under the mission plate, banners in the centre, and both carry the prompts ("Surge to overpressure", "Turn around"). TANK LOST and KEEP RIDING sit above the banners.
 
 ### 3.7 Audio
 
