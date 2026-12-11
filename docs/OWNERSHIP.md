@@ -10,6 +10,7 @@ How to read sections 2-4:
 - Where a row names several owners, the first wrote the test.
 - Names in `code` existed in the W0 contracts or stubs unless marked **(add)**, an additive change to a frozen file that only the lead may make (collected in 3.2), or **(doc)**, behaviour `docs/GAME_SDK.md` must state in words (collected in 2.23).
 - A row can be out of date with the games as they shipped: the inventory describes the briefs of W0.
+- On 2026-12-11 BRIEF 4.6 shrank to the trainer limits: the 50 W floor, the trainer's own maximum, panic, safe exit, local validation of directives and the no-bypass structure. Rows that rely on the rules it dropped (rescue, coasting's ERG floor, warm-up, slew, the unverified factor, the duration and long-phase caps, the haptic caps) describe what the briefs asked for then; section 2.22 marks them, and BRIEF 4.6 and `docs/GAME_SDK.md` say what holds now.
 
 ## 1. Ownership
 
@@ -357,17 +358,17 @@ All rows are trainer-control's, tested under `tests/governor/`.
 
 | # | Rule | Cited by | What the games expect |
 | --- | --- | --- | --- |
-| GOV1 | Floor max(30 % FTP, 50 W), rounded up | S2.3 (FTP below 100 W), T2.3 | Wins over every cap and over rescue |
-| GOV2 | Unverified factor 0.85 | S2.3, S2.4, T2.3, F4.2 #1 | On every ERG target |
-| GOV3 | Ceiling min(150 % FTP, 1000 W, trainer max); 105 % cap in phases > 300 s; duration limits at 105 % (300 s) and 120 % (60 s) with latch and reset | S2.3, T2.3, F2.3 | Whole watts, target rounded down; a target exactly at a cap is neither clamped nor counted |
-| GOV4 | Slew: up 30 W/s, down at once | S2.3 (50 → 117 % in ≤ 9 s at 400 W), T2.3 (bank sub-steps), F2.3 (runs revert at once) | |
-| GOV5 | Rescue | S2.4, T2.3, T2.4, F2.4, S4 S6, T4 S5, F4.2 #7 | In ERG with a governed target ≥ 60 % FTP: cadence < 45 rpm for 3 s or power < 75 % of target for 5 s → 50 % FTP; hold until cadence ≥ 70 rpm for 3 s; ramp back over 10 s; `rescue` in telemetry |
-| GOV6 | Coasting | S4 S3, T4 S2, B7.4 | `not_pedaling` timed from its first sample: the ERG floor at 3 s; at 10 s pause (SOLO) or AFK (multiplayer) |
-| GOV7 | Warm-up | S2.3, T2.3, F2.3 | The first 5 minutes of pedaling after connecting: ERG ≤ 65 %, grade −2…+3 %, no haptics; simulated riders pedal from t = 0 (a `zero` rider never starts it) |
-| GOV8 | SIM stacking | T2.3 (≤ +13 % with the largest haptic), F2.3 | (course + mode grade) × difficulty + gear offset, clamped to the user range; haptic × intensity ≤ +3 %; total −10…+16 % |
-| GOV9 | Ramped mode switches | S2.3, T5 G4 (a gun line straight after a Ram), F2.3, T4 S4 | ERG → SIM: ERG target min(applied, 3 s power), then SIM grade 0, then the stacked grade; SIM → ERG: grade 0, then ERG at min(3 s power, planned or directed target), never below the floor, slewing up; never above the planned target |
+| GOV1 | Floor 50 W, rounded up (it was max(30 % FTP, 50 W) until 2026-12-11) | S2.3 (FTP below 100 W), T2.3 | Wins over everything but panic |
+| GOV2 | Unverified factor 0.85 (removed 2026-12-11) | S2.3, S2.4, T2.3, F4.2 #1 | On every ERG target |
+| GOV3 | Ceiling: the trainer's own maximum. The 150 % FTP and 1000 W caps, the 105 % cap in phases > 300 s and the duration limits at 105 % (300 s) and 120 % (60 s) were removed on 2026-12-11 | S2.3, T2.3, F2.3 | Whole watts, target rounded down; a target exactly at a cap is neither clamped nor counted |
+| GOV4 | Slew: up 30 W/s, down at once (removed 2026-12-11: targets change at once) | S2.3 (50 → 117 % in ≤ 9 s at 400 W), T2.3 (bank sub-steps), F2.3 (runs revert at once) | |
+| GOV5 | Rescue (removed 2026-12-11; `on_rescue` is a no-op) | S2.4, T2.3, T2.4, F2.4, S4 S6, T4 S5, F4.2 #7 | In ERG with a governed target ≥ 60 % FTP: cadence < 45 rpm for 3 s or power < 75 % of target for 5 s → 50 % FTP; hold until cadence ≥ 70 rpm for 3 s; ramp back over 10 s; `rescue` in telemetry |
+| GOV6 | Coasting | S4 S3, T4 S2, B7.4 | `not_pedaling` timed from its first sample: at 10 s pause (SOLO) or AFK (multiplayer); the ERG floor at 3 s was removed on 2026-12-11 |
+| GOV7 | Warm-up (removed 2026-12-11; games keep their warm-up content as gameplay) | S2.3, T2.3, F2.3 | The first 5 minutes of pedaling after connecting: ERG ≤ 65 %, grade −2…+3 %, no haptics; simulated riders pedal from t = 0 (a `zero` rider never starts it) |
+| GOV8 | SIM stacking | T2.3 (≤ +13 % with the largest haptic), F2.3 | (course + mode grade) × difficulty + gear offset, clamped to the user range; haptic × intensity on top; the total inside the trainer's own range (the +3 % haptic cap and the −10…+16 % clamp were removed on 2026-12-11) |
+| GOV9 | Ramped mode switches | S2.3, T5 G4 (a gun line straight after a Ram), F2.3, T4 S4 | ERG → SIM: ERG target min(applied, 3 s power), then SIM grade 0, then the stacked grade; SIM → ERG: grade 0, then ERG at min(3 s power, planned or directed target), never below the floor; never above the planned target |
 | GOV10 | Switch spacing for directive switches; the SIM-block exemption | S2.3, S4 S10 | ≥ 30 s apart except the two switches bracketing one 10–30 s block |
-| GOV11 | Haptic cooldown | T2.7, F2.3 | 15 s per receiver, from the end of their last applied haptic |
+| GOV11 | Haptic cooldown (removed 2026-12-11) | T2.7, F2.3 | 15 s per receiver, from the end of their last applied haptic |
 | GOV12 | Pause | S4, T4 S2 | ERG floor or SIM flat; game time stops; trainer I/O continues |
 | GOV13 | Panic `SafetyGovernor.emergency_safe()` | S5 G4 (panic during an Overdrive) | ERG off, SIM grade 0 and wind 0 at once |
 | GOV14 | Cool-down | all | ERG 50 % FTP; directives refused; bands cleared |
