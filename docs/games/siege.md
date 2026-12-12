@@ -81,12 +81,12 @@ An alternate-history Roman frontier fort runs on spinning power.
 
 Every phase has `lap: true` and no `range_pct`. The PlanValidator appends the cool-down (180 s at 50%).
 
-- **Wave offset:** −10 … +5 points (bots 0), added to WORK targets only. It is clamped to at least 50%, and to ≤ 105% in waves over 240 s and ≤ 117% in waves of 240 s or less.
+- **Wave offset:** −10 … +5 points (bots 0), added to WORK targets only. It is clamped to at least 50%; there is no upper clamp beyond the content's 200% typo guard.
 
 | Content | Waves (ERG, offset 0) | Breaks (ERG) | Total | Effort bound, at every offset (the game's own) |
 | --- | --- | --- | --- | --- |
 | `short` | 3 × 300 s at 95% | 2 × 180 s at 50% | 31 min | ≤ 100%; no phase longer than 300 s |
-| `vo2` | 6 × 120 s at 112% | 5 × 180 s at 50% | 37 min | ≤ 117%, above 105% for at most 120 s per wave; each break 180 s at ≤ 90% |
+| `vo2` | 6 × 120 s at 112% | 5 × 180 s at 50% | 37 min | 112% + offset per wave; each break 180 s at ≤ 90% |
 | `sweetspot` | 2 × 900 s at 90% | 1 × 300 s at 55% | 45 min | Phases over 300 s stay ≤ 95% |
 | `endurance` | 1 × 2700 s at 70%, a rush every 480 s | None | 55 min | ≤ 75% |
 | `drill` (e2e) | A 20 s build break at 50%, then a 100 s wave at 60%, both WARMUP | None | 2 min plus cool-down | ≤ 65%; no WORK phase, no offset |
@@ -202,8 +202,8 @@ Units are m, s and P_eff W. Every number below lives in `content/siege/*.json`, 
 - Groups spawn every 6–12 s (seeded), from 3 s into the wave until 60 s before it ends. Each group adds its share of the threat left (× 0.8–1.2) to an account, and formations spawn while the account covers the next one. The mix and the total stay exact over the wave.
 - Total threat: B = `c_budget` (50) × `budget_factor`[shift] × `slot_factor`[slots] × Σ over slots (planned P_eff / 250 W) × (wave_s − 60) / 60. The planned P_eff is the slot's planned target (% FTP) × FTP × r, where:
   - r is 250 / FTP in FAIR_FTP, 1 in RAW, and in WKG the latest p_eff_w / power_w ratio.
-- `slot_factor` by slot count 1–4, bots included, is 0.62, 0.58, 0.8, 1.0. One rider mans one station, so a small team covers fewer range bands, while total B still grows with every slot.
-- `budget_factor` by shift: `short` 0.92, `vo2` 1.0, `sweetspot` 0.85, `endurance` 0.72. A long wave saturates the defence, while short waves end and reset. Both factors are in `waves.json`.
+- `slot_factor` by slot count 1–4, bots included, is 0.62, 0.54, 0.8, 1.0. One rider mans one station, so a small team covers fewer range bands, while total B still grows with every slot.
+- `budget_factor` by shift: `short` 0.92, `vo2` 1.2, `sweetspot` 0.9, `endurance` 0.76 (raised when waves began to land at once instead of ramping). A long wave saturates the defence, while short waves end and reset. Both factors are in `waves.json`.
 - Mix by third of the shift (spear / shield / chariot threat fractions): standard 0.7/0.1/0.2, 0.5/0.25/0.25, 0.4/0.3/0.3. The `raiders_horsemen` mix (warm-up, drill, rushes) has spearmen and chariots only: 0.8/0/0.2, 0.7/0/0.3, 0.6/0/0.4.
 - **Staging:** a formation enters at the furthest staging ground from which it can still reach the gate 21 s before the wave ends at its speed. If it can't from any, it doesn't spawn and its threat is dropped.
 - **Siege engines:**

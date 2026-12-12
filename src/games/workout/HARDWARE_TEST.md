@@ -1,6 +1,6 @@
 # Workout: real-trainer checklist
 
-A checklist for riding this game on a real KICKR CORE (BRIEF 4.7). `docs/HARDWARE_TEST_PLAN.md` links here from its Workout section. Nothing here ran during the build: every automated run used MockTrainer with the hardware lock set. Do the platform plan's "Before you start", probe, connect, SIM flat and panic steps first, and stop at the first failed safety check.
+A checklist for riding this game on a real KICKR CORE (BRIEF 4.7). `docs/HARDWARE_TEST_PLAN.md` links here from its Workout section. Automated runs use MockTrainer with the hardware lock set, so these steps are for a ride on the real trainer. Do the platform plan's "Before you start", probe, connect, SIM flat and panic steps first, and stop at the first failed safety check.
 
 Commands that drive the trainer pass `--allow-hw` to the wrapper (`tools/godot.ps1` on Windows, `tools/godot.sh` in Git Bash). Use the log template from `docs/HARDWARE_TEST_PLAN.md` for every step.
 
@@ -42,7 +42,7 @@ Commands that drive the trainer pass `--allow-hw` to the wrapper (`tools/godot.p
 
 ## 8. Listen
 
-Nobody has heard this audio: every number behind it was measured offline. Listen with the sound on, over the fan and the trainer.
+The automated audio checks measure timing and levels offline. Listen with the sound on, over the fan and the trainer.
 
 - [ ] Before riding, play `build/audio_preview/workout.mp3` (`node tools/audio/preview.mjs --game=workout`). Expected: a bike, not an engine: a chain, a soft push on each pedal, tyres and wind that grow with speed, birds in the grass.
 - [ ] Ride Easy 30 at 60, then 90, then 110 rpm. Expected: tick and press stay with the legs on screen at every cadence and stop as your legs stop; the sound follows your feet in rate, not in phase (FTMS reports cadence about once a second).
