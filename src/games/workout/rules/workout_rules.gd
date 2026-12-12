@@ -6,11 +6,11 @@ extends RefCounted
 ##
 ## In band:
 ##   ERG phases: power within +-5% of the applied target (telemetry applied_target_w;
-##     before the governor reports one, the planned target x the unverified factor);
+##     before the governor reports one, the planned target at the rider's FTP);
 ##   SIM WORK phases (Rolling road): power within the session band (76-105% FTP);
 ##   FREE phases (SIM flat, virtual gears; sprints and longer free riding): cadence >= 60 rpm.
-## A rider in rescue, AFK or disconnected is out of band (a stagger: no other penalty), by
-## telemetry's flags or by the platform's on_rescue / on_afk callbacks.
+## A rider AFK or disconnected is out of band (a stagger: no other penalty), by telemetry's
+## flags or by the platform's on_afk callback.
 ## Time in band counts per interval and for the session; the cool-down is not counted.
 ## Sprints (FREE phases of at most 30 s, WorkoutSession.is_sprint) are scored with
 ## WorkoutSprintTracker (the platform's SprintRule, 1.2 x FTP); a longer FREE phase (an imported
@@ -28,7 +28,6 @@ extends RefCounted
 
 const ERG_TOLERANCE := 0.05
 const SPRINT_MIN_CADENCE_RPM := 60.0
-const UNVERIFIED_FACTOR := 0.85
 const EV_INTERVAL_START := "interval_start"
 const EV_INTERVAL_END := "interval_end"
 const EV_SPRINT := "sprint"
@@ -83,7 +82,6 @@ static func _step_rider(
 	r.cadence_rpm = tel.cadence_rpm
 	r.connected = tel.connected
 	r.afk = tel.afk or not tel.connected or r.afk_cb
-	r.rescue = tel.rescue or r.rescue_cb
 	var index := ps.index if ps != null else -1
 	if index != r.phase_index:
 		_finish_sprint(r)
@@ -134,9 +132,9 @@ static func course_speed_grade(state: WorkoutState, r: WorkoutRiderState, tel: T
 static func in_band(
 	p: PlanPhase, ps: PhaseState, tel: Telemetry, r: WorkoutRiderState, band_pct: Array
 ) -> bool:
-	if tel == null or not tel.connected or tel.afk or tel.rescue:
+	if tel == null or not tel.connected or tel.afk:
 		return false
-	if r != null and (r.rescue_cb or r.afk_cb):
+	if r != null and r.afk_cb:
 		return false
 	if p.mode == Wl.ERG:
 		var target := float(tel.applied_target_w) if tel.mode == Wl.ERG else 0.0
@@ -146,7 +144,7 @@ static func in_band(
 				if ps != null and ps.planned_pct > 0.0
 				else p.planned_pct_at(ps.elapsed_s if ps != null else 0.0)
 			)
-			target = planned / 100.0 * r.ftp * (1.0 if r.ftp_verified else UNVERIFIED_FACTOR)
+			target = planned / 100.0 * r.ftp
 		return erg_in_band(tel.power_w, target)
 	if p.kind == Wl.FREE:
 		return sprint_in_band(tel.cadence_rpm)

@@ -104,8 +104,7 @@ static func road_at(distance_m: float) -> float:
 
 
 ## How near the viewer the roadside crowd is, 0..1: 1 among them, 0 from the screen's edge on, so
-## you hear it as far as you can see it. It is there only when the view draws one, and the view draws
-## none in the warm-up (BRIEF 4.6.8).
+## you hear it as far as you can see it. It is there only when the view draws one.
 func crowd_near() -> float:
 	var game := view.game
 	var layer := view.crowd_layer
@@ -258,7 +257,7 @@ func _on_cue(kind: String, data: Dictionary) -> void:
 			_cheer(data)
 
 
-## The finish of a scored sprint. A sprint in the warm-up gets no crowd and no cheer (BRIEF 4.6.8).
+## The finish of a scored sprint, cheered by the sprint's crowd.
 func _cheer(data: Dictionary) -> void:
 	var game := view.game
 	if game == null or not WorkoutCrowd.cheers_for(game.state, int(data.get("i", -1))):

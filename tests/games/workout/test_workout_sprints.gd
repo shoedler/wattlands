@@ -89,12 +89,17 @@ func test_sprint_bands_on_the_gauge() -> void:
 	g.free()
 
 
-func test_no_sprint_band_inside_the_warmup() -> void:
+## No warm-up rule any more: e2e's sprint at 90 s gets its band like any other (the platform
+## clears it at the cool-down).
+func test_an_early_sprint_gets_its_band() -> void:
 	var g := U.game("e2e", U.players(1))
 	var events := U.ride(g)
 	var hud: U.FakeHud = g.ctx.hud
-	assert_eq(hud.of("power_band").size(), 0, "the e2e sprint starts at 90 s: no band")
-	assert_eq(U.of_type(events, WorkoutRules.EV_SPRINT).size(), 1, "it is still scored")
+	var bands := hud.of("power_band")
+	assert_eq(bands.size(), 1, str(bands))
+	if bands.size() == 1:
+		assert_eq([bands[0]["lo"], bands[0]["hi"]], [240.0, 320.0], "120-160% FTP")
+	assert_eq(U.of_type(events, WorkoutRules.EV_SPRINT).size(), 1, "and it is scored")
 	g.free()
 
 
@@ -134,7 +139,7 @@ func test_a_lagging_rider_is_scored_once_per_sprint() -> void:
 ## W3 WO-6 (BRIEF 3.7 separates "free sprints" from "FREE phases"): a FREE phase longer than
 ## 30 s (an imported 10-minute FreeRide) is free riding: no 120-160 % band, a free-ride banner
 ## instead of the sprint banner, no "Sprint in" countdown and no sprint result. A 30 s FREE
-## phase after the warm-up is still a sprint.
+## phase is still a sprint.
 func test_a_long_free_ride_is_no_sprint() -> void:
 	var g := U.game("e2e", U.players(1, 0, 200.0))
 	var warm := (

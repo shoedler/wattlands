@@ -2,8 +2,8 @@ extends GutTest
 ## What must be on screen (BRIEF 3.1, 3.7, 3.9), each item asserted from the model: raw W, %FTP, W/kg
 ## opt-in; target band with in-band state; HR; cadence with band and stale dim; the low-cadence
 ## warning; W' with low; phase, time left, next preview, whole timeline; TIB session and block; crew
-## compliance, rescue, AFK, disconnected; gear in SIM; platform banners, toasts, rescue and link
-## notices in the rects the HUD gives them.
+## compliance, AFK, disconnected; gear in SIM; platform banners, toasts and link notices in the
+## rects the HUD gives them.
 
 const U := preload("res://tests/games/workout/workout_test_util.gd")
 const M := preload("res://src/games/workout/hud/workout_hud_model.gd")
@@ -197,7 +197,7 @@ func test_low_cadence_warning() -> void:
 	var n := _numbers()
 	var low := _tm(10.0, 130.0, 50.0)
 	var m := _mine(g, low, 0.0, n)
-	assert_true(n.low_cadence(), "rescue armed, under 70 rpm for 1.5 s")
+	assert_true(n.low_cadence(), "armed, under 70 rpm for 1.5 s")
 	assert_eq(m["line"], "SPIN 70+ RPM")
 	assert_true(m["urgent"])
 
@@ -253,11 +253,11 @@ func test_time_in_band_session_and_block() -> void:
 	assert_eq(s["block"], "BLOCK 96%")
 
 
-func test_crew_compliance_rescue_afk_and_disconnected() -> void:
+func test_crew_compliance_afk_and_disconnected() -> void:
 	var g := _game_at("sweet_spot", 400.0, 4)
 	var riders := g.state
 	riders.rider(1).in_band = true
-	riders.rider(2).rescue = true
+	riders.rider(2).power_w = 100.0
 	riders.rider(3).afk = true
 	riders.rider(4).connected = false
 	riders.rider(4).afk = true
@@ -265,10 +265,9 @@ func test_crew_compliance_rescue_afk_and_disconnected() -> void:
 	assert_true(cards[0]["in_band"], "compliance lamp")
 	assert_eq(cards[0]["flag"], "")
 	assert_eq(cards[0]["tib"], "0%")
-	assert_eq(cards[1]["flag"], "RESCUE")
-	assert_true(cards[1]["flag_over"])
+	assert_eq(cards[1]["flag"], "", "a rider off target is out of band, not flagged")
+	assert_false(cards[1]["in_band"])
 	assert_eq(cards[2]["flag"], "AFK")
-	assert_false(cards[2]["flag_over"])
 	assert_eq(cards[3]["flag"], "LINK", "a dropped rider is also AFK: the link wins")
 	assert_eq(cards[3]["line"], "--W", "no number for a dropped rider")
 	assert_false(cards[3]["in_band"])
@@ -276,7 +275,7 @@ func test_crew_compliance_rescue_afk_and_disconnected() -> void:
 
 func test_platform_notices_have_their_rects() -> void:
 	var spec := WorkoutHud.spec(_game_at("easy_30", 400.0))
-	assert_true(spec.show_safety_banners, "warm-up and pause banners stay")
+	assert_true(spec.show_safety_banners, "the platform's pause and link banners stay")
 	assert_eq(spec.toast_area, WorkoutHud.LAYOUT["toasts"])
 	assert_eq(spec.banner_area, WorkoutHud.LAYOUT["banners"])
 	assert_true(spec.shows_power, "the mine plate shows raw W and %FTP")

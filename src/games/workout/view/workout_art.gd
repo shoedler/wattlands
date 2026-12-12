@@ -114,18 +114,16 @@ static func pole_height(slot_index: int) -> int:
 
 ## The pennant as whole-pixel rects in paint order, relative to the pole foot (up is negative, x runs
 ## along the flag), so the view draws it on the art grid. `look`: Wl.slot_look() keys (color, shape,
-## pattern, hollow). `opts`: {style: "" or a WorkoutProgress pennant id, bot, in_band, rescue, afk}.
+## pattern, hollow). `opts`: {style: "" or a WorkoutProgress pennant id, bot, in_band, afk}.
 static func pennant_shapes(
 	look: Dictionary, slot_index: int, opts: Dictionary = {}
 ) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var h := pole_height(slot_index)
 	var color: Color = look.get("color", WHITE)
-	var hanging := bool(opts.get("rescue", false)) or bool(opts.get("afk", false))
-	if bool(opts.get("afk", false)):
+	var hanging := bool(opts.get("afk", false))
+	if hanging:
 		color = GREY
-	elif bool(opts.get("rescue", false)):
-		color = color.lerp(GREY, 0.55)
 	var style := str(opts.get("style", ""))
 	var top := -h
 	_add(out, 0, top - 1, 1, h + 1, POLE)

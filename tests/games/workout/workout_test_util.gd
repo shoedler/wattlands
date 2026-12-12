@@ -146,12 +146,11 @@ static func phase_state(timeline: Array[PlanPhase], starts: Array[int], tick: in
 	return ps
 
 
-## A compliant rider: ERG at the planned target (unverified factor applied), Rolling road at
-## 90% FTP, sprints at 140% FTP for the first 10 s, cadence 90.
+## A compliant rider: ERG at the planned target, Rolling road at 90% FTP, sprints at 140% FTP
+## for the first 10 s, cadence 90.
 static func compliant(slot: PlayerSlot, p: PlanPhase, ps: PhaseState) -> Dictionary:
-	var factor := 1.0 if slot.ftp_verified else 0.85
 	if p.mode == Wl.ERG:
-		var target := int(floor(ps.planned_pct / 100.0 * slot.ftp * factor))
+		var target := int(floor(ps.planned_pct / 100.0 * slot.ftp))
 		return {
 			"power_w": float(target),
 			"cadence_rpm": 90.0,
@@ -175,7 +174,6 @@ static func telemetry(slot: PlayerSlot, values: Dictionary, tick: int) -> Teleme
 	t.mode = str(values.get("mode", Wl.ERG))
 	t.applied_target_w = int(values.get("applied_target_w", 0))
 	t.applied_grade_pct = float(values.get("applied_grade_pct", 0.0))
-	t.rescue = bool(values.get("rescue", false))
 	t.afk = bool(values.get("afk", false))
 	t.connected = bool(values.get("connected", true))
 	return t

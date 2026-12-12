@@ -1,6 +1,6 @@
 extends GutTest
 ## The world around the riders: every canvas, the road's blend into a course, props and spots that
-## peers agree on, and the crowd, which never asks for an effort in the warm-up (BRIEF 4.6.8).
+## peers agree on, and the crowd at every scored sprint.
 
 const U := preload("res://tests/games/workout/workout_test_util.gd")
 const V := preload("res://src/games/workout/view/workout_ride_view.gd")
@@ -307,13 +307,15 @@ func test_spots_are_rebuilt_when_a_client_gets_a_longer_timeline() -> void:
 # --- the crowd -----------------------------------------------------------------------
 
 
-func test_cheers_never_in_the_warm_up_and_for_a_scored_sprint() -> void:
+func test_cheers_for_every_scored_sprint_early_ones_too() -> void:
 	var e2e := U.game("e2e", U.players(1))
 	autofree(e2e)
 	var i := _sprint_index(e2e.state)
 	assert_almost_eq(e2e.state.phase_start_s(i), 90.0, 1.0, "e2e's free sprint at 90 s")
-	assert_false(WorkoutCrowd.cheers_for(e2e.state, i), "a warm-up sprint: no crowd, no gantry")
-	assert_eq(WorkoutCrowd.cheering_phase(e2e.state, 90.0), -1)
+	assert_true(WorkoutCrowd.cheers_for(e2e.state, i), "no warm-up rule: a crowd and a gantry")
+	e2e.state.phase_index = i - 1
+	assert_eq(WorkoutCrowd.cheering_phase(e2e.state, 85.0), i, "6 s ahead of it")
+	assert_false(WorkoutCrowd.cheers_for(e2e.state, i - 1), "not a sprint")
 	var easy := U.game("easy_30", U.players(1))
 	autofree(easy)
 	var j := _sprint_index(easy.state)

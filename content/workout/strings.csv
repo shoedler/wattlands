@@ -12,9 +12,9 @@ WORKOUT_SUMMARY_SWEET_SPOT,"2 x 12 minutes at 90% FTP, 4 minutes easy between. 3
 WORKOUT_SUMMARY_THRESHOLD,"3 x 8 minutes at 98% FTP, 4 minutes easy between. 40 minutes."
 WORKOUT_SUMMARY_VO2,"5 x 3 minutes at 110% FTP, 3 minutes easy between. 35 minutes."
 WORKOUT_SUMMARY_ROLLING_ROAD,"30 minutes on a rolling course, holding 76-105% FTP. 38 minutes."
-WORKOUT_SUMMARY_E2E,"A 2-minute check ride inside the warm-up limits, plus the cool-down."
-WORKOUT_SUMMARY_ZWO_SAMPLE,"A sample .zwo workout, clamped to the safety limits."
-WORKOUT_SUMMARY_ZWO,"A .zwo workout, clamped to the safety limits."
+WORKOUT_SUMMARY_E2E,"A 2-minute check ride, plus the cool-down."
+WORKOUT_SUMMARY_ZWO_SAMPLE,"A sample .zwo workout, played as written."
+WORKOUT_SUMMARY_ZWO,"A .zwo workout, played as written."
 WORKOUT_RIDE_TIB,Time in band: {0}%
 WORKOUT_RIDE_INTERVALS,Intervals ridden: {0} of {1}
 WORKOUT_RIDE_SPRINTS,Sprints hit: {0} of {1}
@@ -50,7 +50,7 @@ WORKOUT_PREVIEW_ERG,{pct}% FTP
 WORKOUT_PREVIEW_FREE,"Free sprint, flat, virtual gears"
 WORKOUT_PREVIEW_FREE_RIDE,"Free ride, flat, virtual gears"
 WORKOUT_PREVIEW_COURSE,"Rolling course, {lo}-{hi}% FTP"
-WORKOUT_PREVIEW_CLAMP,Clamped: {text}
+WORKOUT_PREVIEW_CLAMP,Changed: {text}
 WORKOUT_PREVIEW_WARNING,Skipped: {text}
 WORKOUT_HUD_IN_BAND,In band
 WORKOUT_HUD_TARGET_ERG,{0}% FTP  {1} W
@@ -75,7 +75,6 @@ WORKOUT_HUD_LOW,LOW
 WORKOUT_HUD_GEAR,GEAR
 WORKOUT_HUD_CARD,{0}W {1}%
 WORKOUT_HUD_NO_POWER,--W
-WORKOUT_HUD_RESCUE,RESCUE
 WORKOUT_HUD_AFK,AFK
 WORKOUT_HUD_LINK,LINK
 WORKOUT_HUD_BLOCK,BLOCK {0}
@@ -95,7 +94,6 @@ WORKOUT_BANNER_RAMP,{label}: {from} -> {to}% FTP for {time}
 WORKOUT_BANNER_ERG,{label}: {pct}% FTP for {time}
 WORKOUT_BANNER_SPRINT,{label}! Shift up and go for {time}
 WORKOUT_BANNER_FREE,{label}: ride free for {time}
-WORKOUT_CLAMP_FLOOR,"{label}: {from} to {to}, the trainer's {floor}% FTP floor"
 WORKOUT_BANNER_ROLLING,{label}: hold {lo}-{hi}% FTP for {time}
 WORKOUT_TOAST_INTERVAL_DONE,{label} done: {pct}% in band
 WORKOUT_TOAST_SPRINT_HIT,Sprint! Peak {w} W

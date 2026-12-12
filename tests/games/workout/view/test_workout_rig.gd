@@ -8,7 +8,6 @@ const FRAME := 1.0 / 60.0
 
 func _facts(overrides: Dictionary = {}) -> Dictionary:
 	var f := {
-		"rescue": false,
 		"afk": false,
 		"disconnected": false,
 		"v_mps": 9.0,
@@ -44,8 +43,7 @@ func test_a_rider_who_has_gone_stops_or_sits_up() -> void:
 	assert_eq(_pose(P, {"disconnected": true, "v_mps": 0.0}), WorkoutRig.POSE_STOP)
 	assert_eq(_pose(P, {"afk": true, "v_mps": 5.0}), WorkoutRig.POSE_SITUP)
 	assert_eq(_pose(P, {"disconnected": true, "v_mps": 0.5}), WorkoutRig.POSE_SITUP)
-	assert_eq(_pose(P, {"rescue": true, "v_mps": 0.0}), WorkoutRig.POSE_SITUP, "rescue never stops")
-	assert_eq(_pose(P, {"rescue": true, "v_mps": 9.0}), WorkoutRig.POSE_SITUP)
+	assert_eq(_pose(P, {"afk": true, "v_mps": 9.0}), WorkoutRig.POSE_SITUP)
 
 
 func test_a_sprint_stands_at_120_percent_and_holds_to_95() -> void:
@@ -72,7 +70,7 @@ func test_a_climb_stands_at_95_percent_and_holds_to_85() -> void:
 
 
 func test_gone_outranks_standing() -> void:
-	var climbing := {"grade_pct": 6.0, "power_w": 300.0, "rescue": true}
+	var climbing := {"grade_pct": 6.0, "power_w": 300.0, "afk": true}
 	assert_eq(_pose(WorkoutRig.POSE_STAND, climbing), WorkoutRig.POSE_SITUP)
 
 
@@ -267,7 +265,7 @@ func test_the_caret_sits_over_the_local_riders_own_helmet() -> void:
 		"it follows the sheared frame"
 	)
 	var bubbled := me.duplicate()
-	bubbled["bubble"] = "rescue"
+	bubbled["bubble"] = "afk"
 	assert_true(
 		WorkoutRiderLayer.caret_tip(bubbled, kit.rider).y < int(me["rear_y"]) - origin.y,
 		"over a state bubble"
@@ -357,15 +355,15 @@ func test_the_pitch_is_clamped_and_wheels_stand_on_their_own_contact() -> void:
 func test_states_show_by_pose_bubble_and_grey() -> void:
 	var view := _view(4)
 	var state := view.game.state
-	state.rider(2).rescue = true
+	state.rider(2).cadence_rpm = 40.0
 	state.rider(3).afk = true
 	state.rider(4).connected = false
 	view.refresh()
 	assert_eq(str(view.marker(1)["bubble"]), "")
 	assert_eq(float(view.marker(1)["grey"]), 0.0)
-	assert_eq(str(view.marker(2)["bubble"]), "rescue")
-	assert_eq(float(view.marker(2)["grey"]), WorkoutRideView.GREY_RESCUE)
-	assert_eq(int(view.marker(2)["pose"]), WorkoutRig.POSE_SITUP)
+	assert_eq(str(view.marker(2)["bubble"]), "", "a slow rider is no state: no rescue any more")
+	assert_eq(float(view.marker(2)["grey"]), 0.0)
+	assert_ne(int(view.marker(2)["pose"]), WorkoutRig.POSE_SITUP)
 	assert_eq(str(view.marker(3)["bubble"]), "afk")
 	assert_eq(float(view.marker(3)["grey"]), WorkoutRideView.GREY_AFK)
 	assert_eq(str(view.marker(4)["bubble"]), "link")
