@@ -8,7 +8,15 @@ Sport fishing for 1-4 riders (plus bots) on one shared ocean (docs/games/fishing
 
 The fight (both modes): in ERG the trainer holds the fish's pull, so cadence is the skill: keep it inside the tension band; too slow strains the line (snap), too fast throws the hook. The fish tires while you are in band; runs and jumps are surges. At the boat a 30 s Landing in SIM gives a 15 s gaff sprint (a full gaff meter is a Trophy, x1.5 points).
 
-Trainer limits first (BRIEF 4.6): the game changes trainer load only through `ctx.directives`, and the platform keeps every target between 50 W and the trainer's own maximum. Driving is SIM with a course grade of 0.5 % + 2 (v / 15 m/s)^2 (at most 3 %; v without the planing gain); a big fish's surge requests an ERG `haptic_pull` (+50 % FTP for 2 s, haptics on only); each fight is its own ERG phase, validated by the PlanValidator when it is replanned in; pull changes ramp at <= 25 W/s inside the phase's `range_pct`; by the game's own design, phases longer than 300 s stay <= 105 %; only the giant grouper (105-110 % for 3-4.5 min, max 300 s) and the oarfish's runs pass 105 %, and a rider's plan never holds more than 300 s above 105 % (a later giant caps at 105 %). The first 5 minutes are a SIM drive-out with no fights.
+You feel the fish on the trainer. The bigger the fish, the harder it hits:
+
+- **The strike.** When a fish takes the lure, the trainer hits once, hard and short, then lets go. While you wait in Free Roam (SIM) it is a grade spike of 6 % for the smallest fish up to 14 % for the giants, for 1 to 1.5 s. In a workout's Troll (ERG) it is a pull of 60 % up to 120 % of your FTP on top of the target, for 1.5 to 2 s. The fight starts once the hit is over.
+- **A run.** When a fish runs or jumps, the target steps straight to the run's peak and a pull of 20 % (small fish) up to 50 % (size 1) of your FTP comes on with it, at once. Both hold for the whole run (10-30 s, longer for bigger species) and drop away together the moment it ends. A strike is a knock; a run is a weight that stays.
+- **The last lunge.** 3-6 s into the gaff sprint the fish fights once more: a 3-7 % grade for 5 s.
+
+Your haptic strength setting scales every one of these, and with haptics off you get none of them (a run still raises the target to its peak). A fish's size for all of this is sqrt(kg / 200), from 0.15 up to 1: a 1 kg mackerel is the smallest, a 60 kg tuna about half way, a 200 kg grouper or marlin the top.
+
+Trainer limits (BRIEF 4.6): the game changes trainer load only through `ctx.directives`, and the platform keeps every target between 50 W and the trainer's own maximum. Driving is SIM with a course grade of 0.5 % + 2 (v / 15 m/s)^2 (at most 3 %, the game's own cap; v without the planing gain); each fight is its own ERG phase, validated by the PlanValidator when it is replanned in; pull changes glide over six steps inside the phase's `range_pct`; by the game's own design no ERG target passes 110 % (the haptics ride on top). The giant grouper holds 105-110 % for 3-4.5 min, every time you hook one. The first 5 minutes are a SIM drive-out with no fights.
 
 ## Contents
 
@@ -65,17 +73,17 @@ node tools/e2e/run.mjs --games=fishing
 
 | Scenario | Run | Asserted |
 | --- | --- | --- |
-| R1 | `roam_30`, 1 band-tracker, Autopilot | >= 2 fish, no bite in the drive-out, one replan per bite, time-up, trip over |
+| R1 | `roam_30`, 1 band-tracker, Autopilot | >= 2 fish, no bite in the drive-out, one replan and one SIM strike per bite, time-up, trip over |
 | R2 | `roam_30`, 4 riders | everyone lands fish |
 | R3 | `roam_30`, 1 rider + 3 bots, seeds 1-5 | every bot fishes, all four strategies appear, small and big within x2.5 |
 | R4 | `roam_10`, `erg:compliance=1.0` (no band), Autopilot | the zero-input session plays through |
-| R5 | `roam_30`, `--ftp=300,200 --unverified --haptics-off=1` | an unverified FTP changes no target, no haptic to the opted-out rider |
+| R5 | `roam_30`, `--ftp=300,200 --unverified --haptics-off=1` | an unverified FTP changes no target, no strike, pull or haptic to the opted-out rider |
 | R6 | `roam_30`, rider 2 stops pedaling at 900 s for 60 s | paused or AFK, no load meanwhile, fishes again |
 | R7 | `big_game_30`, 2 riders + 2 bots | everyone fishes, only tuna and grouper are cast at, bite and land, no bite in the drive-out |
-| W1 / W2 / W3 | `threshold` / `base_60` / `e2e_2min` | 4 tuna, 240-420 s fights / the plan's fish / one mackerel each by 135 s |
+| W1 / W2 / W3 | `threshold` / `base_60` / `e2e_2min` | 4 tuna, 240-420 s fights / the plan's fish / one mackerel each by 135 s, after one ERG strike |
 | D | `roam_10` with bots, twice | the same `deterministic_hash` |
 | FIT | every FIT | `tools/fit_check` with one lap per lap phase that ran |
-| ALL | every run | no plan warnings, every directive accepted, requests inside their phase's range, course grades 0-3 % only in roam SIM phases, only allowed clamps, phases > 300 s <= 105 %, snapshots <= 2 KB |
+| ALL | every run | no plan warnings, every directive accepted, requests inside their phase's range, strikes, run pulls and the last lunge inside their sizes (pulls applied or dropped only for haptics off or an unsafe rider, every run with its pull unless opted out), course grades 0-3 % only in roam SIM phases, only allowed clamps, ERG phases <= 110 %, snapshots <= 2 KB |
 
 `--quick` (CI) runs W3, D and FIT.
 
