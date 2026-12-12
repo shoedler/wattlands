@@ -34,6 +34,10 @@ extends TrainerDevice
 ##   hr (rest_bpm 60, max_bpm 185): a mock heart rate sensor; heart_rate_bpm() follows the
 ##     rider's power (rest_bpm when stopped, 20% of the reserve plus up to 80% more at 120%
 ##     FTP) with a 20 s first-order lag. Without `hr`, heart_rate_bpm() is 0 (no sensor).
+##   incline (min_pct, max_pct, both required, min_pct < max_pct): the trainer reports this
+##     Supported Inclination Range (FTMS 0x2AD5) through inclination_range(), so the governor
+##     keeps SIM grade inside it (BRIEF 4.6 rule 2). Without `incline` it reports none. The
+##     first `incline` in a spec wins.
 ## Precedence (docs/OWNERSHIP.md MR1, C31). Power: the first scripted profile (zero, const,
 ## ramp, intervals) > surge sim_pct in SIM > the erg follower (ERG: compliance x the commanded
 ## target, limited to max_power_w; otherwise compliance x the power band's centre, or 90% FTP).
@@ -104,12 +108,14 @@ const PROFILE_KEYS: Dictionary = {
 	"cadence_drop": ["rpm", "at_s", "at_phase", "after_s", "at_target_pct", "for_s"],
 	"surge": ["every_s", "for_s", "lift", "sim_pct"],
 	"hr": ["rest_bpm", "max_bpm"],
+	"incline": ["min_pct", "max_pct"],
 }
 const REQUIRED_KEYS: Dictionary = {
 	"const": ["w"],
 	"ramp": ["from_w", "to_w", "over_s"],
 	"intervals": ["on_w", "off_w"],
 	"cadence_drop": ["rpm"],
+	"incline": ["min_pct", "max_pct"],
 }
 ## Profiles that script power directly; the first one in the spec wins over `erg`.
 const SCRIPTED_POWER: Array[String] = ["zero", "const", "ramp", "intervals"]
@@ -174,6 +180,10 @@ const DROPOUT_MAX_S := 4.0
 ## `hr` profile defaults and its lag.
 const HR_REST_BPM := 60.0
 const HR_MAX_BPM := 185.0
+## `incline`: the reported minimum increment, and the largest |min_pct|, |max_pct| accepted
+## (the FTMS field holds +-3276.7 %; no bike trainer's grade comes close to the limit).
+const INCLINE_STEP_PCT := 0.1
+const INCLINE_LIMIT_PCT := 100
 const HR_TAU_S := 20.0
 ## Keyboard steps.
 const KEY_POWER_STEP_W := 10.0
@@ -268,6 +278,8 @@ var _erg_compliance: float = 1.0
 var _ftp_w: float = 200.0
 var _preferred_cadence_rpm: float = DEFAULT_CADENCE_RPM
 var _max_power_w: int = DEFAULT_MAX_POWER_W
+## The `incline` profile's {"min_pct", "max_pct", "step_pct"}, or {} without it.
+var _inclination_range: Dictionary = {}
 var _seed: int = 0
 var _keyboard: bool = false
 var _power_band_lo: float = 0.0
@@ -480,6 +492,11 @@ func power_range() -> Dictionary:
 	return {"min_w": 0, "max_w": _max_power_w, "step_w": 1}
 
 
+## The `incline` profile's range ({"min_pct", "max_pct", "step_pct"}), or {} without it.
+func inclination_range() -> Dictionary:
+	return _inclination_range.duplicate()
+
+
 func features() -> Dictionary:
 	return {"machine": FEATURES_MACHINE, "target": FEATURES_TARGET}
 
@@ -553,6 +570,11 @@ static func describe_profiles() -> Dictionary:
 			+ "notifications (fires the ERG surge gesture); sim_pct: rides that % FTP in SIM"
 		),
 		"hr": "a mock heart rate sensor following power (rest_bpm .. max_bpm, 20 s lag)",
+		"incline":
+		(
+			"the trainer reports a Supported Inclination Range of min_pct .. max_pct %; the "
+			+ "governor keeps SIM grade inside it"
+		),
 	}
 	var defaults := {
 		"erg": {"compliance": 1.0},
@@ -751,6 +773,7 @@ func _configure(p_spec: String, comps: Array, p_ftp_w: float, options: Dictionar
 	_surges = []
 	_sim_pct = -1.0
 	_has_hr = false
+	_inclination_range = {}
 	var found_erg := false
 	for c: Dictionary in _components:
 		var cname := str(c["name"])
@@ -794,6 +817,13 @@ func _configure(p_spec: String, comps: Array, p_ftp_w: float, options: Dictionar
 					_has_hr = true
 					_hr_rest = float(p.get("rest_bpm", HR_REST_BPM))
 					_hr_max = maxf(float(p.get("max_bpm", HR_MAX_BPM)), _hr_rest)
+			"incline":
+				if _inclination_range.is_empty():
+					_inclination_range = {
+						"min_pct": float(p["min_pct"]),
+						"max_pct": float(p["max_pct"]),
+						"step_pct": INCLINE_STEP_PCT,
+					}
 	_hr = _hr_rest
 	var cp := float(options.get("cp_w", _ftp_w))
 	_wbal = WBalance.create(
@@ -1257,6 +1287,10 @@ static func _check_param(key: String, value: float) -> String:
 		return "compliance must be within 0..1"
 	if key == "offset_rpm":
 		return ""
+	if key == "min_pct" or key == "max_pct":
+		if not is_finite(value) or absf(value) > INCLINE_LIMIT_PCT:
+			return "%s must be within -%d..%d" % [key, INCLINE_LIMIT_PCT, INCLINE_LIMIT_PCT]
+		return ""
 	if value < 0.0:
 		return "%s must not be negative" % key
 	if key == "at_phase" and value != floorf(value):
@@ -1281,6 +1315,8 @@ static func _check_component(pname: String, params: Dictionary) -> String:
 			and (params.has("at_phase") or params.has("at_target_pct") or params.has("after_s"))
 		):
 			return "cadence_drop: at_s excludes at_phase, at_target_pct and after_s"
+	if pname == "incline" and float(params["min_pct"]) >= float(params["max_pct"]):
+		return "incline min_pct must be below max_pct"
 	if pname == "surge":
 		if float(params.get("for_s", SURGE_FOR_S)) >= float(params.get("every_s", SURGE_EVERY_S)):
 			return "surge for_s must be shorter than every_s"
