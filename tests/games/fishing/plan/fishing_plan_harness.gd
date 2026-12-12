@@ -118,6 +118,8 @@ static func slot_failures(
 	if s.range_lo < s.base_pct * (1.0 - a) - EPS or s.range_hi < s.base_pct * (1.0 + a) - EPS:
 		if s.range_hi < top - EPS:
 			f.append("%s: range narrower than base +- a" % at)
+	if s.max_s > FishingConst.LONG_PHASE_S and s.range_hi > FishingConst.LONG_PHASE_CAP_PCT + EPS:
+		f.append("%s: range top %.2f > 105 in a phase over 300 s" % [at, s.range_hi])
 	var want_min := maxf(floorf(FishingConst.FIGHT_MIN_FRAC * s.t_nom_s), FishingConst.FIGHT_MIN_S)
 	if absf(s.min_s - want_min) > EPS:
 		f.append("%s: min_s %.1f != max(floor(0.8 T_nom), 30)" % [at, s.min_s])
@@ -165,6 +167,8 @@ static func _run_failures(
 	if n == 0 and def.run_kind == FishingSpeciesDef.RUN_RUN and def.runs_lo > 0:
 		f.append("%s: %s rolled no runs" % [at, s.species])
 	var cap := top
+	if s.max_s > FishingConst.LONG_PHASE_S:
+		cap = minf(cap, FishingConst.LONG_PHASE_CAP_PCT)
 	for k in n:
 		var pk := s.run_peak_pct(k)
 		var lo := minf(def.run_peak(s.base_pct, 0.0), cap)
@@ -265,14 +269,15 @@ static func species_slot(c: FishingContent, species: String, seed: int) -> Fishi
 	var rng := FishingRandom.derive(seed, 7, FishingRandom.STREAM_PREROLL)
 	var def: FishingSpeciesDef = c.species[species]
 	if c.trip.top_pct > 0.0:
-		var top := FishingPreroll._top(c.trip.top_pct)
+		var top := FishingPreroll._top(def, c.trip.top_pct)
 		return FishingPreroll._build(def, 0, rng.unit(), rng, top)
 	return FishingPreroll.roam_slot(def, rng.unit(), 0, rng)
 
 
 ## A Free Roam rider's plan grown over `bites` random bites (species drawn from `species`, sizes
 ## from the seed), exactly like FishingRules: roam_slot, then the spliced fight_tail. Every step
-## must validate with no warnings, and no fight may pass the game's own 110 %.
+## must validate with no warnings, and no fight may pass the game's own 110 %, or 105 % in a phase
+## over 300 s.
 static func roam_failures(
 	c: FishingContent, seed: int, species: Array, bites: int = 8
 ) -> Array[String]:
@@ -292,6 +297,8 @@ static func roam_failures(
 		var at := "%s seed %d bite %d %s" % [c.trip.id, seed, b, id]
 		if slot.range_hi > FishingConst.SELF_CAP_PCT + EPS:
 			f.append("%s: above 110 %%" % at)
+		if slot.max_s > FishingConst.LONG_PHASE_S and slot.range_hi > 105.0 + EPS:
+			f.append("%s: above 105 %% in a phase over 300 s" % at)
 		t += rng.range_f(5.0, 200.0)
 		var tail := FishingPlanBuilder.fight_tail(slot, FishingPlanBuilder.roam_max_s(play, t))
 		var whole := PlanValidator.spliced(plan, index, tail)

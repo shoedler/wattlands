@@ -67,7 +67,7 @@ export const FEEL = Object.freeze({
   lastRunS: 5,
 });
 /** True for a request that carries a haptic pull (an ERG strike, or a run with its surge). */
-export const isPull = (req) => isObj(req) && 'haptic_pull' in req;
+export const isSurge = (req) => isObj(req) && 'haptic_pull' in req;
 /** True for a strike (the bite's hit). */
 export const isStrike = (req) => isObj(req) && req.reason === 'strike';
 /** Why the governor may drop a haptic pull (Wl.REFUSE_*): the rider's haptics are off, or the
@@ -201,7 +201,7 @@ export function appliedProblems(rec, allowed = ALLOWED_CLAMPS) {
  *  strike's or the run's length, haptic_pull_pct at most what was asked, only allowed clamps), or
  *  dropped for one of PULL_REFUSALS. A pull-only request (an ERG strike) may be refused for one of
  *  them; a run's target must still apply. Returns {probs, applied}. */
-export function pullProblems(d) {
+export function surgeProblems(d) {
   const rec = d?.applied;
   const req = isObj(d?.requested) ? d.requested : {};
   const what = `${req.reason ?? '?'} pull`;

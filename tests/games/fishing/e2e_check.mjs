@@ -35,8 +35,8 @@ import {
   eventErrors,
   fishingEvents,
   isObj,
-  isPull,
-  pullProblems,
+  isSurge,
+  surgeProblems,
   requestShapeProblems,
 } from './sim/fishing_sim_lib.mjs';
 
@@ -156,7 +156,7 @@ export function checkReport(report) {
     if (rec.kind !== undefined && rec.kind !== 'request') continue;
     const at = `directive ${rec.id}`;
     const pull = { accepted: rec.refused !== true, reason: rec.reason, requested: rec.requested, applied: rec };
-    const probs = isPull(rec.requested) ? pullProblems(pull).probs : appliedProblems(rec);
+    const probs = isSurge(rec.requested) ? surgeProblems(pull).probs : appliedProblems(rec);
     for (const m of probs) err(role, `${at}: ${m}`);
     for (const m of requestShapeProblems(rec.requested)) err(role, `${at}: ${m}`);
   }

@@ -16,7 +16,7 @@ You feel the fish on the trainer. The bigger the fish, the harder it hits:
 
 Your haptic strength setting scales every one of these, and with haptics off you get none of them (a run still raises the target to its peak). A fish's size for all of this is sqrt(kg / 200), from 0.15 up to 1: a 1 kg mackerel is the smallest, a 60 kg tuna about half way, a 200 kg grouper or marlin the top.
 
-Trainer limits (BRIEF 4.6): the game changes trainer load only through `ctx.directives`, and the platform keeps every target between 50 W and the trainer's own maximum. Driving is SIM with a course grade of 0.5 % + 2 (v / 15 m/s)^2 (at most 3 %, the game's own cap; v without the planing gain); each fight is its own ERG phase, validated by the PlanValidator when it is replanned in; pull changes glide over six steps inside the phase's `range_pct`; by the game's own design no ERG target passes 110 % (the haptics ride on top). The giant grouper holds 105-110 % for 3-4.5 min, every time you hook one. The first 5 minutes are a SIM drive-out with no fights.
+Trainer limits (BRIEF 4.6): the game changes trainer load only through `ctx.directives`, and the platform keeps every target between 50 W and the trainer's own maximum. Driving is SIM with a course grade of 0.5 % + 2 (v / 15 m/s)^2 (at most 3 %, the game's own cap; v without the planing gain); each fight is its own ERG phase, validated by the PlanValidator when it is replanned in; pull changes glide over six steps inside the phase's `range_pct`; by the game's own design no ERG target passes 110 % (the haptics ride on top), and a fight that may run past 300 s stays at or below 105 %. The giant grouper holds 105-110 % for 3-4.5 min, every time you hook one. The first 5 minutes are a SIM drive-out with no fights.
 
 ## Contents
 
@@ -83,7 +83,7 @@ node tools/e2e/run.mjs --games=fishing
 | W1 / W2 / W3 | `threshold` / `base_60` / `e2e_2min` | 4 tuna, 240-420 s fights / the plan's fish / one mackerel each by 135 s, after one ERG strike |
 | D | `roam_10` with bots, twice | the same `deterministic_hash` |
 | FIT | every FIT | `tools/fit_check` with one lap per lap phase that ran |
-| ALL | every run | no plan warnings, every directive accepted, requests inside their phase's range, strikes, run pulls and the last lunge inside their sizes (pulls applied or dropped only for haptics off or an unsafe rider, every run with its pull unless opted out), course grades 0-3 % only in roam SIM phases, only allowed clamps, ERG phases <= 110 %, snapshots <= 2 KB |
+| ALL | every run | no plan warnings, every directive accepted, requests inside their phase's range, strikes, run pulls and the last lunge inside their sizes (pulls applied or dropped only for haptics off or an unsafe rider, every run with its pull unless opted out), course grades 0-3 % only in roam SIM phases, only allowed clamps, ERG phases <= 110 % and those over 300 s <= 105 %, snapshots <= 2 KB |
 
 `--quick` (CI) runs W3, D and FIT.
 

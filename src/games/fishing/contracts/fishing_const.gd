@@ -189,6 +189,10 @@ const LAST_CALL_OVERRUN_S := 300.0  ## a workout fight must end <= 5 min after f
 const JUMP_SPACING_S := 115.0  ## jumps = min(rolled, floor(T_nom / 115 s))
 ## The game's own effort design: no ERG target above 110 % (the haptic pulls ride on top).
 const SELF_CAP_PCT := 110.0
+## The game's own design: a fight that may run past 5 minutes is a grind, so its targets and
+## peaks stay at or below 105 % (only the shorter giants and the oarfish's runs go above).
+const LONG_PHASE_S := 300.0
+const LONG_PHASE_CAP_PCT := 105.0
 
 # --- Pull scheduler -------------------------------------------------------------------------
 const PULL_CHANGE_MIN_S := 8.0

@@ -159,7 +159,7 @@ test('ALL wants haptic pulls applied, or dropped only for haptics off or an unsa
   assert.deepEqual(cs.runProblems('x', r), [], 'applied, haptics off, unsafe; the pull row is noted');
   const all = cs.checkAll({ x: r });
   assert.equal(all.ok, true, all.probs.join(' | '));
-  assert.match(all.info, /4 strikes, 2\/5 haptic pulls applied/);
+  assert.match(all.info, /2\/5 surge pulls applied/);
 
   const bad = roamReport();
   bad.directives.push(pullReq(30, 340, STRIKE_PULL, { applied: { clamped_by: [], refused: true, reason: 'haptic_pull_in_sim' } }));
@@ -181,7 +181,7 @@ test('ALL wants haptic pulls applied, or dropped only for haptics off or an unsa
 
   const none = roamReport();
   none.directives.push(pullReq(40, 340, STRIKE_PULL, { applied: { clamped_by: [], refused: true, reason: 'haptics_off' } }));
-  assert.match(cs.checkAll({ x: none }).probs.join(' | '), /no haptic pull applied \(1 sent\)/);
+  assert.match(cs.checkAll({ x: none }).probs.join(' | '), /no surge pull applied \(1 sent\)/);
 });
 
 test('ALL wants every run to carry its pull unless the rider opted out', () => {
@@ -192,10 +192,16 @@ test('ALL wants every run to carry its pull unless the rider opted out', () => {
   assert.deepEqual(cs.runProblems('x', r), [], 'opted out: the peak alone');
 });
 
-test("ALL holds the plans to the game's own 110 %, with no 105 % rule for long phases", () => {
+test('ALL rejects an ERG phase over 300 s above 105 %', () => {
   const r = roamReport();
-  r.plans[1] = { ...plan, phases: plan.phases.map((p, i) => (i === 2 ? { ...p, max_s: 420, range_pct: [60, 108] } : p)) };
-  assert.deepEqual(cs.runProblems('x', r), [], '108 % in a 420 s phase is the game\'s call now');
+  r.plans[1] = { ...plan, phases: plan.phases.map((p, i) => (i === 2 ? { ...p, max_s: 420, range_pct: [100, 108] } : p)) };
+  assert.match(cs.runProblems('x', r).join('\n'), /108 % in a 420 s phase/);
+});
+
+test("ALL holds the plans to the game's own 110 %, and 105 % in a phase over 300 s", () => {
+  const r = roamReport();
+  r.plans[1] = { ...plan, phases: plan.phases.map((p, i) => (i === 2 ? { ...p, max_s: 300, range_pct: [60, 108] } : p)) };
+  assert.deepEqual(cs.runProblems('x', r), [], '108 % for up to 300 s');
   r.plans[1] = { ...plan, phases: plan.phases.map((p, i) => (i === 2 ? { ...p, range_pct: [60, 112] } : p)) };
   assert.match(cs.runProblems('x', r).join('\n'), /phase 2 above 110 %/);
 });

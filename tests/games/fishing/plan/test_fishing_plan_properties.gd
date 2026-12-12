@@ -198,6 +198,8 @@ func test_the_species_table_covers_every_zone_and_grows_out_to_sea() -> void:
 		for z in d.zones:
 			zone_kg[z] = maxf(float(zone_kg.get(z, 0.0)), d.kg_hi)
 		assert_lte(d.pull_hi, FishingConst.SELF_CAP_PCT, "%s: <= 110 %%" % id)
+		if d.max_s > FishingConst.LONG_PHASE_S:
+			assert_lte(d.pull_hi, 105.0, "%s: a long phase stays <= 105 %%" % id)
 	for z in ["shallows", "reef", "shelf", "deep", "abyss"]:
 		assert_true(zone_kg.has(z), "%s has fish" % z)
 	assert_lt(zone_kg["shallows"], zone_kg["reef"])
@@ -282,5 +284,7 @@ func test_the_big_game_biome_holds_only_tuna_and_grouper_inside_the_plan_rules()
 		if d.zones.has("bluewater"):
 			in_biome.append(id)
 			assert_lte(d.pull_hi, FishingConst.SELF_CAP_PCT, "%s: <= 110 %%" % id)
+			if d.max_s > FishingConst.LONG_PHASE_S:
+				assert_lte(d.pull_hi, 105.0, "%s: a long phase stays <= 105 %%" % id)
 	assert_eq(in_biome, ["tuna", "grouper"] as Array[String])
 	assert_true(c.species["grouper"].near_floor, "the grouper holds the floor of the biome")

@@ -28,8 +28,9 @@
 // is applied clamped only by the allowed rules (never the trainer maximum); a pull is applied as
 // asked or dropped only for haptics off or an unsafe rider, and the matrix applies at least one
 // when it sends any; every trace row likewise (haptic_pull noted); every course grade 0..3 % and
-// only in a Free Roam SIM game phase; no ERG phase of the final plans above 110 % (the game's own
-// cap); events valid; snapshots <= 2 KB; one FIT per human slot.
+// only in a Free Roam SIM game phase; every ERG phase of the final plans keeps the game's own
+// design (longer than 300 s: <= 105 %, none above 110 %); events valid; snapshots <= 2 KB; one
+// FIT per human slot.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -50,9 +51,9 @@ import {
   fmt,
   gradeOf,
   isObj,
-  isPull,
+  isSurge,
   isStrike,
-  pullProblems,
+  surgeProblems,
   median,
   requestShapeProblems,
   sum,
@@ -120,22 +121,21 @@ export function runProblems(name, r) {
     for (const [i, ph] of (plan.phases ?? []).entries()) {
       if (ph.mode !== 'ERG' || ph.kind === 'COOLDOWN') continue;
       const top = Math.max(ph.target_pct ?? 0, ...(ph.range_pct ?? []));
+      const len = ph.open_ended ? ph.max_s : ph.duration_s;
+      if (len > 300 + EPS && top > 105 + EPS) probs.push(`${name}: ${peer} phase ${i} ${ph.label}: ${fmt(top)} % in a ${fmt(len)} s phase`);
       if (top > 110 + EPS) probs.push(`${name}: ${peer} phase ${i} above 110 %`);
     }
   }
-  const hapticsOff = new Set((r.slots ?? []).filter((s) => s.haptics_on === false).map((s) => String(s.peer)));
   for (const d of r.directives ?? []) {
     const at = `${name}: ${d.kind} #${d.id} peer ${d.peer} t ${fmt(d.t)}`;
-    // A haptic pull is applied, or dropped only for haptics off or an unsafe rider.
-    const pull = d.kind === 'request' && isPull(d.requested);
-    if (d.accepted !== true && !pull) probs.push(`${at}: refused (${d.reason})`);
+    // A surge's haptic pull is applied, or dropped only for a reason BRIEF 4.6.6 gives.
+    const surge = d.kind === 'request' && isSurge(d.requested);
+    if (d.accepted !== true && !surge) probs.push(`${at}: refused (${d.reason})`);
     if (d.kind === 'request') {
       for (const p of requestShapeProblems(d.requested)) probs.push(`${at}: ${p}`);
-      if (pull) for (const p of pullProblems(d).probs) probs.push(`${at}: ${p}`);
+      if (surge) for (const p of surgeProblems(d).probs) probs.push(`${at}: ${p}`);
       else for (const p of appliedProblems(d.applied)) probs.push(`${at}: ${p}`);
       const req = d.requested ?? {};
-      const run = req.reason === 'run' || req.reason === 'jump';
-      if (run && !pull && !hapticsOff.has(String(d.peer))) probs.push(`${at}: a ${req.reason} without its haptic pull`);
       if (req.mode === 'ERG' && isObj(d.applied)) {
         const ph = plans[String(d.peer)]?.phases?.[d.applied.phase_index];
         const range = ph?.range_pct ?? [ph?.target_pct, ph?.target_pct];
@@ -159,28 +159,38 @@ export function runProblems(name, r) {
   if ((r.max_snapshot_bytes ?? 0) > MAX_SNAPSHOT_BYTES) probs.push(`${name}: a snapshot of ${r.max_snapshot_bytes} bytes`);
   const humans = lanes(r).filter((l) => !l.bot).length;
   if ((r.fit_paths ?? []).length !== humans) probs.push(`${name}: ${(r.fit_paths ?? []).length} FITs for ${humans} humans`);
+  probs.push(...runPullProblems(name, r));
   return probs.slice(0, 40);
 }
 
 export function checkAll(reports) {
-  const title = 'every run: completed, valid plans and replans, directives, the feel, grades, clamps, events, snapshots, FITs';
+  const title = 'every run: completed, valid plans and replans, directives, grades, clamps, events, snapshots, FITs';
   const names = Object.keys(reports);
   if (!names.length) return skip('ALL', title, 'no reports');
   const probs = names.flatMap((n) => runProblems(n, reports[n]));
   let sent = 0;
   let applied = 0;
-  let strikes = 0;
   for (const n of names) {
     for (const d of reports[n].directives ?? []) {
-      if (d.kind !== 'request') continue;
-      if (isStrike(d.requested)) strikes += 1;
-      if (!isPull(d.requested)) continue;
+      if (d.kind !== 'request' || !isSurge(d.requested)) continue;
       sent += 1;
-      if (pullProblems(d).applied) applied += 1;
+      if (surgeProblems(d).applied) applied += 1;
     }
   }
-  if (sent > 0 && applied === 0) probs.push(`no haptic pull applied (${sent} sent)`);
-  return result('ALL', title, probs, `${names.length} runs, ${strikes} strikes, ${applied}/${sent} haptic pulls applied`);
+  if (sent > 0 && applied === 0) probs.push(`no surge pull applied (${sent} sent)`);
+  return result('ALL', title, probs, `${names.length} runs, ${applied}/${sent} surge pulls applied`);
+}
+
+/** Every run or jump to a rider with haptics on carries its haptic pull (the run's surge). */
+export function runPullProblems(name, r) {
+  const off = new Set((r.slots ?? []).filter((s) => s.haptics_on === false).map((s) => String(s.peer)));
+  const probs = [];
+  for (const d of r.directives ?? []) {
+    const req = d.kind === 'request' && isObj(d.requested) ? d.requested : {};
+    if ((req.reason !== 'run' && req.reason !== 'jump') || isSurge(req) || off.has(String(d.peer))) continue;
+    probs.push(`${name}: request #${d.id} peer ${d.peer} t ${fmt(d.t)}: a ${req.reason} without its haptic pull`);
+  }
+  return probs;
 }
 
 /** The strike requests to `peer` (every peer when omitted). */
@@ -304,7 +314,7 @@ export function checkR5(reports) {
   for (const d of r.directives ?? []) {
     if (d.kind !== 'request') continue;
     const req = d.requested ?? {};
-    if ((req.mode === 'SIM' || isPull(req)) && String(d.peer) === String(R5.hapticsOffPeer)) probs.push(`${name}: a haptic for the opted-out rider at ${fmt(d.t)}`);
+    if ((req.mode === 'SIM' || isSurge(req)) && String(d.peer) === String(R5.hapticsOffPeer)) probs.push(`${name}: a haptic for the opted-out rider at ${fmt(d.t)}`);
     if (req.mode !== 'ERG' || !isObj(d.applied)) continue;
     const clamps = d.applied.clamped_by ?? [];
     if (clamps.includes('unverified')) probs.push(`${name}: #${d.id} has an unverified clamp (an unverified FTP is used as given)`);
@@ -380,7 +390,7 @@ export function checkW3(reports) {
     const cd = cooldownStart(r, peer);
     if (!(cd <= W3.cooldownByS + TOL_S)) probs.push(`${name}: rider ${lane} reached the cool-down at ${fmt(cd)} s`);
     const strikes = strikesOf(r, peer);
-    if (strikes.length !== 1 || !isPull(strikes[0].requested)) probs.push(`${name}: rider ${lane} got ${strikes.length} strikes (one ERG haptic pull in the Troll)`);
+    if (strikes.length !== 1 || !isSurge(strikes[0].requested)) probs.push(`${name}: rider ${lane} got ${strikes.length} strikes (one ERG haptic pull in the Troll)`);
   }
   return result('W3', title, probs);
 }
