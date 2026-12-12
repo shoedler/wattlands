@@ -395,6 +395,27 @@ func test_boiler_spacing_and_notches() -> void:
 
 ## The depot (WARMUP): 3% x min(pressure, 1) in notches of 0.75%, never above +3% even when
 ## pressure overshoots.
+func _boiler(c: TankContent, pressure_pct: float) -> float:
+	return TankDirector.boiler_grade_pct(c, pressure_pct, false, false)
+
+
+## The boiler's notches: a quarter of a shell is the first notch, never a slope between them; a
+## full chamber is the whole grade, and a loaded or cycling breech is 0.
+func test_the_boiler_grade_at_each_notch_edge() -> void:
+	var c := TankFixtures.content("ashfall_road")
+	assert_eq(_boiler(c, 0.0), 0.0)
+	assert_eq(_boiler(c, 24.9), 0.0, "just under the first notch")
+	assert_eq(_boiler(c, 25.0), 2.0)
+	assert_eq(_boiler(c, 49.9), 2.0)
+	assert_eq(_boiler(c, 50.0), 4.0)
+	assert_eq(_boiler(c, 75.0), 6.0)
+	assert_eq(_boiler(c, 99.9), 6.0)
+	assert_eq(_boiler(c, 100.0), 8.0)
+	assert_eq(_boiler(c, 140.0), 8.0, "never past the full grade")
+	assert_eq(TankDirector.boiler_grade_pct(c, 75.0, true, false), 2.25, "the warm-up's 3%")
+	assert_eq(TankDirector.boiler_grade_pct(c, 75.0, false, true), 0.0, "loaded: let go")
+
+
 func test_boiler_in_the_depot_stays_within_3_percent() -> void:
 	var h := _h()
 	_steam(h).pressure_pct = 104.0
@@ -566,6 +587,32 @@ func test_a_hit_jolts_every_rider_sized_by_its_damage() -> void:
 	)
 
 
+## Several hits in one tick are one jolt per rider, the strongest: a graze, a heavy shell and a
+## shell together send each SIM rider one heavy_hit and the dynamo one pull.
+func test_hits_in_one_tick_are_one_jolt_the_strongest() -> void:
+	var h := _h()
+	h.run_s(ADV1, 1.0)
+	h.clear()
+	h.step(ADV1, _ev([_hit(1.0), _hit(9.0), _hit(4.0)]))
+	var t := h.tick - 1
+	for peer: int in [1, 3]:
+		var want := [[t, _haptic_dict(9.0, 1.0, "heavy_hit")]]
+		_assert_rows(_jolts_to(_haptics(h), peer), want, "peer %d" % peer)
+	assert_eq(_jolts_to(_haptics(h), 2), [], "the ERG dynamo gets no SIM haptic")
+	var pull := [[t, _pull_dict(40.0, 1.5, "heavy_hit")]]
+	_assert_rows(_jolts_to(_pulls(h), 2), pull, "the dynamo")
+	assert_eq(_jolts_to(_pulls(h), 1), [], "no pull for a SIM rider")
+
+
+## The [tick, dict] rows of `rows` ([tick, peer, dict]) sent to `peer`.
+func _jolts_to(rows: Array, peer: int) -> Array:
+	var out: Array = []
+	for r: Array in rows:
+		if int(r[1]) == peer:
+			out.append([r[0], r[2]])
+	return out
+
+
 ## What each gun's shell feels like at every crew size (the event's damage is after the crew's
 ## damage scale and rounded, before the difficulty): the light guns, the near threats and the
 ## Behemoth's secondaries graze (a tankette's round may be nothing for a small crew), a medium is a
@@ -650,6 +697,75 @@ func test_the_gap_after_a_jolt() -> void:
 		dyn.append([int(r[0]) - t0, str(r[2]["reason"])])
 	# The dynamo's pulls last longer (1 s, 1.5 s), so its gaps run longer, and a graze pulls nobody.
 	assert_eq(dyn, [[0, "hit"], [32, "heavy_hit"]])
+
+
+## jolt_free: free with nothing before, at once for a stronger kind, and for the same or a weaker
+## kind only once the last one has ended and the gap has passed.
+func test_jolt_free_lets_a_stronger_jolt_cut_in_and_holds_the_rest_for_the_gap() -> void:
+	assert_true(TankDirector.jolt_free({}, 0, 0.0, 1.0), "nothing before")
+	var last := {"end": 10.5, "rank": 1}
+	assert_false(TankDirector.jolt_free(last, 1, 10.2, 1.0), "the same kind, still on")
+	assert_false(TankDirector.jolt_free(last, 0, 11.45, 1.0), "a weaker kind inside the gap")
+	assert_true(TankDirector.jolt_free(last, 0, 11.5, 1.0), "the gap has passed")
+	assert_true(TankDirector.jolt_free(last, 2, 10.2, 1.0), "a stronger kind cuts in at once")
+	assert_true(TankDirector.jolt_free(last, 1, 11.5 - 1.0e-7, 1.0), "float noise at the edge")
+
+
+## The shipped table as directives: each kind's haptic and pull, exactly, and no pull for a graze.
+func test_each_jolt_kind_sends_its_table_row() -> void:
+	var c := TankFixtures.content("ashfall_road")
+	var want := {
+		"graze": [3.0, 0.5, 0.0, 0.0],
+		"hit": [6.0, 0.5, 25.0, 1.0],
+		"heavy_hit": [9.0, 1.0, 40.0, 1.5],
+		"boss_hit": [12.0, 1.5, 60.0, 2.0],
+	}
+	assert_eq(TankDirector.HAPTIC_KINDS, ["graze", "hit", "heavy_hit", "boss_hit"])
+	for kind: String in TankDirector.HAPTIC_KINDS:
+		var w: Array = want[kind]
+		assert_eq(
+			TankDirector.haptic_directive(c, kind),
+			_haptic_dict(float(w[0]), float(w[1]), kind),
+			kind + " in SIM"
+		)
+		var pull := TankDirector.pull_directive(c, kind)
+		if float(w[2]) == 0.0:
+			assert_eq(pull, {}, kind + ": no pull")
+		else:
+			assert_eq(pull, _pull_dict(float(w[2]), float(w[3]), kind), kind + " in ERG")
+
+
+## pull_allowed: an ERG WORK phase of the rider's plan with the trainer in ERG, past the first
+## 300 s, haptics on and the rider present; anything else is no pull.
+func test_a_pull_needs_an_erg_work_phase_a_present_rider_and_haptics_on() -> void:
+	var ph := PlanPhase.new()
+	ph.mode = Wl.ERG
+	var ri := TankRiderInput.new()
+	ri.mode = Wl.ERG
+	ri.phase_mode = Wl.ERG
+	ri.phase_kind = Wl.WORK
+	ri.plan_elapsed_s = 400.0
+	assert_true(TankDirector.pull_allowed(ri, ph, true), "the Gun in an Advance")
+	assert_false(TankDirector.pull_allowed(ri, ph, false), "opted out")
+	assert_false(TankDirector.pull_allowed(ri, null, true), "no phase")
+	ri.plan_elapsed_s = 200.0
+	assert_false(TankDirector.pull_allowed(ri, ph, true), "the first 300 s")
+	ri.plan_elapsed_s = 400.0
+	for kind: String in [Wl.WARMUP, Wl.RECOVERY, Wl.COOLDOWN]:
+		ri.phase_kind = kind
+		assert_false(TankDirector.pull_allowed(ri, ph, true), kind)
+	ri.phase_kind = Wl.WORK
+	ri.mode = Wl.SIM
+	assert_false(TankDirector.pull_allowed(ri, ph, true), "the trainer still in SIM")
+	ri.mode = Wl.ERG
+	ri.afk = true
+	assert_false(TankDirector.pull_allowed(ri, ph, true), "on reserve")
+	ri.afk = false
+	ph.mode = Wl.SIM
+	ri.phase_mode = Wl.SIM
+	ri.mode = Wl.SIM
+	assert_false(TankDirector.pull_allowed(ri, ph, true), "a SIM phase gets the haptic instead")
+	assert_true(TankDirector.haptic_allowed(ri, ph, true))
 
 
 ## Never in WARMUP kinds, the first 300 s, the cool-down, to an ERG rider, an opted-out rider or

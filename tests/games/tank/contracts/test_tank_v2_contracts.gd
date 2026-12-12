@@ -240,6 +240,27 @@ func test_the_new_fields_ride_the_snapshot_as_ints_and_round_trip() -> void:
 	assert_eq(JSON.stringify(TankSnapshot.encode(client)), JSON.stringify(snap), "round trip")
 
 
+## The rescue hold and the stalls are gone: their snapshot bits stay reserved and are never set,
+## whatever the riders and rooms do.
+func test_the_reserved_rescue_and_stall_bits_are_never_set() -> void:
+	for f: Callable in [TankFixtures.state, TankFixtures.gun_line, TankFixtures.boss]:
+		var host: TankState = f.call(4)
+		for r in host.riders:
+			r.afk = true
+			r.in_band = false
+		host.riders[0].connected = false
+		var snap := TankSnapshot.encode(host)
+		for row: Array in snap["r"]:
+			assert_eq(int(row[TankSnapshotSchema.R_FLAGS]) & TankSnapshotSchema.RF_RESCUE, 0)
+		for st: Array in snap["st"]:
+			var flags := int(st[TankSnapshotSchema.ST_FLAGS])
+			var engine := int(st[TankSnapshotSchema.ST_ENGINE])
+			if engine == TankIds.engine_code(TankIds.ENGINE_DYNAMO):
+				assert_eq(flags & TankSnapshotSchema.STF_STALLED, 0, "the dynamo")
+			if engine == TankIds.engine_code(TankIds.ENGINE_ARC):
+				assert_eq(flags & TankSnapshotSchema.STF_ARC_STALLED, 0, "the arc generator")
+
+
 func test_every_crew_round_trips_through_json() -> void:
 	for crew in [1, 2, 3, 4]:
 		for f: Callable in [TankFixtures.state, TankFixtures.gun_line, TankFixtures.boss]:

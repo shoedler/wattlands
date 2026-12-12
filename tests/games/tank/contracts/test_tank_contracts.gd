@@ -356,3 +356,25 @@ func test_an_erg_rider_stays_in_band_through_a_jolts_pull() -> void:
 	var inp := TankInputs.from_frame(f, players, plans, {}, {})
 	assert_true(inp.rider(2).pulled, "read from the telemetry")
 	assert_false(inp.rider(1).pulled)
+
+
+## The pull flag only lifts an ERG seat's power rule: a SIM seat (the diesel) is still judged by its
+## power band, pulled or not, and the recovery's cadence rule is unchanged.
+func test_the_pull_flag_never_changes_a_sim_seats_band() -> void:
+	var s := TankFixtures.state(3)
+	var diesel := s.station(TankIds.ENGINE_DIESEL)
+	var ri := TankRiderInput.new()
+	ri.ftp = 200.0
+	ri.mode = Wl.SIM
+	ri.phase_mode = Wl.SIM
+	ri.phase_kind = Wl.WORK
+	ri.cadence_rpm = 90.0
+	ri.power_w = 100.0
+	ri.ftp_pct = 50.0
+	ri.pulled = true
+	assert_false(TankRules.in_band(s, ri, diesel), "50% FTP is under the SIM band, pulled or not")
+	ri.power_w = 180.0
+	ri.ftp_pct = 90.0
+	assert_true(TankRules.in_band(s, ri, diesel), "90% FTP is in it")
+	ri.pulled = false
+	assert_true(TankRules.in_band(s, ri, diesel), "the same without the flag")
