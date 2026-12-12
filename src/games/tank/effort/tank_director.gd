@@ -38,10 +38,10 @@ extends RefCounted
 ##    Behemoth's main gun). A rider in SIM gets {mode SIM, haptic, duration_s, reason}; a rider in
 ##    ERG gets {haptic_pull, duration_s, reason} for the kinds that carry a pull (a graze has none).
 ##    The rider's governor scales both by its haptic intensity and drops them when it opted out.
-##    Never in WARMUP kinds or the first 300 s (Tank's warm-up stays gentle by design), checkpoints,
-##    the cool-down, a ramp into or out of SIM, to an opted-out or reserve rider. After a jolt ends
-##    the receiver gets nothing weaker or equal for haptics.gap_s, so each one reads on its own; a
-##    stronger one cuts in at once. (v2 removed the Ram haptic.)
+##    Never in WARMUP kinds (Tank's warm-up stays gentle by design; a plan without one waits out
+##    the rider's first 300 s instead), checkpoints, the cool-down, a ramp into or out of SIM, to
+##    an opted-out or reserve rider. After a jolt ends the receiver gets nothing weaker or equal
+##    for haptics.gap_s, so each one reads on its own; a stronger one cuts in at once. (v2 removed the Ram haptic.)
 ## 8. end_phase for every rider of the group's segment in one step once the objective is done,
 ##    the segment's min_s has passed and every rider is past its own phase's min_s (v3: a seat
 ##    switch's split phase may hold it; ADR "Who calls end_phase"); a refused rider is retried.
@@ -502,10 +502,11 @@ func _haptics(state: TankState, inputs: TankInputs, events: Array[Dictionary]) -
 	for ri in inputs.riders:
 		var ph := _phase(ri)
 		var on := _haptics_on(state, ri)
+		var warm := plan_has_warmup(plans.get(ri.peer))
 		var d := {}
-		if haptic_allowed(ri, ph, on):
+		if haptic_allowed(ri, ph, on, warm):
 			d = haptic_directive(content, kind)
-		elif pull_allowed(ri, ph, on):
+		elif pull_allowed(ri, ph, on, warm):
 			d = pull_directive(content, kind)
 		if d.is_empty():
 			continue
@@ -552,26 +553,50 @@ static func pull_directive(c: TankContent, kind: String) -> Dictionary:
 	}
 
 
-## The rider may receive a SIM jolt now: in a SIM phase of its plan that is not a WARMUP kind,
-## past its first 300 s, applied mode not ERG, haptics on, not on reserve.
-static func haptic_allowed(ri: TankRiderInput, ph: PlanPhase, haptics_on: bool) -> bool:
+## True when `plan` opens with Tank's warm-up: it holds a WARMUP-kind phase (the hangar and the
+## roll-out, a roam's drive-out, the drill's skirmish). Every plan Tank builds does; a split keeps
+## the whole plan, so it still does.
+static func plan_has_warmup(plan: EffortPlan) -> bool:
+	if plan == null:
+		return false
+	for ph in plan.phases:
+		if ph.kind == Wl.WARMUP:
+			return true
+	return false
+
+
+## Jolts wait for the warm-up to end. Tank's warm-up is its WARMUP phases, which no jolt reaches; a
+## plan without one (`has_warmup` false) waits out the rider's first 300 s instead.
+static func past_warmup(ri: TankRiderInput, has_warmup: bool) -> bool:
+	if ri.phase_kind == Wl.WARMUP:
+		return false
+	return has_warmup or not ri.in_first_window()
+
+
+## The rider may receive a SIM jolt now: in a SIM phase of its plan past the warm-up (past_warmup)
+## and not the cool-down, applied mode not ERG, haptics on, not on reserve.
+static func haptic_allowed(
+	ri: TankRiderInput, ph: PlanPhase, haptics_on: bool, has_warmup: bool = true
+) -> bool:
 	if ph == null or not haptics_on or ri.on_reserve():
 		return false
 	if ph.mode != Wl.SIM or ri.phase_mode != Wl.SIM or ri.mode == Wl.ERG:
 		return false
-	if ri.phase_kind == "" or ri.phase_kind == Wl.WARMUP or ri.phase_kind == Wl.COOLDOWN:
+	if ri.phase_kind == "" or ri.phase_kind == Wl.COOLDOWN:
 		return false
-	return not ri.in_first_window()
+	return past_warmup(ri, has_warmup)
 
 
-## The rider may receive an ERG jolt (a haptic pull) now: in a WORK ERG phase of its plan, past its
-## first 300 s, the trainer in ERG (not in a ramp from SIM), haptics on, not on reserve.
-static func pull_allowed(ri: TankRiderInput, ph: PlanPhase, haptics_on: bool) -> bool:
+## The rider may receive an ERG jolt (a haptic pull) now: in a WORK ERG phase of its plan past the
+## warm-up, the trainer in ERG (not in a ramp from SIM), haptics on, not on reserve.
+static func pull_allowed(
+	ri: TankRiderInput, ph: PlanPhase, haptics_on: bool, has_warmup: bool = true
+) -> bool:
 	if ph == null or not haptics_on or ri.on_reserve():
 		return false
 	if ph.mode != Wl.ERG or ri.phase_mode != Wl.ERG or ri.mode != Wl.ERG:
 		return false
-	return ri.phase_kind == Wl.WORK and not ri.in_first_window()
+	return ri.phase_kind == Wl.WORK and past_warmup(ri, has_warmup)
 
 
 ## True when a jolt of `duration_s` (and a second of the directive's way to the trainer) could outlast

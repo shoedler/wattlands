@@ -10,8 +10,8 @@ var slot: int = 0
 var engine: String = ""
 ## This rider's own phase (frame.phase_of(peer) and its PlanPhase): normally the group's, but it
 ## can lag one tick at a boundary. Every per-rider gate uses these, never the group's TankPhaseInfo:
-## the SIM-only patterns (boiler, hoist, terrain), haptics (SIM phases only, never WARMUP kinds,
-## never in this rider's first 300 s: TankConst.in_first_window(plan_elapsed_s)), the warm-up
+## the SIM-only patterns (boiler, hoist, terrain), jolts (never WARMUP kinds; the first 300 s
+## only for a plan without one: TankDirector.past_warmup), the warm-up
 ## numbers (WARMUP kinds) and the in-band rule's kind.
 var phase_index: int = -1
 ## Wl.WARMUP / WORK / RECOVERY / COOLDOWN ("" without a phase).
@@ -88,7 +88,8 @@ func on_reserve() -> bool:
 	return afk or not connected
 
 
-## In this rider's own first 300 s (no evade, Overpressure, sprint prompt or haptic).
+## In this rider's own first 300 s (no evade, Overpressure or sprint prompt; a jolt only waits for
+## it when the rider's plan has no WARMUP phase, TankDirector.past_warmup).
 func in_first_window() -> bool:
 	return TankConst.in_first_window(plan_elapsed_s)
 

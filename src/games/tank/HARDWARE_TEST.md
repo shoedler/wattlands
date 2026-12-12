@@ -15,7 +15,7 @@ Tank reaches the trainer only through `ctx.directives`, so everything below is t
 | Secondaries | SIM flat | SIM flat | SIM flat | SIM flat | SIM flat |
 | Repairs | ERG 50 ramping to 59, then 59 to 65 | ERG 55 to 70 (the repair load) | same | same | same |
 
-Checkpoints are ERG 50% for everybody; the platform appends a 180 s cool-down at 50% (Tank sends nothing in it). Hits are jolts sized by what hit the tank, felt by every rider past the first 300 s of a WORK phase (section 9): on a SIM seat as grade on top of yours, on an ERG seat as a pull on top of your target. Never in the warm-up, a checkpoint or the cool-down. Sprints ("Surge to evade", "Surge to overpressure") send nothing: they are your own effort in the phase's SIM. **The difficulty option changes none of this** (section 10).
+Checkpoints are ERG 50% for everybody; the platform appends a 180 s cool-down at 50% (Tank sends nothing in it). Hits are jolts sized by what hit the tank, felt by every rider in a WORK phase (section 9): on a SIM seat as grade on top of yours, on an ERG seat as a pull on top of your target. Never in the warm-up, a checkpoint or the cool-down. Sprints ("Surge to evade", "Surge to overpressure") send nothing: they are your own effort in the phase's SIM. **The difficulty option changes none of this** (section 10).
 
 ## 0. Setup
 
@@ -142,13 +142,13 @@ A hit comes on at once and lets go at once, sized by what hit the tank (the dama
 
 | # | Step | Expected | Result |
 | --- | --- | --- | --- |
-| 39 | On Drive in a Stage 1 Advance (past 5:00), take a hit from each kind you meet | Each is a sudden kick at once, held for its length and dropped at once, never a ramp. The four kinds feel clearly different: a graze is a tap, a hit a thump, a heavy hit a shove, the boss hit a wall. Say whether you can tell them apart without looking, and whether any feels too long or too weak | |
+| 39 | On Drive in a Stage 1 Advance, take a hit from each kind you meet | Each is a sudden kick at once, held for its length and dropped at once, never a ramp. The four kinds feel clearly different: a graze is a tap, a hit a thump, a heavy hit a shove, the boss hit a wall. Say whether you can tell them apart without looking, and whether any feels too long or too weak | |
 | 39a | The same on the Loader and the Secondaries | The same jolts, on top of the boiler grade or the flat | |
 | 39b | The same on the Gun, the Lights and Repairs | No jolt for a graze. A hit, a heavy hit and the boss hit pull the target up at once by the table's % FTP x intensity (at FTP 250 and 70%: +44, +70, +105 W) and let it go at once. The trainer's own ERG loop takes a moment to bite, so say whether the pull reads as a hit or as mush. The room lamp stays lit through a pull | |
 | 40 | A Behemoth main-gun hit | Every rider feels it at once, the biggest jolt of the ride (the boss fight is SIM flat on Drive, so +8.4% at 70%) | |
 | 41 | An evaded shot | Nothing is felt: the shot missed | |
 | 42 | Hits in quick succession (a holding action with several guns) | After a jolt ends, nothing as strong or weaker comes for 1 s, so each one lets go before the next; a stronger hit cuts in at once. Say whether a busy fight reads as separate blows or a buzz | |
-| 43 | Hits in the hangar or the roll-out, in the first 300 s, in a checkpoint, in the cool-down, under a tow, or during a breakdown | Nothing is felt, ever | |
+| 43 | Hits in the hangar or the roll-out, in a checkpoint, in the cool-down, under a tow, or during a breakdown | Nothing is felt, ever | |
 | 44 | Turn haptics off in the lobby and take hits on a SIM and an ERG seat | Nothing is felt on either | |
 | 45 | Set haptic intensity to 100%, then 30%, and take the same kind of hit | The jolt scales with it: 1.0 x and 0.3 x the table | |
 | 45a | The worst stacks at intensity 100%: Drive on Stage 3's +6% terrain with a heavy hit, and the Loader at 6% boiler with a boss hit | About +12% for 1 s (3% terrain at the default difficulty + 9%) and +15% for 1.5 s (3% + 12%), inside your trainer's own grade range. Say whether that is a jolt you want in a ride or too much | |

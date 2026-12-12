@@ -749,8 +749,10 @@ func test_a_pull_needs_an_erg_work_phase_a_present_rider_and_haptics_on() -> voi
 	assert_false(TankDirector.pull_allowed(ri, ph, false), "opted out")
 	assert_false(TankDirector.pull_allowed(ri, null, true), "no phase")
 	ri.plan_elapsed_s = 200.0
-	assert_false(TankDirector.pull_allowed(ri, ph, true), "the first 300 s")
+	assert_true(TankDirector.pull_allowed(ri, ph, true), "a plan with a warm-up: no 300 s clock")
+	assert_false(TankDirector.pull_allowed(ri, ph, true, false), "no warm-up: the first 300 s")
 	ri.plan_elapsed_s = 400.0
+	assert_true(TankDirector.pull_allowed(ri, ph, true, false), "no warm-up, past 300 s")
 	for kind: String in [Wl.WARMUP, Wl.RECOVERY, Wl.COOLDOWN]:
 		ri.phase_kind = kind
 		assert_false(TankDirector.pull_allowed(ri, ph, true), kind)
@@ -768,8 +770,8 @@ func test_a_pull_needs_an_erg_work_phase_a_present_rider_and_haptics_on() -> voi
 	assert_true(TankDirector.haptic_allowed(ri, ph, true))
 
 
-## Never in WARMUP kinds, the first 300 s, the cool-down, to an ERG rider, an opted-out rider or
-## one on reserve.
+## Never in WARMUP kinds (a plan without one: the first 300 s), the cool-down, to an ERG rider, an
+## opted-out rider or one on reserve.
 ## A haptic landing as max_s ends the phase would still pull in the next one, the cool-down at worst.
 func test_no_haptic_can_outlast_a_phase_max_s_is_ending() -> void:
 	var ri := TankRiderInput.new()
@@ -786,6 +788,37 @@ func test_no_haptic_can_outlast_a_phase_max_s_is_ending() -> void:
 	assert_false(TankDirector.haptic_outlasts_phase(ri, null, 2.0))
 
 
+## Tank's warm-up is its WARMUP phases. Every plan it builds has them, splits included; only a
+## plan without one falls back on the rider's first 300 s, for haptics as for pulls.
+func test_the_warm_up_phases_hold_the_jolts_and_the_300_s_clock_only_without_them() -> void:
+	var h := _h()
+	for peer: int in h.plans:
+		assert_true(TankDirector.plan_has_warmup(h.plans[peer]), "peer %d" % peer)
+	assert_false(TankDirector.plan_has_warmup(null))
+	var bare := EffortPlan.new()
+	var work := PlanPhase.new()
+	work.kind = Wl.WORK
+	bare.phases.append(work)
+	assert_false(TankDirector.plan_has_warmup(bare), "WORK only")
+	var ri := TankRiderInput.new()
+	ri.phase_kind = Wl.WARMUP
+	ri.plan_elapsed_s = 400.0
+	assert_false(TankDirector.past_warmup(ri, true), "a WARMUP phase, however late")
+	ri.phase_kind = Wl.WORK
+	ri.plan_elapsed_s = 10.0
+	assert_true(TankDirector.past_warmup(ri, true), "after the warm-up phases")
+	assert_false(TankDirector.past_warmup(ri, false), "no warm-up phase: the first 300 s")
+	ri.plan_elapsed_s = 300.0
+	assert_true(TankDirector.past_warmup(ri, false))
+	var ph := PlanPhase.new()
+	ph.mode = Wl.SIM
+	ri.mode = Wl.SIM
+	ri.phase_mode = Wl.SIM
+	ri.plan_elapsed_s = 10.0
+	assert_true(TankDirector.haptic_allowed(ri, ph, true))
+	assert_false(TankDirector.haptic_allowed(ri, ph, true, false))
+
+
 func test_haptic_gates() -> void:
 	var events := _ev([_hit(20.0), TankEvents.evade(5, 3, true, 0)])
 	var h := _h()
@@ -798,17 +831,8 @@ func test_haptic_gates() -> void:
 	w.plan_start_s = 120.0
 	w.run_s(ADV1, 1.0)
 	w.step(ADV1, events)
-	assert_eq(_haptics(w), [], "the first 300 s")
-	assert_eq(_pulls(w), [], "no pull in the first 300 s")
-	var w2 := _h()
-	w2.plan_start_s = 299.0
-	w2.run_s(ADV1, 0.9)
-	w2.step(ADV1, events)  # plan_elapsed 299.9
-	w2.step(ADV1, events)  # plan_elapsed 299.95
-	assert_eq(_haptics(w2), [], "before 300 s")
-	w2.step(ADV1, events)  # plan_elapsed 300.0
-	assert_eq(_haptics(w2).size(), 2, "from 300 s on: the hit for the driver and the loader")
-	assert_eq(_pulls(w2).size(), 1, "and the pull for the Gun's dynamo")
+	assert_eq(_haptics(w).size(), 2, "past the warm-up phases: the driver and the loader")
+	assert_eq(_pulls(w).size(), 1, "and the Gun's dynamo, however early on the plan clock")
 	var b := _h(1)
 	b.run_s(GUN1, 1.0)
 	b.step(GUN1, events)
@@ -1004,8 +1028,8 @@ func test_nothing_is_sent_in_the_cooldown() -> void:
 ## refilling bank, an arc load swinging between 0 and 1, full pressure with latches, rolling
 ## terrain, hits of every size and boss hits every few seconds): every request matches its
 ## pattern, nothing SIM-only reaches an ERG phase, every ERG target is 50-100% inside the phase's
-## range, jolts only past 300 s in WORK phases (SIM ones as haptics, ERG ones as pulls) and never
-## inside the gap of an equal or stronger one, terrain only in grade_source "game" phases.
+## range, jolts only past the warm-up phases (300 s nominal) in WORK phases (SIM ones as haptics,
+## ERG ones as pulls) and never inside the gap of an equal or stronger one, terrain only in grade_source "game" phases.
 func test_every_directive_in_every_phase_matches_its_pattern() -> void:
 	for mission: String in ["ashfall_road", "drill"]:
 		for crew in [1, 2, 3, 4]:
@@ -1105,7 +1129,7 @@ func _check_sweep(h: H, at: String) -> void:
 				want = TankDirector.pull_directive(h.content, reason)
 			_assert_rows([[0, d]], [[0, want]], where + ": as the table says")
 			var t := float(r[0]) * Wl.SIM_DT
-			assert_gte(h.nominal_start(index), 300.0, where + ": the first 300 s")
+			assert_gte(h.nominal_start(index), 300.0, where + ": past the warm-up phases")
 			var rank := TankDirector.HAPTIC_KINDS.find(reason)
 			var gap := h.content.num("stations", "haptics.gap_s", 1.0)
 			assert_true(TankDirector.jolt_free(jolts.get(peer, {}), rank, t, gap), where + ": gap")
