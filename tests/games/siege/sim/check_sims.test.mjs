@@ -319,7 +319,7 @@ test('S5 fails plan warnings, wrong laps, wrong offsets, big snapshots and runs 
   assert.match(cs.checkS5({ r: over }).details.join('\n'), /wave 1 at 110%, wanted 95%/);
   const under = report({ content: 'short', players: 1 });
   under.plans['1'].phases[2].target_pct = 45;
-  assert.match(cs.checkS5({ r: under }).details.join('\n'), /wave 1 at 45% \(below 50\)/);
+  assert.match(cs.checkS5({ r: under }).details.join('\n'), /wave 1 at 45% \(50\.\.105\)/);
   // No cap: a long wave at +5 builds at base + 5 (sweetspot 95% over 900 s), and that passes.
   const long = report({ content: 'sweetspot', offsets: [5], players: 1, playerOptions: [{ wave_offset: 5 }] });
   assert.deepEqual(long.plans['1'].phases.filter((p) => p.kind === 'WORK').map((p) => p.target_pct), [95, 95]);
