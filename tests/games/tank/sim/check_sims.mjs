@@ -896,6 +896,11 @@ function enteredTargetW(r, peer, index) {
   return Math.max((pct / 100) * ftp, FLOOR_W);
 }
 
+/** True while a jolt's haptic pull lifts the trace row's applied ERG target. */
+export function isPulled(row) {
+  return (row.clamped_by ?? []).includes('haptic_pull');
+}
+
 /** What one `request` directive is, by brief 2.3 / 2.7: 'bank' | 'arc' | 'repair' | 'boiler' | 'haptic' | 'pull' | '' (unknown; v3 retired the hoist; v4 Repairs is the director's pattern 10; a jolt is a haptic to a SIM rider, a pull to an ERG one). */
 export function classify(d) {
   const q = d.requested ?? {};
@@ -1083,7 +1088,8 @@ export function traceProblems(name, r) {
       if (sw.from !== 'SIM' || sw.to !== 'ERG') continue;
       const span = spansOf(r, peer).find((s) => num(s.index) === sw.phase);
       const bound = enteredTargetW(r, peer, sw.phase) + 1;
-      const first = rows.filter((row) => num(row.phase) === sw.phase && row.mode === 'ERG' && num(row.game_t, num(row.t)) <= num(span?.start, sw.t) + 5);
+      // A jolt's pull in those first seconds is a hit, not the level the trainer entered at.
+      const first = rows.filter((row) => num(row.phase) === sw.phase && row.mode === 'ERG' && num(row.game_t, num(row.t)) <= num(span?.start, sw.t) + 5 && !isPulled(row));
       for (const row of first) {
         if (num(row.applied_target_w) > bound + EPS) {
           add(`${name}: peer ${peer} entered ERG at ${fmt(sw.t)} s with ${row.applied_target_w} W, above the target ${Math.round(bound - 1)} W (or the floor)`);
@@ -1332,7 +1338,7 @@ export function checkS9(reports) {
   const entries = all.filter((sw) => sw.trailingW >= (S9_SPRINT_SIM_FTP_PCT / 100) * ftp - EPS);
   for (const sw of all) {
     const bound = enteredTargetW(r, host, sw.phase) + 1;
-    const first = traceOf(r, host).filter((row) => num(row.phase) === sw.phase && row.mode === 'ERG' && num(row.game_t, num(row.t)) <= sw.t + 5);
+    const first = traceOf(r, host).filter((row) => num(row.phase) === sw.phase && row.mode === 'ERG' && num(row.game_t, num(row.t)) <= sw.t + 5 && !isPulled(row));
     const worst = Math.max(0, ...first.map((row) => num(row.applied_target_w)));
     if (worst > bound + EPS) probs.push(`${n}: ERG phase ${sw.phase} at ${fmt(sw.t)} s entered after ${fmt(sw.trailingW)} W with a ${worst} W target (planned ${Math.round(bound - 1)} W)`);
   }

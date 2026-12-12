@@ -617,6 +617,12 @@ test('S4 plan, trace, switch and lap rules', () => {
   assert.match(ids(C.traceProblems('x', spike)), /entered ERG at 600 s with 110 W/);
   const fine = makeRun(3, { extraRows: (row, peer) => (peer === '1' && row.phase === 4 && row.t <= 602 ? { ...row, applied_target_w: 100 } : row) });
   assert.deepEqual(C.traceProblems('x', fine), []);
+  // A hit's pull in the first seconds of the entry is a jolt, not the entry level; a spike without it still fails.
+  const jolt = makeRun(3, { extraRows: (row, peer) => (peer === '1' && row.phase === 4 && row.t === 602 ? { ...row, applied_target_w: 135, clamped_by: ['haptic_pull'] } : row) });
+  assert.deepEqual(C.traceProblems('x', jolt), []);
+  assert.equal(C.isPulled({ clamped_by: ['haptic_pull', 'haptic_intensity'] }), true);
+  assert.equal(C.isPulled({ clamped_by: ['trainer_max'] }), false);
+  assert.equal(C.isPulled({}), false);
   // Two switches 20 s apart: an ERG blip inside the SIM Advance (0.3.1: BRIEF 4.5's 30 s).
   assert.equal(C.SWITCH_SPACING_S, 30);
   const quick = makeRun(3, { extraRows: (row, peer) => (peer === '1' && row.t >= 350 && row.t < 370 ? { ...row, mode: 'ERG', applied_target_w: 100 } : row) });
@@ -870,6 +876,8 @@ test('S9 fails without an evade, or with a Ram event or haptic', () => {
 test('S9 fails when an ERG phase is entered at the sprint power, or a haptic goes to an ERG rider', () => {
   const spike = sprintRun({ rows: (row) => (row.phase === 4 && row.t <= 602 ? { ...row, applied_target_w: 300 } : row) });
   assert.match(ids(C.checkS9({ s9_c1_sprint: spike }).details), /ERG phase 4 at 600 s entered after 300 W with a 300 W target \(planned 100 W\)/);
+  const jolted = sprintRun({ rows: (row) => (row.phase === 4 && row.t === 602 ? { ...row, applied_target_w: 170, clamped_by: ['haptic_pull'] } : row) });
+  assert.doesNotMatch(ids(C.checkS9({ s9_c1_sprint: jolted }).details), /entered after/, 'a pull is not the entry level');
   const erg = [req(1, 620, { mode: "SIM", haptic: 2.0, duration_s: 1.5, reason: "hit" })];
   const r = sprintRun({ directives: erg });
   assert.match(ids(C.checkS9({ s9_c1_sprint: r }).details), /haptic to an ERG rider|SIM-mode\) in an ERG/);
