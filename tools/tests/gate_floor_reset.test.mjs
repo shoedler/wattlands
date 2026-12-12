@@ -66,6 +66,21 @@ describe('Floor-Reset trailer, through git', { concurrency: 4 }, () => {
     await assertCheck(dir, [], 1, /fell 120 -> 110/);
   });
 
+  test('the GUT total may fall only through a reset commit that lowers the floor, and not below it', async () => {
+    const t = (n) => 'extends GutTest\n' + 'func test_x():\n\tassert_true(true)\n'.repeat(n);
+    const dir = repo({ [FLOOR]: '2\n', 'tests/a/test_a.gd': t(4) }, NO_PINS_MANIFEST);
+    sh(dir, 'checkout', '-q', '-b', 'queue');
+    write(dir, { 'tests/a/test_a.gd': t(2) });
+    commit(dir, 'test: two go\n\nTest-Removal: tests/a the rules went\nFloor-Reset: a trailer on a commit that keeps the floor');
+    await assertCheck(dir, [], 1, /the total fell 4 -> 2/);
+    write(dir, { [FLOOR]: '1\n' });
+    commit(dir, RESET('the rules went'));
+    await assertCheck(dir, [], 0);
+    write(dir, { [FLOOR]: '3\n' });
+    commit(dir, 'chore: up');
+    await assertCheck(dir, [], 1, /the total fell 4 -> 2/);
+  });
+
   test('only the newest reset counts: a fall after it in two steps fails against its own highest', async () => {
     const dir = repo({ [FLOOR]: '100\n' }, NO_PINS_MANIFEST);
     sh(dir, 'checkout', '-q', '-b', 'queue');

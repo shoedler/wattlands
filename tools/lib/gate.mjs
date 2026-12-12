@@ -464,6 +464,24 @@ function floorAt(project, rev) {
  * at the newest such commit, and only it and its descendants count.
  */
 function highestFloor(project) {
+  const { entries, reset } = floorHistory(project);
+  let counted = entries;
+  if (reset) {
+    const after = new Set(git(project, ['rev-list', '--ancestry-path', `${reset}..HEAD`]).split('\n').map((l) => l.trim()).filter(Boolean));
+    counted = entries.filter((e) => e.sha === reset || after.has(e.sha));
+  }
+  let top = null;
+  for (const e of counted) {
+    if (e.floor !== null && (top === null || e.floor > top)) top = e.floor;
+  }
+  return top;
+}
+
+/**
+ * The commits in HEAD's history that touched the floor file, newest first, each with its floor and its parents'
+ * floors, and the sha of the newest Floor-Reset commit that lowered it (floorResetCommit), or null.
+ */
+function floorHistory(project) {
   // --full-history: plain `git log -- <file>` drops the side of a merge that holds the evidence (`-s ours`).
   const text = git(project, ['log', '--full-history', '--topo-order', '--format=%x1e%H%x1f%P%x1f%B', '--', GREEN_FLOOR_FILE]);
   const entries = [];
@@ -486,17 +504,7 @@ function highestFloor(project) {
     e.floor = floorOf(e.sha);
     e.parentFloors = e.parents.map(floorOf);
   }
-  const reset = floorResetCommit(entries);
-  let counted = entries;
-  if (reset) {
-    const after = new Set(git(project, ['rev-list', '--ancestry-path', `${reset}..HEAD`]).split('\n').map((l) => l.trim()).filter(Boolean));
-    counted = entries.filter((e) => e.sha === reset || after.has(e.sha));
-  }
-  let top = null;
-  for (const e of counted) {
-    if (e.floor !== null && (top === null || e.floor > top)) top = e.floor;
-  }
-  return top;
+  return { entries, reset: floorResetCommit(entries) };
 }
 
 /** tracked paths now: index plus untracked, without what the work tree deleted. */
@@ -690,8 +698,11 @@ export function runCheck(o, { base = o.base } = {}) {
   const revertOnly = commits.length > 0 && commits.every((c) => isMergeRevert(project, c));
   const atBase = testSourcesAt(project, mb);
   const atHead = testSourcesAt(project, 'HEAD');
-  const resetReason = commits.map((c) => parseFloorReset(c.message)).find((r) => r !== null) ?? null;
-  const floorReset = resetReason === null ? null : { reason: resetReason, floor: floorAt(project, 'HEAD') };
+  // Only a Floor-Reset commit in this range that lowers the floor itself counts (floorResetCommit); a trailer on
+  // any other commit excuses nothing. Lowering the floor is lead-only, so a contributor's reset is a review item.
+  const { reset } = floorHistory(project);
+  const resetCommit = reset === null ? null : commits.find((c) => c.sha.trim() === reset);
+  const floorReset = resetCommit ? { reason: parseFloorReset(resetCommit.message), floor: floorAt(project, 'HEAD') } : null;
   const counts = checkTestCounts({ baseFiles: atBase.gd, headFiles: atHead.gd, trailers, revertOnly, floorReset });
   problems.push(...counts.problems);
   notes.push(...counts.notes);
