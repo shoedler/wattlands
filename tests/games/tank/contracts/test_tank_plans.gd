@@ -1,6 +1,6 @@
 extends GutTest
 ## Lead-owned checks of the plan shapes and the directive helpers against the brief's safety rules
-## (brief 2.3, 2.7, 2.9; BRIEF 4.5, 4.6): every plan through the PlanValidator, the segment table,
+## (brief 2.3, 2.7, 2.9; BRIEF 4.5; Tank's own effort limits): every plan through the PlanValidator, the segment table,
 ## the drill, the power bands, the bank clamp, the warm-up boiler, haptic precedence, and the
 ## content envelope. Builders fix their code when one fails, never this file.
 
@@ -48,7 +48,7 @@ func _content(mission: String = "ashfall_road") -> TankContent:
 
 
 ## Every plan, every crew (v3: no rotation; seat replans are TankSeatPlan's tests): valid, no switch
-## warning, the first 300 s within 4.6.8, and per rider every ERG <-> SIM switch >= 60 s apart with
+## warning, the first 300 s within Tank's warm-up, and per rider every ERG <-> SIM switch >= 60 s apart with
 ## each open phase at its min_s and at its max_s (brief 2.3, BRIEF 4.5).
 func test_every_plan_passes_the_validator_with_switches_60_s_apart() -> void:
 	for content_id: String in F.manifest()["contents"]:
@@ -68,7 +68,7 @@ func test_every_plan_passes_the_validator_with_switches_60_s_apart() -> void:
 						60.0,
 						"%s (open at %s)" % [at, "max" if use_max else "min"]
 					)
-				assert_true(_warmup_ok(plan), "%s: first 300 s within 4.6.8" % at)
+				assert_true(_warmup_ok(plan), "%s: first 300 s within the warm-up" % at)
 
 
 func _min_switch_gap(plan: EffortPlan, use_max: bool) -> float:
@@ -153,7 +153,7 @@ func test_the_plans_are_identical_on_every_difficulty_for_every_content() -> voi
 
 
 ## v4: every content's table holds the Repairs seat, inside the seat's envelope (ERG 55-70 %, BRIEF
-## 4.6.8's 65 % in a warm-up).
+## Tank's 65 % in a warm-up).
 func test_every_content_has_a_repairs_plan_on_every_segment() -> void:
 	for content_id: String in F.manifest()["contents"]:
 		var c := _content(content_id)

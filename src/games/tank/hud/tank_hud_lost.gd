@@ -1,6 +1,6 @@
 class_name TankHudLost
 extends TankHudCtl
-## TANK LOST (v4; TankHud.LAYOUT "lost", over the sky above the banners, clear of the rescue banner):
+## TANK LOST (v4; TankHud.LAYOUT "lost", over the sky above the banners):
 ## a red-iron plate while the tank is towed back (hull.tow_s) and HOLD_S after it: TANK_HUD_LOST in the
 ## tall face, the tow's countdown (TANK_HUD_TOW) with a thin bar of what is left, and one pip per tank
 ## lost this ride. The plan runs on underneath: my numbers say KEEP RIDING, the crew pedals on.

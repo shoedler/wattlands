@@ -113,26 +113,6 @@ func test_the_depot_fills_the_bank_on_a_script() -> void:
 	assert_eq(rig.dynamo().bank, 100.0)
 
 
-func test_rescue_stalls_the_dynamo_the_turret_freezes_and_the_bank_holds() -> void:
-	var rig := _quiet(2)
-	var dy := rig.dynamo()
-	dy.bank = 50.0
-	rig.rescue[2] = true
-	rig.hull().elev_deg = 0.0
-	rig.hull().elev_target_deg = 10.0
-	rig.spawn(TankIds.ENEMY_MEDIUM, 1, 300.0)
-	rig.run(5.0)
-	assert_true(dy.stalled)
-	assert_eq(dy.bank, 50.0, "not charging, not draining")
-	assert_eq(rig.hull().elev_deg, 0.0, "turret frozen")
-	rig.send(2, {"k": "traverse"})
-	rig.run(1.0)
-	assert_eq(rig.hull().traverse_s, 0.0)
-	rig.rescue[2] = false
-	rig.run(1.0)
-	assert_false(dy.stalled)
-
-
 # --- Loader (steam): the ready rack ----------------------------------------------------------------
 
 

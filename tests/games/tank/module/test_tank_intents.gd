@@ -215,7 +215,7 @@ func test_what_passes_reaches_the_rules_input_in_order() -> void:
 		TICK,
 		{2: [{"k": "aim", "d": 1}, {"k": "fire"}, {"k": "target", "d": 1, "via": "button"}]}
 	)
-	var inp := TankInputs.from_frame(f, g.ctx.players, g.plans, g._collect_intents(f), {}, {})
+	var inp := TankInputs.from_frame(f, g.ctx.players, g.plans, g._collect_intents(f), {})
 	var got: Array = inp.rider(2).intents.map(func(n: Dictionary) -> String: return str(n["k"]))
 	assert_eq(got, ["aim", "fire", "target"])
 	assert_eq(inp.rider(2).intents[2]["via"], "button")

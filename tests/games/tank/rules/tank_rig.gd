@@ -30,7 +30,6 @@ var p_eff: Dictionary = {}
 var cadence: Dictionary = {}
 var target_pct: Dictionary = {}
 var intents: Dictionary = {}
-var rescue: Dictionary = {}
 var afk: Dictionary = {}
 var connected: Dictionary = {}
 var mass_kg: float = 75.0
@@ -278,7 +277,6 @@ func _rider_input(p: PlayerSlot) -> TankRiderInput:
 	ri.cadence_rpm = float(cadence.get(p.peer_id, 90.0))
 	ri.ftp_pct = ri.power_w / p.ftp * 100.0
 	ri.connected = bool(connected.get(p.peer_id, true))
-	ri.rescue = bool(rescue.get(p.peer_id, false))
 	ri.afk = bool(afk.get(p.peer_id, false)) or not ri.connected
 	for n: Variant in intents.get(p.peer_id, []):
 		ri.intents.append(n)

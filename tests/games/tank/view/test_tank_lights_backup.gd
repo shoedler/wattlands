@@ -60,15 +60,12 @@ func test_a_powered_lights_seat_lights_both_and_unpowered_puts_them_out_after_th
 	assert_eq(v.backup_level, 0.0, "the warm lamps back")
 
 
-func test_a_breakdown_or_a_stalled_arc_puts_the_searchlights_out() -> void:
+func test_a_breakdown_puts_the_searchlights_out() -> void:
 	var s := U.fixture("state", 4)
 	var arc := s.station(TankIds.ENGINE_ARC) as TankArcState
 	arc.lit = true
 	var v := U.view_of(self, s)
 	assert_true(v.lights_powered(s))
-	arc.stalled = true
-	assert_false(v.lights_powered(s), "a stalled generator: unpowered")
-	arc.stalled = false
 	s.hull.breakdown = true
 	assert_false(v.lights_powered(s), "a breakdown: unpowered")
 	U.run(v, 30)

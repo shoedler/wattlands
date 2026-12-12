@@ -1,5 +1,5 @@
 extends GutTest
-## TankPlanBuilder against brief 2.2, 2.3 and 2.9 (and BRIEF 4.5, 4.6; the v3 effort table): every
+## TankPlanBuilder against brief 2.2, 2.3 and 2.9 (and BRIEF 4.5; the v3 effort table): every
 ## crew 1-4 x FTP {80, 200, 400} x verified / unverified, plus the drill. v3: one tank, every slot
 ## on its start seat for the whole plan (rotation is gone; seat switches replan, TankSeatPlan). The
 ## expected tables are written out from the brief here, never read back from stations.json, so a
@@ -251,7 +251,7 @@ func _shape(ph: PlanPhase) -> Array:
 	return [ph.mode, ph.target_pct, ramp, rng, null]
 
 
-# --- Safety: BRIEF 4.5 and 4.6 -------------------------------------------------------------------
+# --- BRIEF 4.5 and Tank's limits -----------------------------------------------------------------
 
 
 ## BRIEF 4.5: per rider every ERG <-> SIM switch (the cool-down included) is >= 60 s apart with
@@ -292,7 +292,7 @@ func _min_switch_gap(plan: EffortPlan, open: Array[int], mask: int) -> float:
 	return gap
 
 
-## BRIEF 4.6.8: every phase that can start in the first 300 s (open phases at min_s) asks ERG <=
+## Tank's warm-up: every phase that can start in the first 300 s (open phases at min_s) asks ERG <=
 ## 65% (after the governor's floor at FTP 80 too) and no SIM grade source but flat or game with
 ## warm-up terrain (0..+2%); the hangar and the roll-out together climb the depot's ramp, 15 points over 300 s.
 func test_the_first_300_s_stay_within_the_warm_up_limits() -> void:
@@ -363,7 +363,7 @@ func test_every_erg_value_is_50_to_100_and_the_long_boss_stays_under_105() -> vo
 					)
 
 
-## The governor's applied ERG % FTP (SDK 21, BRIEF 4.6): whole watts rounded down, never below the
+## The governor's applied ERG % FTP (SDK 21): whole watts rounded down, never below the
 ## 50 W floor; `verified` changes nothing (the platform has no unverified factor).
 func _applied_pct(pct: float, ftp: float, _verified: bool) -> float:
 	var w := floorf(pct / 100.0 * ftp)

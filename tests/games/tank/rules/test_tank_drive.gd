@@ -244,16 +244,12 @@ func test_the_berm_stops_at_40_hp() -> void:
 	assert_eq(rig.hull().berm_hp, 40.0)
 
 
-func test_the_berm_only_grows_while_in_band_and_not_in_rescue() -> void:
+func test_the_berm_only_grows_while_in_band() -> void:
 	var rig := _gun_line_rig(2)
 	rig.power_w[1] = 100.0
 	rig.run(10.0)
 	assert_eq(rig.hull().berm_hp, 0.0, "below 95% of the target: out of band")
 	rig.power_w.erase(1)
-	rig.rescue[1] = true
-	rig.run(10.0)
-	assert_eq(rig.hull().berm_hp, 0.0, "rescue: the berm stops growing")
-	rig.rescue.erase(1)
 	rig.run(5.0)
 	assert_gt(rig.hull().berm_hp, 3.0)
 

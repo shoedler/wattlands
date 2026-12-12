@@ -117,6 +117,7 @@ const MODE_TO_ERG := 1
 const MODE_TO_SIM := 2
 const R_LEN := 9
 const RF_IN_BAND := 1
+## Reserved (the old rescue hold, gone with the platform's rescue): never set.
 const RF_RESCUE := 2
 const RF_AFK := 4
 const RF_CONNECTED := 8
@@ -145,7 +146,7 @@ const STF_SPRINTING := 8
 const STF_PROMPT := 16
 ## Reserved (v2's bulwark auto-lever; the gearbox is retired in v3): never set.
 const STF_AUTO := 32
-## dynamo
+## dynamo. STF_STALLED is reserved (the old rescue stall): never set.
 const STF_STALLED := 8
 const STF_STABILIZING := 16
 ## steam
@@ -157,6 +158,7 @@ const STF_STEAM_SPRINTING := 64
 const STF_CHAMBER := 128
 ## arc (v2)
 const STF_LIT := 8
+## Reserved (the old rescue stall): never set.
 const STF_ARC_STALLED := 16
 ## repair (v4): TankRepairState.working.
 const STF_WORKING := 8

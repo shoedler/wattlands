@@ -242,7 +242,7 @@ static func plan_s(state: TankState) -> float:
 static func can_evade(state: TankState, r: TankRiderState, mode: String) -> bool:
 	if state == null or r == null or state.seg.kind != Wl.WORK or mode != Wl.SIM:
 		return false
-	if state.all_afk or r.afk or r.rescue or not r.connected:
+	if state.all_afk or r.afk or not r.connected:
 		return false
 	return plan_s(state) >= FIRST_S
 

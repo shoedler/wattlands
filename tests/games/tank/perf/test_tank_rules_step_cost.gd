@@ -19,7 +19,7 @@ func _budget_us() -> float:
 func _inputs(tick: int) -> TankInputs:
 	var slots := TankFixtures.slots(3)
 	var plans := TankPlanBuilder.build_all(TankFixtures.content(), slots)
-	var inp := TankInputs.from_frame(TankFixtures.frame(3), slots, plans, {}, {}, {})
+	var inp := TankInputs.from_frame(TankFixtures.frame(3), slots, plans, {}, {})
 	inp.tick = tick
 	inp.t = tick * Wl.SIM_DT
 	return inp

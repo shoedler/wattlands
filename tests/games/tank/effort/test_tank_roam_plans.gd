@@ -1,6 +1,6 @@
 extends GutTest
 ## Free roam's effort plans and their safety checks (brief 2.10 Effort plan, 2.3 checks; BRIEF 4.5,
-## 4.6): crews 1-4 x every roam length x FTP {80, 200, 400} x verified / unverified: the
+## Tank's limits): crews 1-4 x every roam length x FTP {80, 200, 400} x verified / unverified: the
 ## PlanValidator clean with no switch warning, the drive-out a 300 s WARMUP with the depot's
 ## numbers, one open-ended WORK phase per rider (the segment's min_s = minutes x 60 - 300 in its
 ## meta, the plan's min_s 60 s so a seat switch can split it; max_s = minutes x 60) on one engine,
@@ -56,7 +56,7 @@ func test_every_roam_plan_is_valid_with_no_switch_warning() -> void:
 						assert_gt(roam.max_s, 300.0, "longer than 300 s: the 105% cap applies")
 						assert_lte(_peak(roam), 100.0, "every bound <= 100%: " + at)
 						assert_lte(_peak(roam), 105.0, "under the 105% cap: " + at)
-						assert_lte(_peak(out), 65.0, "the drive-out within 4.6.8: " + at)
+						assert_lte(_peak(out), 65.0, "the drive-out within the warm-up: " + at)
 						assert_eq(
 							str(out.meta["engine"]), str(roam.meta["engine"]), "one engine: " + at
 						)

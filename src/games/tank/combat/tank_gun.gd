@@ -28,7 +28,7 @@ static func step(
 	var powered := not hull.out_of_action() and not state.all_afk
 	var elev_rate := 0.0
 	var elev_pair: Array = c.value("tanks", "dynamo.elev_deg_s", [2, 8])
-	if powered and gs is TankDynamoState and not (gs as TankDynamoState).stalled:
+	if powered and gs is TankDynamoState:
 		elev_rate = TankStations.by_bank(state, elev_pair)
 	if ri != null and powered:
 		for n in ri.intents:

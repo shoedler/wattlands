@@ -236,14 +236,13 @@ func test_the_input_digest_reads_the_group_phase_and_each_engine() -> void:
 	var f := TankFixtures.frame(3)
 	f.players[2].intents = [{"k": "fire"}]
 	var inp := TankInputs.from_frame(
-		f, players, plans, {2: TankIntents.filter_owned([{"k": "fire"}], "steam")}, {3: true}, {}
+		f, players, plans, {2: TankIntents.filter_owned([{"k": "fire"}], "steam")}, {}
 	)
 	assert_eq(inp.phase.index, 5)
 	assert_eq(inp.phase.seg, TankIds.SEG_ADVANCE)
 	assert_eq(inp.phase.stage, 2)
 	var engines: Array = inp.riders.map(func(r: TankRiderInput) -> String: return r.engine)
 	assert_eq(engines, ["diesel", "dynamo", "steam"], "v3: the start seats (no rotation)")
-	assert_true(inp.rider(3).rescue)
 	assert_eq(inp.rider(2).intents.size(), 0, "already ownership-filtered")
 	for ri in inp.riders:
 		var ph := (plans[ri.peer] as EffortPlan).phase(5)
@@ -255,7 +254,7 @@ func test_the_input_digest_reads_the_group_phase_and_each_engine() -> void:
 		assert_false(ri.in_warmup())
 	assert_eq(inp.rider(1).grade_source, Wl.GRADE_GAME, "the diesel's terrain")
 	players[2].rider_mass_kg = 91.0
-	var heavy := TankInputs.from_frame(f, players, plans, {}, {}, {})
+	var heavy := TankInputs.from_frame(f, players, plans, {}, {})
 	assert_eq(heavy.rider(3).rider_mass_kg, 91.0, "the drive's mass comes from the slot")
 
 
@@ -354,6 +353,6 @@ func test_an_erg_rider_stays_in_band_through_a_jolts_pull() -> void:
 	var plans := TankPlanBuilder.build_all(TankFixtures.content(), players)
 	var f := TankFixtures.frame(3)
 	f.players[2].clamped_by = [Wl.CLAMP_PULL] as Array[String]
-	var inp := TankInputs.from_frame(f, players, plans, {}, {}, {})
+	var inp := TankInputs.from_frame(f, players, plans, {}, {})
 	assert_true(inp.rider(2).pulled, "read from the telemetry")
 	assert_false(inp.rider(1).pulled)

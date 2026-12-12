@@ -17,7 +17,7 @@ var phase_index: int = -1
 ## Wl.WARMUP / WORK / RECOVERY / COOLDOWN ("" without a phase).
 var phase_kind: String = ""
 ## The plan's mode for this phase (Wl.ERG / Wl.SIM; the cool-down is ERG). `mode` below is what
-## the governor applies now (rescue can differ).
+## the governor applies now (it differs while a mode switch is pending).
 var phase_mode: String = ""
 ## PlanPhase.grade_source (Wl.GRADE_FLAT / GRADE_GAME) of a SIM phase; "" for ERG and the cool-down.
 var grade_source: String = ""
@@ -59,7 +59,7 @@ var ftp_verified: bool = true
 ## Raw power / FTP x 100.
 var ftp_pct: float = 0.0
 ## The governor's applied mode (Wl.ERG / Wl.SIM / Wl.OFF) and ERG target in whole watts (0
-## outside ERG; 50% FTP during rescue). In-band in ERG is power >= 95% of it and cadence >= 60.
+## outside ERG). In-band in ERG is power >= 95% of it and cadence >= 60.
 var mode: String = Wl.OFF
 var applied_target_w: float = 0.0
 ## True while a jolt's haptic pull raises applied_target_w (Telemetry.clamped_by holds
@@ -67,8 +67,7 @@ var applied_target_w: float = 0.0
 var pulled: bool = false
 ## W' balance in joules (HUD only; the rules never gate on it).
 var wbal_j: float = 0.0
-## From on_rescue / on_afk; afk is also true while disconnected (a dropped peer).
-var rescue: bool = false
+## From on_afk; also true while disconnected (a dropped peer).
 var afk: bool = false
 var connected: bool = true
 ## PlayerSlot.autopilot (bots and Autopilot humans).

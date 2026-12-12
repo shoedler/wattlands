@@ -1,6 +1,6 @@
 extends GutTest
 ## The Repairs seat (SPEC_TANK 3.6): rebuilds the hull per kJ of P_eff in band, only below the hull's
-## maximum, at a difficulty-dependent rate; a rescue, an empty seat and a tow stop it.
+## maximum, at a difficulty-dependent rate; an empty seat and a tow stop it.
 
 const ADVANCE := 2
 
@@ -58,14 +58,6 @@ func test_out_of_band_it_rebuilds_nothing() -> void:
 	rig.power_w[1] = 10.0
 	_run_quiet(rig, 3.0)
 	assert_false(_bay(rig).in_band)
-	assert_false(_bay(rig).working)
-	assert_eq(rig.state.hull.hp, 50.0)
-
-
-func test_a_rescue_stops_it() -> void:
-	var rig := _rig()
-	rig.rescue[1] = true
-	_run_quiet(rig, 3.0)
 	assert_false(_bay(rig).working)
 	assert_eq(rig.state.hull.hp, 50.0)
 

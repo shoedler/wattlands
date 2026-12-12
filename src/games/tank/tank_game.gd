@@ -50,7 +50,6 @@ var seat_picker := TankHudSeatPicker.new()
 
 var _limiter := TankIntentLimiter.new()
 var _cues: TankCues = null
-var _rescue: Dictionary = {}
 var _afk: Dictionary = {}
 var _group_phase: int = -1
 var _finished: bool = false
@@ -90,9 +89,7 @@ func build_effort_plans() -> Dictionary:
 func sim_step(dt: float, frame: InputFrame) -> void:
 	if state == null:
 		return
-	var inp := TankInputs.from_frame(
-		frame, ctx.players, plans, _collect_intents(frame), _rescue, _afk
-	)
+	var inp := TankInputs.from_frame(frame, ctx.players, plans, _collect_intents(frame), _afk)
 	var events := TankRules.step(state, inp, dt)
 	if director != null:
 		director.step(state, inp, events)
@@ -124,10 +121,6 @@ func _autopilot_plays(peer_id: int) -> bool:
 	if r == null:
 		return false
 	return r.is_bot or r.fallback or r.afk or bool(_afk.get(peer_id, false))
-
-
-func on_rescue(peer_id: int, active: bool) -> void:
-	_rescue[peer_id] = active
 
 
 func on_afk(peer_id: int, afk: bool) -> void:
@@ -309,7 +302,6 @@ func _local_input(r: TankRiderState, local: Telemetry, st: TankStationState) -> 
 	ri.phase_mode = local.mode
 	ri.applied_target_w = float(local.applied_target_w)
 	ri.pulled = local.clamped_by.has(Wl.CLAMP_PULL)
-	ri.rescue = local.rescue or r.rescue
 	ri.afk = r.afk or st.reserve
 	ri.connected = r.connected
 	return ri

@@ -35,7 +35,6 @@ static func encode(state: TankState) -> Dictionary:
 	for rd in state.riders:
 		var f := (
 			(S.RF_IN_BAND if rd.in_band else 0)
-			| (S.RF_RESCUE if rd.rescue else 0)
 			| (S.RF_AFK if rd.afk else 0)
 			| (S.RF_CONNECTED if rd.connected else 0)
 			| (S.RF_CAN_EVADE if rd.can_evade else 0)
@@ -213,7 +212,7 @@ static func _station_row(s: TankStationState) -> Array:
 		f |= S.STF_SPRINTING if d.sprinting else 0
 	elif s is TankDynamoState:
 		var dy := s as TankDynamoState
-		f |= (S.STF_STALLED if dy.stalled else 0) | (S.STF_STABILIZING if dy.stabilizing else 0)
+		f |= (S.STF_STABILIZING if dy.stabilizing else 0)
 		v = [S.x10(dy.bank), S.ms(dy.hoist_s), 0, 0, 0, 0]
 	elif s is TankSteamState:
 		var sm := s as TankSteamState
@@ -230,7 +229,7 @@ static func _station_row(s: TankStationState) -> Array:
 		]
 	elif s is TankArcState:
 		var arc := s as TankArcState
-		f |= (S.STF_LIT if arc.lit else 0) | (S.STF_ARC_STALLED if arc.stalled else 0)
+		f |= (S.STF_LIT if arc.lit else 0)
 		v = [S.pml(arc.duty), 0, 0, 0, 0, 0]
 	elif s is TankFeedState:
 		var fd := s as TankFeedState
@@ -273,7 +272,6 @@ static func apply(state: TankState, snap: Dictionary) -> void:
 		rd.mode_to = mode_of(int(row[S.R_MODE_TO]))
 		var f := int(row[S.R_FLAGS])
 		rd.in_band = (f & S.RF_IN_BAND) != 0
-		rd.rescue = (f & S.RF_RESCUE) != 0
 		rd.afk = (f & S.RF_AFK) != 0
 		rd.connected = (f & S.RF_CONNECTED) != 0
 		rd.can_evade = (f & S.RF_CAN_EVADE) != 0
@@ -441,7 +439,6 @@ static func _apply_station(s: TankStationState, row: Array) -> void:
 		d.sprinting = (f & S.STF_SPRINTING) != 0
 	elif s is TankDynamoState:
 		var dy := s as TankDynamoState
-		dy.stalled = (f & S.STF_STALLED) != 0
 		dy.stabilizing = (f & S.STF_STABILIZING) != 0
 		dy.bank = a / 10.0
 		dy.hoist_s = b / 1000.0
@@ -461,7 +458,6 @@ static func _apply_station(s: TankStationState, row: Array) -> void:
 	elif s is TankArcState:
 		var arc := s as TankArcState
 		arc.lit = (f & S.STF_LIT) != 0
-		arc.stalled = (f & S.STF_ARC_STALLED) != 0
 		arc.duty = a / 1000.0
 	elif s is TankFeedState:
 		var fd := s as TankFeedState

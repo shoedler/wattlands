@@ -2,7 +2,7 @@ extends GutTest
 ## "Surge to evade" (brief 2.4; v4: telegraph + flight at least 6 s at Hard): every telegraph type
 ## (the Behemoth's is in test_tank_boss.gd), the miss rule (a rider who can evade holds the sprint rule
 ## 2 s inside the telegraph and the shell's flight), who can evade (SIM WORK phases past the first
-## 300 s, never ERG riders, reserve or rescue), the evade event at landing and the results counts.
+## 300 s, never ERG riders or reserve), the evade event at landing and the results counts.
 
 const ADVANCE := 2
 const GUN_LINE := 3
@@ -60,10 +60,6 @@ func test_who_can_evade_sim_work_riders_past_300_s() -> void:
 	rig.run(0.1)
 	assert_false(rig.rider(1).can_evade, "the first 300 s")
 	rig.plan_t = 400.0
-	rig.rescue[1] = true
-	rig.run(0.1)
-	assert_false(rig.rider(1).can_evade, "rescue")
-	rig.rescue[1] = false
 	rig.afk[1] = true
 	rig.run(0.1)
 	assert_false(rig.rider(1).can_evade, "on reserve")

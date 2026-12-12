@@ -7,8 +7,6 @@ extends TankStationState
 
 ## [snap] Bank units 0..100.
 var bank: float = 100.0
-## [snap] Rescue: turret frozen, bank not charging ("Dynamo stalled").
-var stalled: bool = false
 ## [snap] Rampart only: seconds left of the hoist lifting a heavy shell (0 idle).
 var hoist_s: float = 0.0
 ## An enemy is in range this tick (the stabilizer drains 1.5 units/s).
