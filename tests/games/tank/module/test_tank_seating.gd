@@ -204,6 +204,27 @@ func test_a_crew_fills_the_most_needed_seats() -> void:
 	)
 
 
+## A rider on the Lights in a fight the main gun can work keeps the searchlights lit while the hull
+## is low: dark, the gun's dispersion doubles and the fight costs more hull than Repairs gives back.
+## A critical hull, or no fight for the Lights, lets it go.
+func test_the_lights_hold_in_a_fight_until_the_hull_is_critical() -> void:
+	var r := TankRiderState.new()
+	r.engine = TankIds.ENGINE_ARC
+	var needs := {
+		TankIds.ENGINE_ARC: TankAutopilot.ARC_FIGHT,
+		TankIds.ENGINE_REPAIR: TankAutopilot.REPAIR_LOW,
+	}
+	assert_true(TankAutopilot.holds_the_lights(r, needs), "a low hull: the light stays")
+	needs[TankIds.ENGINE_REPAIR] = TankAutopilot.REPAIR_CRITICAL
+	assert_false(TankAutopilot.holds_the_lights(r, needs), "a critical hull takes it")
+	needs[TankIds.ENGINE_REPAIR] = TankAutopilot.REPAIR_LOW
+	needs[TankIds.ENGINE_ARC] = 1.0
+	assert_false(TankAutopilot.holds_the_lights(r, needs), "no fight for the Lights")
+	needs[TankIds.ENGINE_ARC] = TankAutopilot.ARC_FIGHT
+	r.engine = TankIds.ENGINE_DIESEL
+	assert_false(TankAutopilot.holds_the_lights(r, needs), "only the Lights' own rider")
+
+
 func test_riders_who_play_their_own_seat_are_left_there() -> void:
 	var s := _state(3)
 	var sit := _fight(1, 1)
