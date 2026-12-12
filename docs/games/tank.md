@@ -155,13 +155,13 @@ While the trainer waits for a seat move, an ERG seat on a SIM trainer is in band
   - Every target and range bound is 50–100% FTP, and nothing exceeds 105%.
   - The schema still holds every ERG phase planned at 90% or more to 180 s, though no seat plans one now.
   - A bank, arc or repair update moves ≤ 10 points, sent as three sub-steps 1 s apart.
-  - Boiler 8% × the rider's difficulty setting ≤ +8%; terrain (−3 … +6%) × the same. The largest haptic is +3%.
-  - The hangar and the roll-out (together the first 300 s, the depot's one ramp of 0.05 points a second cut in two) stay at ERG 50–65% and SIM 0 … +3% before difficulty, with no haptics.
+  - Boiler 8% × the rider's difficulty setting ≤ +8%; terrain (−3 … +6%) × the same. The largest jolt is +12% (2.7).
+  - The hangar and the roll-out (together the first 300 s, the depot's one ramp of 0.05 points a second cut in two) stay at ERG 50–65% and SIM 0 … +3% before difficulty, with no haptics (Tank's own warm-up, as gameplay).
 
 **Directive patterns** (`ctx.directives`, `source: "tank"`, sent only by `TankDirector`):
 1. **Bank (Gun):** `{mode: ERG, target_pct: 55 + 45 × (1 − bank/100), reason: "bank"}` every 5 s in sub-steps, clamped to `range_pct` (roam: [55, 85]). None in the hangar, the roll-out or checkpoints.
 2. **Arc (Lights):** `{mode: ERG, target_pct: 65 + 15 × duty, reason: "arc"}` on the same schedule. `duty` is the share of the last 10 s in which an enemy stood in the main gun's range (0–1).
-3. **Boiler (Loader):** `{mode: SIM, mode_grade: 8% × min(pressure, 1), reason: "boiler"}`, at most once a second, rising at most 0.5% a step; 0 at a stow and while the rack is full; 3% in WARMUP.
+3. **Boiler (Loader):** `{mode: SIM, mode_grade: 8% × min(pressure, 1), reason: "boiler"}`, in four notches (0, 2, 4, 6%), a rise at most once a second and a drop at once; 0 at a stow and while the rack is full; 3% in WARMUP.
 4. Retired (it belonged to a v1 tank's gearbox).
 5. **Terrain:** `course_grade(peer, pct)` at 2 Hz in `grade_source: game` phases; 0 under a tow.
 6. **Bands:** `cadence_band(peer, 60, 120)` at each segment start, and (50, 120) while the Loader idles; `power_band` 76–105% for Drive and Secondaries in WORK SIM.
@@ -321,12 +321,16 @@ Host-authoritative, 10 Hz full snapshots ≤ 4 KB at the caps with 4 riders, ord
 
 ### 2.7 Haptics
 
-| Event | Receivers | `haptic` | `duration_s` | `reason` |
-| --- | --- | --- | --- | --- |
-| Hit of ≥ 4 damage (read before the difficulty) | every rider in SIM | 2.0 | 1.5 | `hit` |
-| Behemoth main-gun hit | every rider in SIM | 3.0 | 2.0 | `boss_hit` |
+Every jolt comes on at once and lets go at once. Damage is the event's `dmg`, read before the difficulty. The sizes live in `content/tank/stations.json` (`haptics`).
 
-Never in WARMUP, the first 300 s or the cool-down, never to an ERG rider, never to a rider who opted out, never to a rider on reserve, and at least 15 s apart per receiver.
+| Kind | Trigger | SIM seat (`haptic`) | ERG seat (`haptic_pull`) | `reason` |
+| --- | --- | --- | --- | --- |
+| graze | damage 1–2 (light guns, recon cars, tankettes, Behemoth secondaries) | +3% for 0.5 s | nothing | `graze` |
+| hit | damage 3–4 (medium tanks) | +6% for 0.5 s | +25% FTP for 1 s | `hit` |
+| heavy_hit | damage 5+ (heavy, destroyer, the light tank's flank shot) | +9% for 1 s | +40% FTP for 1.5 s | `heavy_hit` |
+| boss_hit | the Behemoth's main gun | +12% for 1.5 s | +60% FTP for 2 s | `boss_hit` |
+
+Each rider gets at most one jolt per tick, the strongest. After a jolt ends, nothing as strong or weaker comes for 1 s (`gap_s`); a stronger one cuts in at once. Never in a WARMUP phase (the hangar, the roll-out, a roam's drive-out, the drill) or the cool-down, never to a rider who opted out or is on reserve. The platform scales each jolt by the rider's haptic strength.
 
 ### 2.8 Results and progression
 

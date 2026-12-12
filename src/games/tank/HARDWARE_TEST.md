@@ -1,6 +1,6 @@
 # Torque Company: real-trainer checklist
 
-The game's own checklist for a real KICKR CORE (BRIEF 4.7). `docs/HARDWARE_TEST_PLAN.md` holds the firmware notes, the panic and stop advice, the log format and the platform checks (probe, connect, SIM flat, ERG, the floor and trainer maximum, coasting, panic and the mode-switch step), and links here. Nothing here ran during the build: every automated run used MockTrainer with the hardware lock set. Work through the platform plan first and stop at the first failed safety check.
+The game's own checklist for a real KICKR CORE (BRIEF 4.7). `docs/HARDWARE_TEST_PLAN.md` holds the firmware notes, the panic and stop advice, the log format and the platform checks (probe, connect, SIM flat, ERG, the floor and trainer maximum, coasting, panic and the mode-switch step), and links here. Automated runs use MockTrainer with the hardware lock set, so these steps are for a ride on the real trainer. Work through the platform plan first and stop at the first failed safety check.
 
 Sections 1 to 14 check what the simulations already assert (`tests/games/tank/sim/`) against a real trainer. Section 15 lists what a simulation cannot judge at all.
 
@@ -246,7 +246,7 @@ Log: date, trainer firmware, FTP, verified or not, your settings, crew size, the
 
 ## 16. Listen
 
-Nobody has heard this audio: every number behind it was measured offline. A machine can check timing and levels, not whether a diesel reads as a diesel or whether an hour of it tires you. Listen with the sound on, over the fan and the trainer, and write down what you hear.
+The automated audio checks measure timing and levels offline. A machine can check timing and levels, not whether a diesel reads as a diesel or whether an hour of it tires you. Listen with the sound on, over the fan and the trainer, and write down what you hear.
 
 | # | Step | Expected | Result |
 | --- | --- | --- | --- |
