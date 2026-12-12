@@ -229,18 +229,31 @@ export function checkFinalState(byRole, { reference = 'host', relTol = 0.02, abs
 }
 
 /**
- * BRIEF 4.6 trainer limits over a peer's 1 Hz trace and applied directive records: every ERG
- * entry's applied target is a whole number of watts at or above the 50 W floor, and every SIM
- * grade lies inside what FTMS can carry (-327.68..+327.67 %).
+ * BRIEF 4.6 trainer limits over a peer's 1 Hz trace and applied directive records (BRIEF 7.7:
+ * every applied ERG target within [50 W, the trainer's maximum]): every ERG entry's applied
+ * target (haptic pull included) is a whole number of watts inside [floor, maxW], every applied
+ * record's target_w and target_with_pull_w are each inside it too, and every SIM grade lies
+ * inside what FTMS can carry (-327.68..+327.67 %). `maxW` is the peer's trainer maximum, the
+ * report's trainer_max_w (the device's Supported Power Range max, MockTrainer's max_power_w); a
+ * report without one fails, since the upper bound could not be checked.
  */
-export function checkTrainerLimits(trace, directives = [], limits = TRAINER_LIMITS) {
+export function checkTrainerLimits(trace, directives = [], maxW = undefined, limits = TRAINER_LIMITS) {
   const violations = [];
   let erg = 0;
   let sim = 0;
   if (!Array.isArray(trace) || trace.length === 0) {
     return { ok: false, erg, sim, violations: ['no trace entries (the report must hold the local rider\'s 1 Hz trace)'] };
   }
+  const top = num(maxW);
+  const hasTop = top !== null && top > 0;
+  if (!hasTop) violations.push(`no trainer_max_w in the report (got ${JSON.stringify(maxW)}): the trainer maximum could not be checked`);
   const gradeOk = (g) => g >= limits.gradeMinPct - EPS && g <= limits.gradeMaxPct + EPS;
+  /** The reason `w` is outside [floor, trainer maximum], or null. */
+  const outside = (w) => {
+    if (w < limits.floorW) return `below the ${limits.floorW} W floor`;
+    if (hasTop && w > top + EPS) return `above the ${top} W trainer maximum`;
+    return null;
+  };
   trace.forEach((e, i) => {
     if (!isObj(e)) return;
     const mode = String(e.mode ?? '').toUpperCase();
@@ -250,7 +263,7 @@ export function checkTrainerLimits(trace, directives = [], limits = TRAINER_LIMI
       const w = num(e.applied_target_w);
       if (w === null) violations.push(`${where}: ERG entry without applied_target_w`);
       else if (!Number.isInteger(w)) violations.push(`${where}: ERG target ${w} W is not whole watts`);
-      else if (w < limits.floorW) violations.push(`${where}: ERG target ${w} W below the ${limits.floorW} W floor`);
+      else if (outside(w)) violations.push(`${where}: ERG target ${w} W ${outside(w)}`);
     } else if (mode === 'SIM') {
       sim++;
       const g = num(e.applied_grade_pct ?? e.applied_grade);
@@ -262,8 +275,10 @@ export function checkTrainerLimits(trace, directives = [], limits = TRAINER_LIMI
     if (!isObj(r) || r.refused === true || !isObj(r.applied)) return;
     const a = r.applied;
     const where = `directives[${i}] id=${r.id ?? '?'}`;
-    const w = num(a.target_w ?? a.target_with_pull_w);
-    if (w !== null && w < limits.floorW) violations.push(`${where}: applied ERG ${w} W below the ${limits.floorW} W floor`);
+    for (const key of ['target_w', 'target_with_pull_w']) {
+      const w = num(a[key]);
+      if (w !== null && outside(w)) violations.push(`${where}: applied ${key} ${w} W ${outside(w)}`);
+    }
     for (const key of ['grade_pct', 'applied_grade_pct']) {
       const g = num(a[key]);
       if (g !== null && !gradeOk(g)) violations.push(`${where}: applied ${key} ${g}% outside ${limits.gradeMinPct}..+${limits.gradeMaxPct}%`);

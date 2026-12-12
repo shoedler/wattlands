@@ -147,10 +147,13 @@ func resync(crr: float, cw: float) -> void:
 ## target, SIM state, resistance level, a pending forced SIM write,
 ## a pending floor entry after a panic resume) and the time since `other`'s last write are
 ## copied, so the next command is ramped from what the trainer really holds (4.5) and the
-## 0.5 s write slot (2 writes per second) holds across the hand-over. A stopped `other` (after
-## shutdown) wrote SIM flat then Stop, so the mode copied is OFF. Nothing is written here; a
-## panic hold, a running entry ramp or step-down and the command are not copied (the new
-## governor commands on its next tick). Does nothing with null, itself, or a different device.
+## 0.5 s write slot (2 writes per second) holds across the hand-over. A panic hold carries too
+## (BRIEF 4.6.3: safe until the player resumes; the governor carries its panic with it), so
+## nothing is written until release_safe(), and the entry after it is the floor. A stopped
+## `other` (after shutdown) wrote SIM flat then Stop, so the mode copied is OFF and no hold
+## carries. Nothing is written here; a running entry ramp or step-down and the command are not
+## copied (the new governor commands on its next tick). Does nothing with null, itself, or a
+## different device.
 func adopt(other: TrainerController) -> void:
 	if other == null or other == self or other._device != _device:
 		return
@@ -165,7 +168,7 @@ func adopt(other: TrainerController) -> void:
 	_resume_floor = other._resume_floor or other._safe
 	_entry_active = false
 	_stepped_down = false
-	_safe = false
+	_safe = other._safe and not other._stopped
 	_stopped = false
 	_last_write_t = _t - (other._t - other._last_write_t)
 

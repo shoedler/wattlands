@@ -247,6 +247,50 @@ func test_a_trainer_without_cadence_runs_the_real_rider_through_the_steps() -> v
 	assert_ne(s.fit_path, "", "the ride was saved")
 
 
+## BRIEF 4.6.3: a panic from the menus (or a session ended in panic) still holds when the test
+## sets the rider up on the same trainer. The test opens with Resume the trainer in place of
+## Panic, no ERG target goes out until the rider picks it, and the resume enters from the floor.
+func test_a_panic_from_the_menus_holds_into_the_test_until_resume() -> void:
+	var p := fx.give_profile(200.0)
+	var t := fx.fake_trainer()
+	var old: LocalRider = t.rider
+	t.remove_child(old)
+	old.free()
+	var real := LocalRider.new()
+	real.name = "LocalRider"
+	t.add_child(real)
+	t.rider = real
+	var dev := t.dev as MockTrainer
+	real.setup(1, p, p.to_slot(1, Wl.FAIR_FTP), dev, {"multiplayer": false})
+	for _i in 40:
+		real.tick(DT)
+	real.panic()
+	var s := open_screen(AppFtpTestScreen.new()) as AppFtpTestScreen
+	surge_pick(s, "start")
+	assert_eq(s.stage, "running")
+	assert_true(real.governor.is_panic(), "the panic holds into the test")
+	assert_eq(menu(s).ids(), ["stop", "resume_trainer"])
+	var erg_steps := 0
+	for _i in roundi(10.0 / DT):
+		s.step_fixed()
+		if dev.commanded_mode == Wl.ERG:
+			erg_steps += 1
+	assert_eq(erg_steps, 0, "no ERG target before the resume")
+	confirm_pick(s, "resume_trainer")
+	assert_false(real.governor.is_panic(), "the rider's own pick resumed")
+	assert_eq(menu(s).ids(), ["stop", "panic"])
+	var entry_w := -1
+	for _i in 30:
+		s.step_fixed()
+		if entry_w < 0 and dev.commanded_mode == Wl.ERG:
+			entry_w = dev.commanded_target_w
+	assert_eq(entry_w, 50, "the resume enters ERG from the floor")
+	confirm_pick(s, "panic")
+	assert_eq(menu(s).ids(), ["stop", "resume_trainer"], "a panic in the test offers the resume")
+	assert_eq(dev.commanded_mode, Wl.SIM)
+	s.leave()
+
+
 func _strip_cadence_and_speed(sample: TrainerSample) -> void:
 	sample.flags &= ~(TrainerSample.HAS_CADENCE | TrainerSample.HAS_SPEED)
 	sample.cadence_rpm = -1.0

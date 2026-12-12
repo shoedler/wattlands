@@ -64,6 +64,7 @@ How to start the app for these tests: the exported build (`node tools/export_win
 - [ ] In a multiplayer session, stop pedaling on one machine only. Expected: that rider sees the pause symbol after 10 s and the others ride on; once every human rider has stopped, the session pauses on every machine; it resumes when one rider pedals again.
 - [ ] Hold Backspace for 1 s during an ERG interval. Expected: ERG off and SIM 0% immediately; the trainer stays safe until you resume.
 - [ ] During a SIM sprint, trigger panic. Expected: grade 0 and wind 0 at once.
+- [ ] Two PCs: on the joining machine, hold Backspace for 1 s in the lobby, then start the session from the host. Expected: the joining machine's session opens with "Trainer safe", the trainer stays at a flat road through the first ERG phase, and only "Resume the trainer" brings ERG back, from 50 W, then the target.
 
 ## 8. Mode switches
 

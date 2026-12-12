@@ -8,6 +8,9 @@ extends RefCounted
 ##  directives: [applied records, each with "peer"],
 ##  trace: [{t, mode, applied_target_w, applied_pct, applied_grade_pct, clamped_by, afk}]
 ##         (1 Hz, local rider),
+##  trainer_max_w: the local trainer's maximum, its Supported Power Range max (MockTrainer's
+##         max_power_w); 0 until a trace entry was taken. The e2e trainer_limits check holds
+##         every applied ERG target and pull to it (BRIEF 7.7),
 ##  fit_paths: [...], uploads: [{state, activity_id}], desync_warnings, script_errors,
 ##  final_state: {...}}
 ## `t` is the peer's platform time in seconds. No secret or token is ever written here.
@@ -23,6 +26,7 @@ var exit_reason: String = ""
 var events: Array = []
 var directives: Array = []
 var trace: Array = []
+var trainer_max_w: int = 0
 var fit_paths: Array = []
 var uploads: Array = []
 var desync_warnings: int = 0
@@ -95,6 +99,7 @@ func to_dict() -> Dictionary:
 		"events": events.duplicate(true),
 		"directives": directives.duplicate(true),
 		"trace": trace.duplicate(true),
+		"trainer_max_w": trainer_max_w,
 		"fit_paths": fit_paths.duplicate(),
 		"uploads": uploads.duplicate(true),
 		"desync_warnings": desync_warnings,

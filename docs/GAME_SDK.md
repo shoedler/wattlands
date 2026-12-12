@@ -849,7 +849,7 @@ A GameModule is its GameHost's child, so `get_parent()` is the GameHost; it keep
 - **SIM stacking**: (course grade + mode grade) × difficulty (default 50 %) + gear offset, limited to the player's range (default −5…+10 %); plus haptic × intensity for its `duration_s`; only the trainer's own range limits the total. `crr` and `cw` are relative factors, finite and > 0.
 - **Haptics**: never to ERG riders or to riders who opted out (`haptics_on`).
 - **Haptic pull** (ERG): + pull % × intensity for its `duration_s`, at once on and off, inside the floor and the trainer's maximum; never in SIM, AFK, pause or panic, or for opted-out riders.
-- **Panic** (`SafetyGovernor.emergency_safe()`): ERG off, SIM grade 0 and wind 0 at once.
+- **Panic** (`SafetyGovernor.emergency_safe()`): ERG off, SIM grade 0 and wind 0 at once, held until the rider resumes, also into a session that starts on the same trainer meanwhile.
 - **Cool-down**: 180 s at 50 % FTP; your directives are refused.
 - **The network never sends device commands**: each rider's own governor validates everything locally and applies the floor and the trainer's maximum.
 

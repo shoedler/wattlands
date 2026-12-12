@@ -267,3 +267,80 @@ func test_a_shut_down_predecessor_leaves_the_mode_off() -> void:
 	var g := _next_governor(rig)
 	assert_eq(g.status()["mode"], Wl.OFF, "SIM flat then Stop went out")
 	assert_false(bool(g.status()["shut_down"]))
+
+
+# --- adopt_connection: panic -------------------------------------------------------------------
+
+
+## BRIEF 4.6.3: panic holds until the player resumes. A session starting on the same trainer (a
+## client's lobby panic, then session_start) builds a new governor; the panic carries to it, so
+## no ERG target goes out until resume(), and resume() enters from the floor as always.
+func test_panic_carries_to_the_next_governor_until_resume() -> void:
+	var rig := make_rig({}, follower())
+	rig.run(5.0)
+	rig.gov.emergency_safe()
+	var dev: ScriptedDevice = rig.device
+	var n := dev.writes.size()
+	var g := _next_governor(rig)
+	assert_true(g.is_panic(), "the panic carries to the session's governor")
+	assert_true(bool(g.status()["panic"]))
+	assert_eq(g.status()["clamped_by"], [Wl.CLAMP_PANIC])
+	rig.start([erg(Wl.WORK, 100.0, 600.0)])
+	rig.run(20.0)
+	assert_eq(dev.writes.size(), n, "nothing written: the trainer holds SIM flat")
+	assert_eq(dev.mode, Wl.SIM)
+	assert_almost_eq(dev.grade_pct, 0.0, 1e-9)
+	assert_eq(rig.applied_w(), 0, "no ERG target while the panic holds")
+	g.resume()
+	rig.step()
+	assert_eq(dev.writes[n]["op"], "erg")
+	assert_eq(int(dev.writes[n]["w"]), 50, "the resume enters from the floor")
+	rig.run(1.0)
+	assert_eq(dev.target_w, 200, "then the target")
+
+
+## The panic carries across every hand-over on the device: menu -> session -> menu -> session.
+func test_panic_carries_across_repeated_hand_overs() -> void:
+	var rig := make_rig({}, follower())
+	rig.start([erg(Wl.WORK, 80.0, 600.0)])
+	rig.run(10.0)
+	rig.gov.emergency_safe()
+	var dev: ScriptedDevice = rig.device
+	var n := dev.writes.size()
+	for i in 3:
+		var g := _next_governor(rig)
+		assert_true(g.is_panic(), "hand-over %d keeps the panic" % i)
+		rig.start([erg(Wl.WORK, 90.0, 600.0)])
+		rig.run(5.0)
+	assert_eq(dev.writes.size(), n, "no write through the hand-overs")
+	assert_eq(dev.mode, Wl.SIM)
+
+
+## A predecessor shut down in panic (it wrote SIM flat, then Stop) still hands the panic on: the
+## next governor puts the trainer at SIM flat at once and holds it there.
+func test_panic_carries_from_a_shut_down_predecessor() -> void:
+	var rig := make_rig({}, follower())
+	rig.start([erg(Wl.WORK, 60.0, 600.0)])
+	rig.run(20.0)
+	rig.gov.emergency_safe()
+	rig.gov.shutdown()
+	var dev: ScriptedDevice = rig.device
+	var n := dev.writes.size()
+	var g := _next_governor(rig)
+	assert_true(g.is_panic())
+	assert_eq(dev.writes.size(), n + 1, "SIM flat at once")
+	assert_eq(dev.writes[n]["op"], "sim")
+	assert_almost_eq(float(dev.writes[n]["grade_pct"]), 0.0, 1e-9)
+	rig.start([erg(Wl.WORK, 60.0, 600.0)])
+	rig.run(10.0)
+	assert_eq(dev.writes.size(), n + 1, "and holds it")
+
+
+## A governor not in panic hands none on, and another device starts without it.
+func test_no_panic_carries_without_one_or_to_another_device() -> void:
+	var rig := make_rig({}, follower())
+	rig.run(2.0)
+	assert_false(_next_governor(rig).is_panic())
+	rig.gov.emergency_safe()
+	var g := _next_governor(rig, {}, follower())
+	assert_false(g.is_panic(), "a new device is a new connection")

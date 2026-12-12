@@ -96,10 +96,14 @@ func test_a_panic_hold_or_a_stop_carries_safely() -> void:
 	_run(_old, 10.0)
 	_old.emergency_safe(0.004, 0.51)
 	var c := _new()
+	var n := _dev.writes.size()
 	c.adopt(_old)
 	assert_eq(c.mode(), Wl.SIM, "panic wrote SIM flat")
-	assert_false(c.is_safe(), "the hold itself belongs to the old governor")
+	assert_true(c.is_safe(), "the panic hold carries until the player resumes (BRIEF 4.6.3)")
 	c.command_erg(200, 60, 200.0)
+	_run(c, 5.0)
+	assert_eq(_dev.writes.size(), n, "nothing is written while the hold carries")
+	c.release_safe()
 	_run(c, 1.0)
 	assert_eq(
 		int(_dev.writes_of("erg", _dev.t - 1.0)[0]["w"]),

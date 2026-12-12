@@ -809,9 +809,14 @@ func on_trainer_reconnected() -> void:
 ##   - The time of the last ERG/SIM switch, so the 4.5 30 s spacing counts from the rider's
 ##     previous switch at the trainer, also when it happened under `previous`.
 ##   - When the latest trainer sample arrived (the stale-sample watchdog).
-## Plan, phase, directive channels, coasting, gears and panic stay this governor's own. Does
-## nothing with null, itself or a freed governor, or unless both are bound to the same device
-## object (a new device is a new connection).
+##   - Panic (4.6.3: the trainer stays safe until the player resumes): a panic in `previous`
+##     (the menus, a lobby, the session before) holds here too, with the controller's hold, so
+##     no ERG target goes out until resume(), which enters from the floor. panic_changed(true)
+##     is emitted. A predecessor that was shut down in panic left no hold, so SIM flat is
+##     written at once, as emergency_safe() does.
+## Plan, phase, directive channels, coasting and gears stay this governor's own. Does nothing
+## with null, itself or a freed governor, or unless both are bound to the same device object (a
+## new device is a new connection).
 func adopt_connection(previous: SafetyGovernor) -> void:
 	if previous == null or previous == self or not is_instance_valid(previous):
 		return
@@ -826,6 +831,15 @@ func adopt_connection(previous: SafetyGovernor) -> void:
 	if previous._last_sample_t >= 0.0:
 		_last_sample_t = previous._last_sample_t - previous._t + _t
 		_stale = previous._stale
+	if previous._panic and not _shut_down:
+		if not _panic:
+			_panic = true
+			panic_changed.emit(true)
+		_end_haptic()
+		_end_pull()
+		if not _controller.is_safe():
+			_controller.emergency_safe(_crr, _cw)
+		_update_desired()
 	_recompute_outputs()
 	_update_clamped_by()
 	_update_status()

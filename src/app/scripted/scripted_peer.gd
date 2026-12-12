@@ -492,6 +492,8 @@ func sample_trace() -> void:
 	var rider := local_rider()
 	if rider == null:
 		return
+	if rider.device != null and is_instance_valid(rider.device):
+		report.trainer_max_w = int(rider.device.power_range().get("max_w", 0))
 	var st: Dictionary = {}
 	if rider.governor != null:
 		st = rider.governor.status()
