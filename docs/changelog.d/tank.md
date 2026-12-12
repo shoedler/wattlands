@@ -1,3 +1,5 @@
 - Torque Company: hits now land as jolts you feel at once and that let go at once, sized by what hit you: a tap from small arms, a thump from a tank shell, a shove from a heavy gun and a wall from the Behemoth's main gun. Gun, Lights and Repairs riders feel the hits too, as a short pull on the target. Your haptic strength and the haptics switch still decide how much you feel, or whether you feel anything.
 - Torque Company: the Loader's boiler now climbs in four distinct steps and lets go at once when a shell is stowed.
 - Torque Company: an unverified FTP no longer makes the Gun's load come back too high after you rejoin a ride.
+- Torque Company: hits are felt from the first fight on, once the hangar and the roll-out are behind you.
+- Torque Company: a rider the Autopilot seats keeps the searchlights lit through a fight unless the hull is in real danger, and the first holding action fields one light tank fewer for crews of three and four.
