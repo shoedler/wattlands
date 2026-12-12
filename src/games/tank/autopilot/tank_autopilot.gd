@@ -56,8 +56,6 @@ const REPAIR_CRITICAL := 5.6
 const REPAIR_IDLE := 0.05
 ## v4: the Secondaries' need while a near threat is alive.
 const FEED_NEAR_THREAT := 4.7
-## The Lights' need in a fight the main gun can work (seat_needs).
-const ARC_FIGHT := 3.4
 
 
 ## This tick's Autopilot intents for the rider `peer` (wire form, before normalize()).
@@ -391,7 +389,7 @@ static func seat_wanted_crew(
 			free.append(engine)
 	var ranked := rank_seats(free, needs)
 	var wanted := ranked.slice(0, autos)
-	if wanted.has(rider.engine) or holds_the_lights(rider, needs):
+	if wanted.has(rider.engine):
 		return rider.engine
 	var own := float(needs.get(rider.engine, 0.0))
 	for engine: String in wanted:
@@ -399,18 +397,6 @@ static func seat_wanted_crew(
 		if st != null and st.is_empty() and float(needs[engine]) >= own + SEAT_MARGIN:
 			return engine
 	return rider.engine
-
-
-## True while `rider` holds the Lights in a fight (the seat's need at its fight value: the gun can fire
-## or an enemy stands beyond the headlight) and the hull is not critical: dark, the main gun's
-## dispersion doubles, so the fight runs longer and costs the hull more than a Repairs rider gives
-## back. A critical hull (repair_need at REPAIR_CRITICAL) still takes it.
-static func holds_the_lights(rider: TankRiderState, needs: Dictionary) -> bool:
-	if rider.engine != TankIds.ENGINE_ARC:
-		return false
-	if float(needs.get(TankIds.ENGINE_ARC, 0.0)) < ARC_FIGHT - 1e-9:
-		return false
-	return float(needs.get(TankIds.ENGINE_REPAIR, 0.0)) < REPAIR_CRITICAL - 1e-9
 
 
 ## `seats` most needed first (ties in TankIds.SEATS order).
@@ -478,7 +464,7 @@ static func seat_needs(state: TankState, sit: Dictionary = {}, seg: String = "")
 		steam = 3.0
 	var arc := 0.1
 	if bool(sit["far"]) or (fight and (int(sit["shells"]) > 0 or loading)):
-		arc = ARC_FIGHT
+		arc = 3.4
 	elif fight:
 		arc = 1.0
 	return {
