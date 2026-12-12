@@ -50,6 +50,7 @@ import {
   matrixRule,
   parseAddedLines,
   parsePlan,
+  parseFloorReset,
   parseTestRemovals,
   floorResetCommit,
   pinSpecOf,
@@ -109,7 +110,8 @@ Exit: 0 pass, 1 fail, 2 usage, 3 refused, 4 wait has no verdict (none written, a
 fast narrows GUT and the Node suites to what the change since --base reaches, and keeps audio verdicts in
 build/test_cache: --games=all (or deleting that folder) runs and scores everything.
 tests/green_count_floor.txt never falls below the highest value in its history, except in a commit that lowers it
-and carries a "Floor-Reset: <reason>" trailer: the floor's history starts anew at the newest such commit.`;
+and carries a "Floor-Reset: <reason>" trailer: the floor's history starts anew at the newest such commit, and
+check lets the GUT total of a range holding such a commit fall to that floor, not below.`;
 
 const CHECK_FLAGS = ['base', 'ws', 'allow', 'allowPin', 'contributor'];
 const COMMANDS = {
@@ -688,7 +690,9 @@ export function runCheck(o, { base = o.base } = {}) {
   const revertOnly = commits.length > 0 && commits.every((c) => isMergeRevert(project, c));
   const atBase = testSourcesAt(project, mb);
   const atHead = testSourcesAt(project, 'HEAD');
-  const counts = checkTestCounts({ baseFiles: atBase.gd, headFiles: atHead.gd, trailers, revertOnly });
+  const resetReason = commits.map((c) => parseFloorReset(c.message)).find((r) => r !== null) ?? null;
+  const floorReset = resetReason === null ? null : { reason: resetReason, floor: floorAt(project, 'HEAD') };
+  const counts = checkTestCounts({ baseFiles: atBase.gd, headFiles: atHead.gd, trailers, revertOnly, floorReset });
   problems.push(...counts.problems);
   notes.push(...counts.notes);
   const nodeCounts = checkNodeTestCounts({ baseFiles: atBase.node, headFiles: atHead.node, suiteOf: nodeSuiteOf, trailers, revertOnly });
