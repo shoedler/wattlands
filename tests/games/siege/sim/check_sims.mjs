@@ -361,32 +361,60 @@ export function directiveProblems(name, d) {
   return probs;
 }
 
-/** Floor, range and haptics problems of one rider's 1 Hz trace (at most 3 messages). */
-export function traceProblems(name, peer, rows, ftp) {
+/** The peak planned watts of phase `index` of `phases` at `ftp` (a ramp's higher end), or NaN. */
+export function plannedPeakW(phases, index, ftp) {
+  const ph = (phases ?? [])[index];
+  if (!isObj(ph)) return NaN;
+  const pct = Math.max(Number(ph.target_pct), Number(ph.ramp_to_pct ?? ph.target_pct));
+  return (pct * ftp) / 100;
+}
+
+/** Floor, plan and haptics problems of one rider's 1 Hz trace (at most 3 messages): every ERG row at
+ *  or above the 50 W floor and at or below its phase's planned watts (Siege never raises the load:
+ *  no directive of its own sets an ERG target, and the return from Overdrive comes back under the
+ *  plan), and no haptics. `phases`: the rider's plan phases (report.plans[peer].phases); `spans`:
+ *  the rider's phase spans (report.phases[peer]). In the first RETURN_PAD_S of a phase a row may
+ *  still carry the phase before's target (a client's row can name the new phase a write slot
+ *  before its target lands). */
+export function traceProblems(name, peer, rows, ftp, phases = [], spans = []) {
   const probs = [];
-  const oneWatt = 100 / Math.max(ftp, 1) + EPS;
   const add = (msg) => {
     if (probs.length < 3) probs.push(`${name}: peer ${peer} ${msg}`);
   };
   for (const row of rows) {
     const gt = Number(row.game_t ?? row.t);
-    const pct = Number(row.applied_pct);
     const w = row.applied_target_w === undefined ? NaN : Number(row.applied_target_w);
     if (row.mode === 'ERG' && w < FLOOR_W - EPS) add(`ERG at ${fmt(w)} W at ${fmt(gt)} s (below the ${FLOOR_W} W floor)`);
-    if (row.mode === 'ERG' && pct > 117 + oneWatt) add(`ERG at ${fmt(pct)}% FTP at ${fmt(gt)} s (max 117)`);
+    const idx = Number(row.phase);
+    let plan = plannedPeakW(phases, idx, ftp);
+    const span = (spans ?? []).find((sp) => sp.index === idx);
+    if (span && gt - Number(span.start) < RETURN_PAD_S - EPS && idx > 0) plan = Math.max(plan, plannedPeakW(phases, idx - 1, ftp));
+    const cap = Math.max(plan, FLOOR_W) + RETURN_TOL_W;
+    if (row.mode === 'ERG' && Number.isFinite(plan) && w > cap + EPS) add(`ERG at ${fmt(w)} W at ${fmt(gt)} s (above the plan's ${fmt(plan)} W)`);
     if (Number(row.haptic ?? 0) !== 0) add(`haptics at ${fmt(gt)} s (Siege sends none)`);
   }
   return probs;
 }
 
-/** Wave targets of every plan obey the offset clamps (<= 105 above 240 s, <= 117 otherwise, >= 50). */
+/** A shift's wave target at offset 0 (shifts.json), for planProblems. */
+export const BASE_WAVE_PCT = { vo2: 112, short: 95, sweetspot: 90, endurance: 70 };
+
+/** Every WORK wave of every plan is the shift's target plus the rider's offset (0 for bots and
+ *  without `--player-options`), never below 50%, and no plan carries warnings. */
 export function planProblems(name, report) {
   const probs = [];
+  const base = BASE_WAVE_PCT[report.content_id];
+  const opts = Array.isArray(report.args?.player_options) ? report.args.player_options : [];
   for (const [peer, plan] of Object.entries(report.plans ?? {})) {
+    const i = (report.slots ?? []).findIndex((s) => String(s.peer) === peer);
+    const slot = (report.slots ?? [])[i];
+    const off = slot && !slot.is_bot ? Number(opts[i]?.wave_offset ?? 0) : 0;
     for (const ph of plan.phases ?? []) {
       if (ph.kind !== 'WORK') continue;
-      const cap = Number(ph.duration_s) > 240 ? 105 : 117;
-      if (ph.target_pct > cap + EPS || ph.target_pct < 50 - EPS) probs.push(`${name}: peer ${peer} ${ph.label} at ${ph.target_pct}% (50..${cap})`);
+      if (ph.target_pct < 50 - EPS) probs.push(`${name}: peer ${peer} ${ph.label} at ${ph.target_pct}% (below 50)`);
+      else if (base !== undefined && Math.abs(ph.target_pct - Math.max(base + off, 50)) > EPS) {
+        probs.push(`${name}: peer ${peer} ${ph.label} at ${ph.target_pct}%, wanted ${Math.max(base + off, 50)}%`);
+      }
     }
   }
   for (const [peer, w] of Object.entries(report.plan_warnings ?? {})) {
@@ -395,7 +423,7 @@ export function planProblems(name, report) {
   return probs;
 }
 
-/** The wave offsets in `--player-options` give exactly these WORK targets (base + offset, clamped). */
+/** The wave offsets in `--player-options` give exactly these WORK targets (base + offset, >= 50). */
 export function offsetProblems(name, report) {
   const probs = [];
   const opts = report.args?.player_options;
@@ -405,8 +433,7 @@ export function offsetProblems(name, report) {
   (report.slots ?? []).forEach((s, i) => {
     if (s.is_bot) return;
     const off = Number(opts[i]?.wave_offset ?? 0);
-    const dur = (report.plans?.[String(s.peer)]?.phases ?? []).find((p) => p.kind === 'WORK')?.duration_s ?? 0;
-    const want = Math.min(Math.max(base + off, 50), dur > 240 ? 105 : 117);
+    const want = Math.max(base + off, 50);
     for (const ph of report.plans?.[String(s.peer)]?.phases ?? []) {
       if (ph.kind === 'WORK' && Math.abs(ph.target_pct - want) > 1e-6) probs.push(`${name}: peer ${s.peer} wave target ${ph.target_pct}%, wanted ${want}% (offset ${off})`);
     }
@@ -425,7 +452,7 @@ export function runProblems(name, r) {
   if ((r.directives_unmatched ?? []).length) probs.push(`${name}: ${r.directives_unmatched.length} applied records match no request`);
   for (const [peer, rows] of Object.entries(r.trace ?? {})) {
     const slot = (r.slots ?? []).find((s) => String(s.peer) === peer);
-    probs.push(...traceProblems(name, peer, rows, Number(slot?.ftp ?? 200)));
+    probs.push(...traceProblems(name, peer, rows, Number(slot?.ftp ?? 200), r.plans?.[peer]?.phases, r.phases?.[peer]));
   }
   if ((r.oversize_snapshots ?? 0) > 0) probs.push(`${name}: ${r.oversize_snapshots} snapshots over 16 KB`);
   if (Number(r.max_snapshot_bytes ?? 0) > MAX_SNAPSHOT_BYTES) probs.push(`${name}: largest snapshot ${r.max_snapshot_bytes} B (limit ${MAX_SNAPSHOT_BYTES})`);
@@ -434,7 +461,7 @@ export function runProblems(name, r) {
 }
 
 export function checkS5(reports) {
-  const title = 'directives clamped and exact, the 50 W floor, plans, laps, snapshots, every run complete';
+  const title = 'directives clamped and exact, the 50 W floor, never above the plan, plans, laps, snapshots, every run complete';
   const names = Object.keys(reports);
   if (names.length === 0) return skip('S5', title, 'no reports');
   const probs = [];

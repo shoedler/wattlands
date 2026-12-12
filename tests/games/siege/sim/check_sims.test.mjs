@@ -44,7 +44,7 @@ function planOf(content, offset = 0) {
       let target = 50;
       if (p.role === 'wave') {
         target = BASE_PCT[content];
-        if (p.kind === 'WORK') target = Math.min(Math.max(target + offset, 50), p.d > 240 ? 105 : 117);
+        if (p.kind === 'WORK') target = Math.max(target + offset, 50);
       }
       const ph = { kind: p.kind, mode: 'ERG', target_pct: target, duration_s: p.d, lap: true, label: `${p.role} ${p.n}` };
       if (p.role !== 'cooldown') ph.meta = { role: p.role, number: p.n };
@@ -264,15 +264,33 @@ test('S5 fails directives that are not exactly the Overdrive block', () => {
   assert.match(cs.checkS5({ r: report({ directives: [dropped] }) }).details.join('\n'), /dropped channels/);
 });
 
-test('S5 holds the floor, the 117% cap and no haptics against the trace', () => {
+test('S5 holds the floor, never goes above the plan and wants no haptics against the trace', () => {
+  // Phase 2 of short is wave 1 at 95% of 200 W: 190 W planned.
   const rows = (mutate) => ({
-    1: Array.from({ length: 400 }, (_, i) => mutate({ t: i, game_t: i, mode: 'ERG', applied_pct: 60, applied_target_w: 120, haptic: 0, phase: 0, clamped_by: [] }, i)),
+    1: Array.from({ length: 400 }, (_, i) => mutate({ t: i, game_t: i, mode: 'ERG', applied_pct: 60, applied_target_w: 120, haptic: 0, phase: 2, clamped_by: [] }, i)),
   });
   assert.equal(cs.checkS5({ r: report({ players: 1, trace: rows((x) => x) }) }).status, 'PASS');
   let d = cs.checkS5({ r: report({ players: 1, trace: rows((x, i) => (i === 100 ? { ...x, applied_target_w: 40 } : x)) }) }).details.join('\n');
   assert.match(d, /ERG at 40 W at 100 s \(below the 50 W floor\)/);
-  d = cs.checkS5({ r: report({ players: 1, trace: rows((x, i) => (i === 350 ? { ...x, applied_pct: 118 } : x)) }) }).details.join('\n');
-  assert.match(d, /max 117/);
+  assert.equal(cs.checkS5({ r: report({ players: 1, trace: rows((x) => ({ ...x, applied_target_w: 190, applied_pct: 95 })) }) }).status, 'PASS', 'exactly the plan');
+  d = cs.checkS5({ r: report({ players: 1, trace: rows((x, i) => (i === 350 ? { ...x, applied_target_w: 236, applied_pct: 118 } : x)) }) }).details.join('\n');
+  assert.match(d, /ERG at 236 W at 350 s \(above the plan's 190 W\)/);
+  // A break (phase 1, 50% = 100 W) at a wave's watts is above its plan too.
+  d = cs.checkS5({ r: report({ players: 1, trace: rows((x, i) => (i === 20 ? { ...x, phase: 1, applied_target_w: 190 } : x)) }) }).details.join('\n');
+  assert.match(d, /ERG at 190 W at 20 s \(above the plan's 100 W\)/);
+  // The floor is never "above the plan", even where the plan asks for less.
+  const low = report({ players: 1, trace: rows((x) => ({ ...x, phase: 1, applied_target_w: 50 })) });
+  low.slots[0].ftp = 80;
+  assert.equal(cs.checkS5({ r: low }).status, 'PASS');
+  // A client's row may name the new phase a write slot before the break's target lands: the first
+  // 2 s of a phase allow the phase before's target, never later.
+  const edge = (t) => {
+    const trace = { 1: Array.from({ length: 300 }, (_, k) => ({ t: 500 + k, game_t: 500 + k, mode: 'ERG', applied_pct: 95, applied_target_w: 190, haptic: 0, phase: 500 + k < 720 ? 2 : 3, clamped_by: [] })) };
+    for (const row of trace[1]) if (row.phase === 3 && row.game_t !== t) row.applied_target_w = 100;
+    return report({ players: 1, trace });
+  };
+  assert.equal(cs.checkS5({ r: edge(720) }).status, 'PASS', 'at the break\'s first second');
+  assert.match(cs.checkS5({ r: edge(722) }).details.join('\n'), /ERG at 190 W at 722 s \(above the plan's 100 W\)/);
   d = cs.checkS5({ r: report({ players: 1, trace: rows((x, i) => (i === 350 ? { ...x, haptic: 0.5 } : x)) }) }).details.join('\n');
   assert.match(d, /haptics/);
   // No warm-up any more: 70% (or SIM) in the first 300 s is fine.
@@ -298,7 +316,14 @@ test('S5 fails plan warnings, wrong laps, wrong offsets, big snapshots and runs 
   assert.match(cs.checkS5({ r: offs }).details.join('\n'), /peer 2 wave target 112%, wanted 102% \(offset -10\)/);
   const over = report({ content: 'short', players: 1 });
   over.plans['1'].phases[2].target_pct = 110;
-  assert.match(cs.checkS5({ r: over }).details.join('\n'), /50\.\.105/);
+  assert.match(cs.checkS5({ r: over }).details.join('\n'), /wave 1 at 110%, wanted 95%/);
+  const under = report({ content: 'short', players: 1 });
+  under.plans['1'].phases[2].target_pct = 45;
+  assert.match(cs.checkS5({ r: under }).details.join('\n'), /wave 1 at 45% \(below 50\)/);
+  // No cap: a long wave at +5 builds at base + 5 (sweetspot 95% over 900 s), and that passes.
+  const long = report({ content: 'sweetspot', offsets: [5], players: 1, playerOptions: [{ wave_offset: 5 }] });
+  assert.deepEqual(long.plans['1'].phases.filter((p) => p.kind === 'WORK').map((p) => p.target_pct), [95, 95]);
+  assert.equal(cs.checkS5({ r: long }).status, 'PASS');
 });
 
 // --- S6 --------------------------------------------------------------------------------------------------

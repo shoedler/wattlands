@@ -1,7 +1,7 @@
 extends GutTest
 ## SiegePlanBuilder (brief 2.3, 4): every content at FTP 80, 200 and 400, verified or not, at
 ## wave offsets -10, 0 and +5 passes the PlanValidator with no errors and no warnings, with
-## exactly the brief's phases, totals and BRIEF 4.6 checks; offsets clamp; bots ride 0.
+## exactly the brief's phases and totals; the offset lands uncapped (never below 50%); bots ride 0.
 
 const F := preload("res://tests/games/siege/siege_fakes.gd")
 const CONTENTS: Array[String] = ["short", "vo2", "sweetspot", "endurance", "drill"]
@@ -50,8 +50,7 @@ func _expected_wave_pct(id: String, offset: int) -> float:
 	var w: Array = WAVES[id]
 	if id == "drill":
 		return float(w[2])
-	var cap := 105.0 if float(w[1]) > 240.0 else 117.0
-	return minf(float(w[2]) + offset, cap)
+	return maxf(float(w[2]) + offset, 50.0)
 
 
 func test_the_shift_content_validates() -> void:
@@ -163,14 +162,19 @@ func test_bounds_of_every_target_at_every_offset() -> void:
 			var plan := SiegePlanBuilder.build(_shift(id), _slot(200, true, offset), id)
 			for i in plan.size():
 				var ph := plan.phase(i)
-				assert_between(ph.target_pct, 50.0, 117.0, "%s %d phase %d" % [id, offset, i])
+				assert_between(
+					ph.target_pct,
+					50.0,
+					117.0,
+					"%s %d phase %d: the shipped shifts" % [id, offset, i]
+				)
 				if ph.duration_s > 300.0:
 					assert_lte(ph.peak_pct(), 95.0, "%s: phases over 300 s stay <= 95%%" % id)
 				if str(ph.meta["role"]) == SiegeIds.ROLE_WAVE:
 					assert_gte(
 						ph.target_pct,
 						60.0,
-						"%s %d: every wave >= 60%% (rescue armed)" % [id, offset]
+						"%s %d: every wave >= 60%% (a wave is work)" % [id, offset]
 					)
 			if id == "short":
 				assert_lte(plan.phase(2).target_pct, 100.0, "short <= 100% at every offset")
@@ -178,18 +182,16 @@ func test_bounds_of_every_target_at_every_offset() -> void:
 				assert_lte(plan.phase(2).target_pct, 75.0, "endurance <= 75%")
 
 
-func test_vo2_offsets_clamp_at_117_and_its_breaks_reset_the_duration_limits() -> void:
+func test_vo2_offsets_land_as_they_are_and_every_wave_steps_from_a_break() -> void:
 	var plus := SiegePlanBuilder.build(_shift("vo2"), _slot(200, true, 5), "vo2")
 	var minus := SiegePlanBuilder.build(_shift("vo2"), _slot(200, true, -10), "vo2")
 	assert_eq(plus.phase(2).target_pct, 117.0)
 	assert_eq(minus.phase(2).target_pct, 102.0)
-	for i in plus.size():
+	for i in range(2, plus.size()):
 		var ph := plus.phase(i)
-		if ph.kind == Wl.RECOVERY and i > 1:
-			assert_gte(ph.duration_s, 120.0, "a break >= 120 s ...")
-			assert_lte(ph.target_pct, 90.0, "... at <= 90% resets both counters")
-		if ph.target_pct > 105.0:
-			assert_lte(ph.duration_s, 120.0, "above 105% for at most 120 s per wave")
+		if str(ph.meta["role"]) == SiegeIds.ROLE_WAVE:
+			assert_false(ph.has_ramp(), "wave %d: one step, no ramp into it" % i)
+			assert_eq(plus.phase(i - 1).target_pct, 50.0, "wave %d steps up from a 50%% break" % i)
 
 
 func test_the_drill_is_two_warmup_phases_with_no_offset() -> void:
@@ -234,16 +236,12 @@ func test_offset_comes_from_player_options_clamped_and_bots_ride_zero() -> void:
 	assert_eq(bot_plan.phase(2).target_pct, 95.0, "a bot's wave has no offset")
 
 
-func test_custom_wave_clamps_from_the_brief() -> void:
-	assert_eq(
-		SiegePlanBuilder.wave_target(105.0, 300.0, 5), 105.0, "300 s at 105% +5 builds at 105"
-	)
-	assert_eq(
-		SiegePlanBuilder.wave_target(115.0, 240.0, 5), 117.0, "240 s at 115% +5 builds at 117"
-	)
-	assert_eq(SiegePlanBuilder.wave_target(112.0, 241.0, 5), 105.0, "over 240 s: 105")
-	assert_eq(SiegePlanBuilder.wave_target(60.0, 600.0, -10), 50.0, "never below 50")
-	assert_eq(SiegePlanBuilder.wave_target(95.0, 300.0, -10), 85.0)
+func test_custom_wave_targets_take_the_offset_uncapped_but_never_below_50() -> void:
+	assert_eq(SiegePlanBuilder.wave_target(105.0, 5), 110.0, "a long wave at 105% +5 builds at 110")
+	assert_eq(SiegePlanBuilder.wave_target(115.0, 5), 120.0, "115% +5 builds at 120")
+	assert_eq(SiegePlanBuilder.wave_target(125.0, 5), 130.0, "no cap above")
+	assert_eq(SiegePlanBuilder.wave_target(60.0, -10), 50.0, "never below 50")
+	assert_eq(SiegePlanBuilder.wave_target(95.0, -10), 85.0)
 
 
 func test_every_slot_shares_the_phase_boundaries() -> void:
