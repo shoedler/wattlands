@@ -1,6 +1,6 @@
 extends GutTest
-## Review fixes in the view: retreating bodies keep walking, rescue makes the walkers stumble,
-## AFK paths go dark, and the arrow organ's fourth rack (upgrade 3) is counted.
+## Review fixes in the view: retreating bodies keep walking, wheels turn by watts alone (no
+## stumble: the trainer has no rescue), AFK paths go dark, and the arrow organ's fourth rack (upgrade 3) is counted.
 
 const F := preload("res://tests/games/siege/siege_fakes.gd")
 
@@ -37,18 +37,16 @@ func test_retreating_bodies_are_drawn() -> void:
 	assert_eq(v.crowd.drawn, 1, "a retreating spearman walks back")
 
 
-func test_rescue_makes_the_walkers_stumble() -> void:
+func test_wheels_at_the_same_watts_turn_alike_at_a_low_cadence_too() -> void:
 	var st := SiegeKit.state("short", 2, 0)
 	for r in st.riders:
 		r.p_eff_w = 200.0
-	st.rider_at(1).rescue = true
+	st.rider_at(1).cadence_rpm = 40.0
 	var v := _view(st, 2)
 	for _i in 12:
 		v.update(0.05)
-	assert_eq(v.stumbling[0], 0)
-	assert_eq(v.stumbling[1], 1, "a rider in rescue stumbles")
-	assert_true(v.machines.stumble[1])
-	assert_false(v.machines.stumble[0])
+	assert_gt(v.wheel_deg[0], 0.0)
+	assert_almost_eq(v.wheel_deg[1], v.wheel_deg[0], 1e-3, "nothing checks a slow rider's wheel")
 
 
 func test_afk_paths_go_dark() -> void:

@@ -53,7 +53,6 @@ var metas: Array[Dictionary] = []
 var history: SiegeSnapHistory = SiegeSnapHistory.new()
 
 var _limiter := SiegeIntentLimiter.new()
-var _rescue: Dictionary = {}
 var _afk: Dictionary = {}
 ## [[peer, record], ...] from ctx.events.directive_applied, not yet handled.
 var _applied: Array = []
@@ -105,9 +104,7 @@ func sim_step(dt: float, frame: InputFrame) -> void:
 		return
 	_publish_cadence_band()
 	var events: Array[Dictionary] = _drain_applied()
-	var inp := SiegeInputs.from_frame(
-		frame, ctx.players, plans, _collect_intents(frame), _rescue, _afk
-	)
+	var inp := SiegeInputs.from_frame(frame, ctx.players, plans, _collect_intents(frame), _afk)
 	events.append_array(SiegeRules.step(state, inp, dt))
 	events.append_array(_send_overdrive_requests())
 	for e in events:
@@ -136,12 +133,6 @@ func _publish_cadence_band() -> void:
 ## inside the host rules"), so the platform's per-tick call adds nothing.
 func autopilot_intents(_peer_id: int) -> Array:
 	return []
-
-
-func on_rescue(peer_id: int, active: bool) -> void:
-	_rescue[peer_id] = active
-	if active and peer_id == ctx.local_peer and ctx.is_authority():
-		_toast("SIEGE_TOAST_STAGGER")
 
 
 func on_afk(peer_id: int, afk: bool) -> void:
@@ -246,7 +237,6 @@ func apply_snapshot(snap: Dictionary) -> void:
 	if state == null:
 		return
 	var me := state.rider(ctx.local_peer)
-	var was_rescue := me != null and me.rescue
 	var was_afk := me != null and me.afk
 	SiegeSnapshot.apply(state, snap)
 	state.t = state.tick * Wl.SIM_DT
@@ -254,8 +244,6 @@ func apply_snapshot(snap: Dictionary) -> void:
 	history.push(state.tick * Wl.SIM_DT, state.enemies)
 	_refresh_prompts()
 	if me != null:
-		if me.rescue and not was_rescue:
-			_toast("SIEGE_TOAST_STAGGER")
 		if me.afk and not was_afk:
 			_toast("SIEGE_TOAST_AFK")
 		if _pred_target >= 0 and me.target == _pred_target:

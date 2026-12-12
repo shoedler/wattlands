@@ -372,23 +372,27 @@ func test_a_dropped_client_is_afk_until_it_reconnects() -> void:
 	_free(g)
 
 
-func test_rescue_and_afk_toast_the_rider_themselves() -> void:
+## There is no rescue: the platform never calls on_rescue, and Siege no longer overrides it (the
+## SDK's no-op stays). AFK toasts the rider themselves, on its edges.
+func test_afk_toasts_the_rider_themselves_and_rescue_says_nothing() -> void:
 	var host := _host()
-	host.on_rescue(2, true)
+	host.on_rescue(1, true)
+	assert_eq(K.toasts(host), [], "on_rescue is the SDK's no-op")
 	host.on_afk(2, true)
 	assert_eq(K.toasts(host), [], "the host does not speak for a remote rider")
-	host.on_rescue(1, true)
 	host.on_afk(1, true)
-	assert_eq(_keys(K.toasts(host)), ["SIEGE_TOAST_STAGGER", "SIEGE_TOAST_AFK"])
+	assert_eq(_keys(K.toasts(host)), ["SIEGE_TOAST_AFK"])
 	_free(host)
 	var client := _client(2)
 	var snap := SiegeSnapshot.encode(client.state)
+	assert_eq(int(snap["r"][1][SiegeSnapshotSchema.R_RESCUE]), 0, "the old column is always 0")
 	snap["r"][1][SiegeSnapshotSchema.R_RESCUE] = 1
 	client.apply_snapshot(snap)
+	assert_eq(K.toasts(client), [], "an older host's rescue flag is ignored")
 	client.apply_snapshot(snap)
 	snap["r"][1][SiegeSnapshotSchema.R_AFK] = 1
 	client.apply_snapshot(snap)
-	assert_eq(_keys(K.toasts(client)), ["SIEGE_TOAST_STAGGER", "SIEGE_TOAST_AFK"], "on the edges")
+	assert_eq(_keys(K.toasts(client)), ["SIEGE_TOAST_AFK"], "on the edge")
 	_free(client)
 
 

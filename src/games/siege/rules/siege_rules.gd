@@ -4,8 +4,8 @@ extends RefCounted
 ## its arguments (state.rng is the only randomness; no clock).
 ##
 ## step() order (SiegeOverdrive and the module rely on 2 and 4):
-##   1. tick, t; each rider's telemetry, rescue, afk and connected from inputs (slot order); a
-##      rescue or AFK that starts ends a running Overdrive (SiegeOverdrive.cancel).
+##   1. tick, t; each rider's telemetry, afk and connected from inputs (slot order); going AFK
+##      ends a running Overdrive (SiegeOverdrive.cancel).
 ##   2. A new phase index: close the old phase (the receipt of a break is bought, in the order
 ##      the items were added; wave_end for a wave; drop the queue; enemies
 ##      retreat; projectiles in flight are dropped; SiegeOverdrive.cancel(END_PHASE) for running
@@ -53,18 +53,17 @@ static func step(state: SiegeState, inputs: SiegeInputs, dt: float) -> Array[Dic
 	return events
 
 
-## A slot's planned P_eff in watts at `pct` % FTP (brief 2.4): pct x FTP x u x r, with u = 0.85
-## while unverified and r = 250 / FTP (FAIR_FTP), 1 (RAW) or the rider's latest P_eff / power
-## (WKG). No weight is ever read.
+## A slot's planned P_eff in watts at `pct` % FTP (brief 2.4): pct x FTP x r, with r = 250 / FTP
+## (FAIR_FTP), 1 (RAW) or the rider's latest P_eff / power (WKG). No weight is ever read. An
+## unverified FTP counts as given: the trainer applies the plan's watts to it unchanged.
 static func planned_p_eff_w(state: SiegeState, r: SiegeRiderState, pct: float) -> float:
-	var u := 1.0 if r.ftp_verified else state.content.num("unverified_factor", 0.85)
 	var rf := 1.0
 	match state.scaling_mode:
 		Wl.FAIR_FTP:
 			rf = state.content.num("ref_w", 250.0) / maxf(r.ftp, 1.0)
 		Wl.WKG:
 			rf = r.r_wkg
-	return pct / 100.0 * r.ftp * u * rf
+	return pct / 100.0 * r.ftp * rf
 
 
 ## The wave's threat budget B (brief 2.4): c_budget x sum(planned P_eff / 250 W) x (wave_s - 60)
@@ -104,26 +103,18 @@ static func budget_factor(content: SiegeContent) -> float:
 	return float(f) if (f is float or f is int) and float(f) > 0.0 else 1.0
 
 
-## Step 1: telemetry and safety flags.
+## Step 1: telemetry and the AFK flag.
 static func _sync(state: SiegeState, inputs: SiegeInputs, events: Array[Dictionary]) -> void:
 	var min_w := state.content.num("wkg_min_power_w", 50.0)
 	for inp in inputs.riders:
 		var r := state.rider(inp.peer)
 		if r == null:
 			continue
-		if (
-			r.od_state == SiegeIds.OD_ACTIVE
-			and ((inp.rescue and not r.rescue) or (inp.afk and not r.afk))
-		):
-			events.append_array(
-				SiegeOverdrive.cancel(
-					state, r, SiegeOverdrive.END_RESCUE if inp.rescue else SiegeOverdrive.END_AFK
-				)
-			)
+		if r.od_state == SiegeIds.OD_ACTIVE and inp.afk and not r.afk:
+			events.append_array(SiegeOverdrive.cancel(state, r, SiegeOverdrive.END_AFK))
 		r.p_eff_w = inp.p_eff_w
 		r.raw_w = inp.power_w
 		r.cadence_rpm = inp.cadence_rpm
-		r.rescue = inp.rescue
 		r.afk = inp.afk
 		r.connected = inp.connected
 		if inp.power_w >= min_w and inp.power_w > 0.0:

@@ -173,11 +173,11 @@ func test_a_card_has_watts_percent_and_the_station_from_the_state() -> void:
 	assert_eq(c["icon"], "tar")
 
 
-func test_marks_rescue_chip_afk_and_overdrive() -> void:
+func test_marks_afk_and_overdrive_and_a_low_cadence_shows_no_mark() -> void:
 	var g := _g()
 	var cards := SiegeHudModel.crew_cards(g, {})
-	assert_eq(cards[0]["mark"].to_upper(), "RESCUE", "the fixture's slot 1")
-	assert_eq(cards[0]["mark_kind"], "alarm")
+	assert_eq(cards[0]["mark"], "", "the fixture's slot 1 at 41 rpm: no rescue, no chip")
+	assert_eq(cards[0]["mark_kind"], "", "its lamp shows")
 	var r := g.state.rider_at(2)
 	r.afk = true
 	var c: Dictionary = SiegeHudModel.crew_cards(g, {})[1]
@@ -380,18 +380,15 @@ func test_overdrive_closed_says_why() -> void:
 	var r := g.state.rider(1)
 	r.od_state = SiegeIds.OD_READY
 	r.od_prompt = false
-	r.rescue = false
 	r.raw_w = 220.0
 	r.cadence_rpm = 90.0
 	var face := SiegeHudModel.overdrive_face(g)
 	assert_eq(face["mode"], SiegeHudModel.OD_READY)
 	assert_true(face["enabled"], "ready in a WORK wave")
 	assert_eq(face["sub"].to_upper(), "PRESS TO START")
-	r.rescue = true
-	face = SiegeHudModel.overdrive_face(g)
-	assert_false(face["enabled"], "never in rescue")
-	assert_eq(face["sub"].to_upper(), "NOT IN RESCUE")
-	r.rescue = false
+	r.cadence_rpm = 45.0
+	assert_true(SiegeHudModel.overdrive_face(g)["enabled"], "a low cadence closes nothing")
+	r.cadence_rpm = 90.0
 	r.afk = true
 	assert_eq(SiegeHudModel.overdrive_face(g)["sub"].to_upper(), "NOT WHILE AFK")
 	r.afk = false
@@ -417,7 +414,6 @@ func test_pressing_the_plate_sends_overdrive_only_when_enabled() -> void:
 	var r := g.state.rider(1)
 	r.od_state = SiegeIds.OD_READY
 	r.od_prompt = true
-	r.rescue = false
 	var ctl := _column(g)
 	var inside := (Vector2(ctl.od_rect.position) + Vector2(10, 10)) * ctl.u()
 	assert_true(ctl._has_point(inside), "the plate takes the mouse")

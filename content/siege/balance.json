@@ -6,7 +6,6 @@
   "bounty_scale": 0.115,
   "c_budget": 50,
   "budget_ref_w": 250,
-  "unverified_factor": 0.85,
   "wkg_min_power_w": 50,
   "mine": {
     "gold_per_kj": 1.0,

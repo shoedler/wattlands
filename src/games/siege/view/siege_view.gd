@@ -55,8 +55,6 @@ var walk_phase := PackedFloat32Array([0, 0, 0, 0])
 var cranks: Array[CrankClock] = [
 	CrankClock.new(), CrankClock.new(), CrankClock.new(), CrankClock.new()
 ]
-## Per slot: 1 while the rider is in rescue (the walkers stumble, brief 2.4).
-var stumbling := PackedInt32Array([0, 0, 0, 0])
 var mine_phase: float = 0.0
 var pump_phase: float = 0.0
 ## Seconds since the march home began (negative: not marching).
@@ -190,15 +188,8 @@ func _update_wheels(delta: float) -> void:
 	for slot in 4:
 		var r := state.rider_at(slot)
 		var p := r.p_eff_w if r != null else 0.0
-		var stag := r != null and r.rescue
-		stumbling[slot] = 1 if stag else 0
-		var dip := SiegeViewMath.stumble_dip(clock_s + slot * 0.23) if stag else 0.0
-		# a stumble checks the wheel for a moment
-		var check := 1.0 - 0.7 * dip
-		var turn := SiegeViewMath.wheel_deg_per_s(p, r_m) * check
+		var turn := SiegeViewMath.wheel_deg_per_s(p, r_m)
 		wheel_deg[slot] = fposmod(wheel_deg[slot] + turn * delta, 360.0)
-		machines.stumble[slot] = stag
-		machines.stumble_dip[slot] = dip
 		walker_count[slot] = SiegeViewMath.walkers_for(p, walker_count[slot]) if r != null else 0
 		cranks[slot].advance(r.cadence_rpm if r != null else 0.0, delta)
 		walk_phase[slot] = cranks[slot].revs

@@ -27,7 +27,6 @@ func _plain(index: int = 4, elapsed_s: float = 105.0) -> SiegeGame:
 	var r := g.state.rider(1)
 	r.od_state = SiegeIds.OD_READY
 	r.od_s = 0.0
-	r.rescue = false
 	return g
 
 
@@ -92,24 +91,25 @@ func test_without_a_target_the_caption_says_so() -> void:
 	assert_eq(f["band"], Vector2.ZERO)
 
 
-func test_rescue_shows_the_applied_target_and_its_caption() -> void:
+## No rescue: a sagging cadence keeps the wave's target, the band caption and the next line; a
+## rescue flag in old telemetry changes nothing.
+func test_a_low_cadence_keeps_the_target_and_names_the_band() -> void:
 	var g := _plain()
-	var c := K.cockpit(4.0, 104.0, 58.0, 100)
-	var x := K.tm(4.1, 104.0, 58.0, 100)
+	var c := K.cockpit(4.0, 190.0, 58.0, 190)
+	var x := K.tm(4.1, 190.0, 58.0, 190)
 	x.rescue = true
 	c.feed(x)
 	var f := c.face(g)
-	assert_eq(f["target_cap"].to_upper(), "RESCUE 100 W")
-	assert_eq(f["cad_cap"].to_upper(), "RPM 70+")
-	assert_eq(f["line"].to_upper(), "RESCUE: SPIN 70+")
+	assert_eq(f["target_cap"].to_upper(), "TARGET 190 W")
+	assert_eq(f["cad_cap"].to_upper(), "RPM 80-100")
+	assert_eq(f["line"].to_upper(), "CADENCE LOW: SPIN 80-100")
+	assert_eq(f["line_kind"], SiegeCockpitModel.LINE_LOW)
 	assert_true(f["line_alarm"])
 	assert_true(f["cad_low"], "under 70 the cadence sits on the chip")
-	assert_eq(f["next"].to_upper(), "THEN: RAMP BACK TO 190 W")
-	var up := K.tm(4.2, 104.0, 75.0, 100)
-	up.rescue = true
-	c.feed(up)
-	assert_false(c.face(g)["cad_low"], "70+ is met, the line stays till rescue ends")
-	assert_eq(c.face(g)["line_kind"], SiegeCockpitModel.LINE_RESCUE)
+	assert_string_starts_with(f["next"].to_upper(), "NEXT: ")
+	K.ride(c, 4.15, 6.0, 190.0, 75.0, 190)
+	assert_false(c.face(g)["cad_low"], "back over 72: the hint clears")
+	assert_eq(c.face(g)["line_kind"], SiegeCockpitModel.LINE_SPIN)
 
 
 func test_stale_power_shows_dashes_not_zero() -> void:
@@ -254,12 +254,11 @@ func test_a_dead_link_says_the_same() -> void:
 	assert_eq(f["target_cap"].to_upper(), "TARGET --")
 
 
-func test_no_data_wins_over_rescue_and_the_sprint() -> void:
+func test_no_data_wins_over_the_sprint() -> void:
 	var g := _plain()
 	_od(g, 20.0)
 	var c := K.cockpit()
 	var x := _silent(4.1, false)
-	x.rescue = true
 	c.feed(x)
 	var f := c.face(g)
 	assert_eq(f["line_kind"], SiegeCockpitModel.LINE_NO_DATA)
@@ -347,11 +346,11 @@ func test_a_step_down_gets_no_load_up_line() -> void:
 	assert_false(f["clock_soon"])
 
 
-func test_low_cadence_goes_on_a_chip_while_rescue_is_armed() -> void:
+func test_low_cadence_goes_on_a_chip_at_a_wave_target() -> void:
 	var g := _plain()
 	var c := K.cockpit(4.0, 190.0, 62.0, 190)
 	var f := c.face(g)
-	assert_eq(f["line"].to_upper(), "SPIN UP: RESCUE AT 45")
+	assert_eq(f["line"].to_upper(), "CADENCE LOW: SPIN 80-100")
 	assert_true(f["line_alarm"])
 	assert_true(f["cad_low"])
 
@@ -359,20 +358,22 @@ func test_low_cadence_goes_on_a_chip_while_rescue_is_armed() -> void:
 func test_low_cadence_in_a_break_raises_no_alarm() -> void:
 	var g := _plain(1, 10.0)
 	var f := K.cockpit(4.0, 100.0, 50.0, 100).face(g)
-	assert_eq(f["line_kind"], SiegeCockpitModel.LINE_SPIN, "50% FTP: rescue is not armed")
+	assert_eq(f["line_kind"], SiegeCockpitModel.LINE_SPIN, "50% FTP: the hint is not armed")
 	assert_false(f["cad_low"])
 	assert_false(f["line_alarm"])
 
 
-func test_coasting_says_pedal_and_wins_over_rescue() -> void:
+## Coasting no longer drops the load: the line says the wheel stopped, and the target stays the
+## wave's.
+func test_coasting_says_pedal_and_keeps_the_target() -> void:
 	var g := _plain()
 	var c := K.cockpit()
-	var x := K.tm(4.1, 0.0, 0.0, 60)
+	var x := K.tm(4.1, 0.0, 0.0, 190)
 	x.coasting = true
-	x.rescue = true
 	c.feed(x)
 	var f := c.face(g)
-	assert_eq(f["line"].to_upper(), "PEDAL: LOAD DROPPED")
+	assert_eq(f["line"].to_upper(), "PEDAL: YOUR WHEEL STOPPED")
+	assert_eq(f["target_cap"].to_upper(), "TARGET 190 W")
 	assert_true(f["line_alarm"])
 
 
@@ -504,7 +505,7 @@ func test_mock_alarm() -> void:
 	assert_eq(f["pct_text"], "95%")
 	assert_true(f["cad_low"])
 	assert_eq(f["hr_text"], "--", "the sensor dropped")
-	assert_eq(f["line"].to_upper(), "SPIN UP: RESCUE AT 45")
+	assert_eq(f["line"].to_upper(), "CADENCE LOW: SPIN 80-100")
 	assert_true(f["line_alarm"])
 	assert_eq(f["next"].to_upper(), "NEXT: COOL-DOWN, 3:00 AT 100 W")
 	assert_eq(f["wbal_text"], "34%")
@@ -557,7 +558,6 @@ func test_the_control_draws_every_state_without_an_error() -> void:
 	assert_gt(ctl.draws, 0)
 	assert_eq(ctl.plate_w(), SiegeHudCockpit.WIDE)
 	var low := K.tm(2.0, 0.0, 0.0, 60)
-	low.rescue = true
 	low.cadence_age_s = 4.0
 	ctl.set_telemetry(low)
 	_od(g, 10.0)

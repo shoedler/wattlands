@@ -26,7 +26,7 @@ static func encode(state: SiegeState) -> Dictionary:
 					roundi(rd.p_eff_w),
 					roundi(rd.raw_w),
 					roundi(rd.cadence_rpm),
-					int(rd.rescue),
+					0,  # R_RESCUE: always 0, the column holds the row's layout
 					int(rd.afk),
 					int(rd.connected),
 					int(rd.shop_fallback),
@@ -223,7 +223,6 @@ static func _riders(state: SiegeState, rows: Variant) -> void:
 		rd.p_eff_w = float(WireRead.int_of(row[SiegeSnapshotSchema.R_P_EFF_W]))
 		rd.raw_w = float(WireRead.int_of(row[SiegeSnapshotSchema.R_RAW_W]))
 		rd.cadence_rpm = float(WireRead.int_of(row[SiegeSnapshotSchema.R_CADENCE]))
-		rd.rescue = WireRead.int_of(row[SiegeSnapshotSchema.R_RESCUE]) != 0
 		rd.afk = WireRead.int_of(row[SiegeSnapshotSchema.R_AFK]) != 0
 		if (row as Array).size() >= SiegeSnapshotSchema.R_LEN:
 			rd.connected = WireRead.int_of(row[SiegeSnapshotSchema.R_CONNECTED]) != 0

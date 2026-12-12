@@ -336,8 +336,15 @@ func test_wave_fields_are_checked() -> void:
 
 func test_shift_rules_are_checked() -> void:
 	var files := _files()
-	files["shifts"]["short"]["phases"][0]["target_pct"] = 130
-	assert_true(str(SiegeContent.from_dicts(files, "short").errors).contains("50..117"))
+	files["shifts"]["short"]["phases"][2]["target_pct"] = 130
+	assert_eq(
+		SiegeContent.from_dicts(files, "short").errors, [] as Array[String], "130% is a shift"
+	)
+	files["shifts"]["short"]["phases"][0]["target_pct"] = 950
+	assert_true(str(SiegeContent.from_dicts(files, "short").errors).contains("50..200"))
+	files = _files()
+	files["shifts"]["short"]["phases"][1]["target_pct"] = 40
+	assert_true(str(SiegeContent.from_dicts(files, "short").errors).contains("50..200"))
 	files = _files()
 	files["shifts"]["short"]["phases"][2]["role"] = "dance"
 	assert_true(str(SiegeContent.from_dicts(files, "short").errors).contains("role dance"))

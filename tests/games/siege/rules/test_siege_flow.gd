@@ -167,15 +167,6 @@ func test_overdrive_is_refused_with_less_than_30_s_left() -> void:
 	assert_eq(_rig.rider(1).od_state, SiegeIds.OD_READY)
 
 
-func test_overdrive_is_refused_in_rescue() -> void:
-	_rig = SiegeRig.new("short", 1)
-	_rig.rescue[1] = true
-	_rig.enter(2, 10.0)
-	_od()
-	assert_eq(_rig.rider(1).od_state, SiegeIds.OD_READY)
-	assert_false(_rig.rider(1).od_prompt)
-
-
 func test_overdrive_is_refused_while_afk_for_bots_and_for_auto_intents() -> void:
 	_rig = SiegeRig.new("short", 1, 1)
 	_rig.afk[1] = true
@@ -235,20 +226,16 @@ func test_overdrive_ends_at_the_phase_change_with_the_normal_cooldown() -> void:
 	assert_eq(ev[-1]["why"], SiegeOverdrive.END_PHASE)
 
 
-func test_rescue_or_afk_starting_ends_a_running_overdrive() -> void:
-	for flag in ["rescue", "afk"]:
-		_rig = SiegeRig.new("short", 1)
-		_rig.enter(2, 10.0)
-		_od()
-		SiegeOverdrive.on_request_result(_rig.state, 1, true, 5, "")
-		assert_eq(_rig.rider(1).od_state, SiegeIds.OD_ACTIVE)
-		if flag == "rescue":
-			_rig.rescue[1] = true
-		else:
-			_rig.afk[1] = true
-		_rig.step()
-		assert_eq(_rig.rider(1).od_state, SiegeIds.OD_COOLDOWN, flag)
-		assert_eq(_rig.of_type(SiegeIds.EV_OVERDRIVE)[-1]["why"], flag)
+func test_going_afk_ends_a_running_overdrive() -> void:
+	_rig = SiegeRig.new("short", 1)
+	_rig.enter(2, 10.0)
+	_od()
+	SiegeOverdrive.on_request_result(_rig.state, 1, true, 5, "")
+	assert_eq(_rig.rider(1).od_state, SiegeIds.OD_ACTIVE)
+	_rig.afk[1] = true
+	_rig.step()
+	assert_eq(_rig.rider(1).od_state, SiegeIds.OD_COOLDOWN)
+	assert_eq(_rig.of_type(SiegeIds.EV_OVERDRIVE)[-1]["why"], SiegeOverdrive.END_AFK)
 
 
 func test_overdrive_doubles_station_output_through_the_rules() -> void:
