@@ -1349,9 +1349,11 @@ export function floorResetCommit(entries) {
  * Per-file test counts at the merge base and at HEAD. `baseFiles`, `headFiles`: {path: source}. Only what
  * GUT collects counts (isGutFile), so renaming a file out of test_*.gd loses its tests here too.
  * `trailers`: parseTestRemovals. `revertOnly`: every commit in the range is the revert of a merge
- * (SPEC_GATES 3), which still answers to the floor. Returns { problems, notes }.
+ * (SPEC_GATES 3), which still answers to the floor. `floorReset`: {reason, floor} when a commit in the
+ * range lowers the floor with a Floor-Reset trailer; the total may then fall, but not below that floor.
+ * Returns { problems, notes }.
  */
-export function checkTestCounts({ baseFiles, headFiles, trailers = [], revertOnly = false }) {
+export function checkTestCounts({ baseFiles, headFiles, trailers = [], revertOnly = false, floorReset = null }) {
   const problems = [];
   const notes = [];
   const area = new Map();
@@ -1380,7 +1382,9 @@ export function checkTestCounts({ baseFiles, headFiles, trailers = [], revertOnl
   }
   if (headTotal < baseTotal) {
     if (revertOnly) notes.push(`tests: the total fell ${baseTotal} -> ${headTotal} in a merge revert; the floor still applies`);
-    else problems.push(`tests: the total fell ${baseTotal} -> ${headTotal}`);
+    else if (floorReset !== null && Number.isInteger(floorReset.floor) && headTotal >= floorReset.floor) {
+      notes.push(`tests: the total fell ${baseTotal} -> ${headTotal}, within Floor-Reset ${floorReset.floor}: ${floorReset.reason}`);
+    } else problems.push(`tests: the total fell ${baseTotal} -> ${headTotal}`);
   }
   for (const a of [...area.keys()].sort()) {
     const c = area.get(a);
