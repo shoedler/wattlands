@@ -233,6 +233,7 @@ func test_services_without_characteristic_lists_read_everything_standard() -> vo
 	assert_true(_client.is_ready())
 	assert_has(_fake.ops, "read 2ad8")
 	assert_has(_fake.ops, "read 2ad6")
+	assert_has(_fake.ops, "read 2ad5")
 	assert_does_not_have(_fake.ops, "read 2a29", "no Device Information service offered")
 
 
@@ -277,6 +278,80 @@ func test_read_power_range_is_used() -> void:
 	_client.begin()
 	_pump(1.0)
 	assert_eq(_client.power_range(), {"min_w": -100, "max_w": 2000, "step_w": 5})
+
+
+# --- Supported Inclination Range (0x2AD5, BRIEF 4.6 rule 2) ---------------------------
+
+
+func test_no_inclination_range_offered_reports_none() -> void:
+	_make()
+	_client.begin()
+	_pump(1.0)
+	assert_true(_client.is_ready())
+	assert_does_not_have(_fake.ops, "read 2ad5", "the KICKR double doesn't offer 0x2AD5")
+	assert_eq(_client.inclination_range(), {}, "no range: the encoding range limits grade")
+
+
+func test_read_inclination_range_is_used() -> void:
+	_make()
+	_fake.with_inclination_range()
+	_client.begin()
+	_pump(1.0)
+	assert_true(_client.is_ready())
+	var reads: Array[String] = []
+	for op in _fake.ops:
+		if op.begins_with("read 2ad"):
+			reads.append(op)
+	assert_eq(
+		reads,
+		["read 2ad8", "read 2ad6", "read 2ad5"] as Array[String],
+		"read once, after the other ranges and before subscribing"
+	)
+	assert_lt(_fake.ops.find("read 2ad5"), _fake.ops.find("subscribe 2ad2"))
+	var ir := _client.inclination_range()
+	assert_eq(ir.keys().size(), 3)
+	assert_almost_eq(float(ir["min_pct"]), -10.0, 1e-9)
+	assert_almost_eq(float(ir["max_pct"]), 20.0, 1e-9)
+	assert_almost_eq(float(ir["step_pct"]), 0.5, 1e-9)
+	ir["max_pct"] = 99.0
+	assert_almost_eq(float(_client.inclination_range()["max_pct"]), 20.0, 1e-9, "a copy")
+
+
+func test_unreadable_inclination_range_reports_none() -> void:
+	_make()
+	_fake.with_inclination_range()
+	_fake.unreadable = ["2ad5"] as Array[String]
+	_client.begin()
+	_pump(7.0)
+	assert_true(_client.is_ready(), "the range is optional")
+	assert_eq(_fake.ops.count("read 2ad5"), 3, "first read plus two retries")
+	assert_eq(_client.inclination_range(), {})
+	assert_push_warning("inclination_range")
+
+
+func test_malformed_inclination_range_reports_none() -> void:
+	_make()
+	_fake.with_inclination_range("9cffc80005")
+	_client.begin()
+	_pump(1.0)
+	assert_true(_client.is_ready())
+	assert_eq(_client.inclination_range(), {})
+	assert_push_error("malformed inclination range")
+	assert_push_warning("inclination_range unreadable")
+
+
+func test_inclination_range_is_read_under_the_hardware_lock() -> void:
+	_set_lock_env("1")
+	_make(false)
+	_fake.with_inclination_range("c9ff7d000100")
+	_client.begin()
+	_pump(1.0)
+	assert_true(_client.is_read_only())
+	assert_has(_fake.ops, "read 2ad5", "a read is not a control write")
+	assert_eq(_writes().size(), 0, "nothing was written")
+	assert_almost_eq(float(_client.inclination_range()["min_pct"]), -5.5, 1e-9)
+	assert_almost_eq(float(_client.inclination_range()["max_pct"]), 12.5, 1e-9)
+	assert_push_warning("hardware control locked")
 
 
 # --- control-point queue --------------------------------------------------------------

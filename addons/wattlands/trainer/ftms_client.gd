@@ -4,7 +4,7 @@ extends Node
 ## control-point queue and parsing. Owned by trainer-core; public API frozen after W0.
 ##
 ## begin() runs the 4.4 flow once the transport is connected: discover services, read
-## Feature (0x2ACC) and the ranges (0x2AD6, 0x2AD8), subscribe to Indoor Bike Data (0x2AD2)
+## Feature (0x2ACC) and the ranges (0x2AD8, 0x2AD6, 0x2AD5), subscribe to Indoor Bike Data (0x2AD2)
 ## and Machine Status (0x2ADA), enable indications on the Control Point (0x2AD9) FIRST,
 ## Request Control (0x00), set SIM flat (grade 0), then emit client_ready. Control-point writes are
 ## serialized: one in flight, 2 s timeout, two retries.
@@ -19,7 +19,10 @@ extends Node
 ## - Service discovery that has not answered after DISCOVER_TIMEOUT_S fails the flow.
 ## - Reads go one at a time (Feature is required; the ranges and Device Information 0x180A are
 ##   optional and keep their defaults when missing); each has the control point's 2 s timeout
-##   and two retries.
+##   and two retries. The Supported Inclination Range (0x2AD5) has no default: a trainer that
+##   doesn't offer it, or whose read fails, reports none, and the governor then limits SIM grade
+##   only by the FTMS encoding range (BRIEF 4.6 rule 2). Reading it is not a control write, so
+##   it runs under the hardware lock like the other reads.
 ## - After subscribing, the flow waits SUBSCRIBE_SETTLE_S (the transport has no subscribe ack)
 ##   before Request Control.
 ## - Under the hardware lock the flow stops after subscribing: state read_only, a
@@ -100,6 +103,8 @@ var _detail: String = ""
 var _features: Dictionary = {"machine": 0, "target": 0}
 var _power_range: Dictionary = {"min_w": 0, "max_w": 1800, "step_w": 1}
 var _resistance_range: Dictionary = {"min": 0.0, "max": 100.0, "step": 0.1}
+## {} until a Supported Inclination Range (0x2AD5) read succeeds.
+var _inclination_range: Dictionary = {}
 var _device_info: Dictionary = {}
 ## Expanded service uuid -> Array of expanded characteristic uuids ([] when unknown).
 var _services: Dictionary = {}
@@ -193,6 +198,12 @@ func power_range() -> Dictionary:
 ## {"min", "max", "step"} resistance level range (0.1 units).
 func resistance_range() -> Dictionary:
 	return _resistance_range.duplicate()
+
+
+## Supported Inclination Range (0x2AD5) in %: {"min_pct", "max_pct", "step_pct"}, or {} when the
+## trainer reports none (not offered, unreadable or malformed).
+func inclination_range() -> Dictionary:
+	return _inclination_range.duplicate()
 
 
 # --- Added in W1 ----------------------------------------------------------------------
@@ -401,6 +412,15 @@ func _on_services_discovered(services: Array) -> void:
 				"required": false
 			}
 		)
+	if _has_char(ftms, FtmsCodec.CHAR_INCLINATION_RANGE):
+		_read_queue.append(
+			{
+				"service": ftms,
+				"char": FtmsCodec.CHAR_INCLINATION_RANGE,
+				"key": "inclination_range",
+				"required": false
+			}
+		)
 	var dis := FtmsCodec.SERVICE_DEVICE_INFO
 	var dis_chars: Dictionary = FtmsCodec.DEVICE_INFO_CHARS
 	for key: String in dis_chars.keys():
@@ -449,6 +469,11 @@ func _on_characteristic_read(char_uuid: String, data: PackedByteArray) -> void:
 		ok = not rr.is_empty()
 		if ok:
 			_resistance_range = rr
+	elif key == "inclination_range":
+		var ir := FtmsCodec.parse_inclination_range(data)
+		ok = not ir.is_empty()
+		if ok:
+			_inclination_range = ir
 	elif key.begins_with("dis:"):
 		_device_info[key.substr(4)] = data.get_string_from_utf8().strip_edges()
 	if not ok:
