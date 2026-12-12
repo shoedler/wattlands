@@ -18,13 +18,13 @@ static func step(
 	for st in state.stations:
 		var ri: TankRiderInput = inputs.rider(st.peer) if st.slot >= 0 else null
 		if st is TankDynamoState:
-			_dynamo(state, aux, st as TankDynamoState, ri, dt)
+			_dynamo(state, aux, st as TankDynamoState, dt)
 		elif st is TankSteamState:
 			_steam(state, aux, st as TankSteamState, ri, dt, events)
 		elif st is TankArcState:
-			_arc(state, aux, st as TankArcState, ri)
+			_arc(state, aux, st as TankArcState)
 		elif st is TankRepairState:
-			_repair(state, st as TankRepairState, ri, dt)
+			_repair(state, st as TankRepairState, dt)
 
 
 # --- Helpers -------------------------------------------------------------------------------------
@@ -97,13 +97,6 @@ static func by_bank(state: TankState, pair: Array) -> float:
 	return lerpf(float(pair[0]), float(pair[1]), bank_frac(state))
 
 
-## True while a present rider is in a rescue hold. A rider on reserve (AFK or dropped) is not: the
-## station runs on reserve under Autopilot and keeps its plan (brief 2.2), whatever rescue flag
-## was left over from before the rider stopped pedaling.
-static func in_rescue(ri: TankRiderInput) -> bool:
-	return ri != null and ri.rescue and not ri.on_reserve()
-
-
 ## The sprint rule of the rider behind `ri` (null for an unknown peer).
 static func rider_rule(state: TankState, ri: TankRiderInput) -> SprintRule:
 	var r := state.rider(ri.peer)
@@ -117,14 +110,11 @@ static func rider_rule(state: TankState, ri: TankRiderInput) -> SprintRule:
 
 ## The Gun's capacitor bank: charges on its rider's P_eff in band, the stabilizer drains it while an
 ## enemy is in range; full in the hangar, the roll-out and the depot. An empty Gun seat leaves it as it is.
-static func _dynamo(
-	state: TankState, aux: TankAux, st: TankDynamoState, ri: TankRiderInput, dt: float
-) -> void:
+static func _dynamo(state: TankState, aux: TankAux, st: TankDynamoState, dt: float) -> void:
 	var c := state.content
 	var manned := st.slot >= 0
 	st.stabilizing = manned and aux.enemy_in_range and not state.all_afk
-	st.stalled = in_rescue(ri) and not state.all_afk
-	if not manned or state.all_afk or st.stalled:
+	if not manned or state.all_afk:
 		return
 	if (
 		state.seg.seg == TankIds.SEG_DEPOT
@@ -154,14 +144,13 @@ static func stabilizer_per_s(state: TankState) -> float:
 # --- Lights (arc generator) ----------------------------------------------------------------------
 
 
-## The Lights seat (brief 2.4, v3): a rescue stalls it (the searchlights dim: "Arc generator
-## stalled"); the searchlights are lit while its rider is in band (ERG: power >= 95% of the applied
-## target and cadence >= 60), which never holds on reserve, in rescue or with the seat empty. Its
+## The Lights seat (brief 2.4, v3): the searchlights are lit while its rider is in band (ERG:
+## power >= 95% of the applied target and cadence >= 60), which never holds on reserve or with the
+## seat empty. Its
 ## load (`duty`, the director's ERG pattern 65 + 15 x duty) is the share of the last 10 s an enemy
 ## stood in range (the searchlights trained on it).
-static func _arc(state: TankState, aux: TankAux, st: TankArcState, ri: TankRiderInput) -> void:
-	st.stalled = in_rescue(ri) and not state.all_afk
-	st.lit = st.slot >= 0 and st.in_band and not st.stalled and not st.reserve and not state.all_afk
+static func _arc(state: TankState, aux: TankAux, st: TankArcState) -> void:
+	st.lit = st.slot >= 0 and st.in_band and not st.reserve and not state.all_afk
 	st.note_fire(state.tick, aux.enemy_in_range and st.slot >= 0)
 
 
@@ -169,19 +158,12 @@ static func _arc(state: TankState, aux: TankAux, st: TankArcState, ri: TankRider
 
 
 ## The Repairs seat (v4): its rider's P_eff in band rebuilds tanks.json repair.hp_per_kj HP per kJ x
-## difficulty.repair, only below the hull's maximum, never on reserve, in rescue, in a breakdown or
+## difficulty.repair, only below the hull's maximum, never on reserve, in a breakdown or
 ## under tow. `duty`, the director's load, is the share of the last 10 s the seat had a hull to mend.
-static func _repair(state: TankState, st: TankRepairState, ri: TankRiderInput, dt: float) -> void:
+static func _repair(state: TankState, st: TankRepairState, dt: float) -> void:
 	var hull := state.hull
 	var below := hull.hp < hull.hp_max and not hull.out_of_action()
-	st.working = (
-		st.slot >= 0
-		and st.in_band
-		and below
-		and not st.reserve
-		and not state.all_afk
-		and not in_rescue(ri)
-	)
+	st.working = (st.slot >= 0 and st.in_band and below and not st.reserve and not state.all_afk)
 	st.note_work(state.tick, below and st.slot >= 0)
 	if not st.working:
 		return

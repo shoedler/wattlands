@@ -1,7 +1,7 @@
 class_name SiegeRiderInput
 extends RefCounted
-## One slot's part of SiegeInputs (G0 contract): the telemetry subset the rules use, the safety
-## flags, the plan numbers the budget B and par need, and this tick's validated intents.
+## One slot's part of SiegeInputs (G0 contract): the telemetry subset the rules use, the AFK
+## flag, the plan numbers the budget B and par need, and this tick's validated intents.
 
 var peer: int = 0
 var slot: int = 0
@@ -13,8 +13,7 @@ var cadence_rpm: float = 0.0
 ## The governor's applied mode (Wl.ERG / Wl.SIM / Wl.OFF).
 var mode: String = Wl.OFF
 var connected: bool = true
-## From on_rescue / on_afk (afk is also true while disconnected).
-var rescue: bool = false
+## From on_afk (also true while disconnected).
 var afk: bool = false
 ## frame.phase_of(peer).planned_pct: this slot's planned ERG target now (% FTP, ramp included;
 ## the wave offset included in waves).

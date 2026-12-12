@@ -10,8 +10,7 @@ var device: TrainerDevice = null
 var gov: SafetyGovernor = null
 var t: float = 0.0
 var records: Array[Dictionary] = []
-## [{t, name, value}] for rescue_changed, coasting_changed, pause_requested, afk_changed,
-## warmup_changed, panic_changed and ramp_test_ended.
+## [{t, name, value}] for coasting_changed, pause_requested, afk_changed and panic_changed.
 var events: Array[Dictionary] = []
 var trace: Array[Dictionary] = []
 var keep_trace: bool = false
@@ -24,13 +23,10 @@ func _init(p_device: TrainerDevice, params: Dictionary = {}) -> void:
 	gov.setup(device)
 	device.sample_received.connect(gov.on_sample)
 	gov.directive_applied.connect(func(r: Dictionary) -> void: records.append(r))
-	gov.rescue_changed.connect(func(v: bool) -> void: _event("rescue_changed", v))
 	gov.coasting_changed.connect(func(v: bool) -> void: _event("coasting_changed", v))
 	gov.pause_requested.connect(func(v: String) -> void: _event("pause_requested", v))
 	gov.afk_changed.connect(func(v: bool) -> void: _event("afk_changed", v))
-	gov.warmup_changed.connect(func(v: bool) -> void: _event("warmup_changed", v))
 	gov.panic_changed.connect(func(v: bool) -> void: _event("panic_changed", v))
-	gov.ramp_test_ended.connect(func(v: String) -> void: _event("ramp_test_ended", v))
 
 
 ## Plan from phases and enter phase 0.

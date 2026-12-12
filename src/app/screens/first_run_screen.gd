@@ -1,7 +1,7 @@
 class_name AppFirstRunScreen
 extends AppFormScreen
 ## First run (BRIEF 3.2, 3.5): create the local rider profile (no accounts). A name, the FTP
-## (typing it marks it verified; otherwise 200 W, unverified, scaled by 0.85 for ERG targets)
+## (typing it marks it verified; otherwise 200 W, unverified, which ERG targets use as given)
 ## and the weight. "Start riding" saves profile.json and returns to the title. A rider who never
 ## touches anything gets the same profile from the title
 ## screen's 20 s zero-touch rule instead. Both start from a copy of the profile as it is, so the

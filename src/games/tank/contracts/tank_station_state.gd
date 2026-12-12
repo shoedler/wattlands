@@ -17,7 +17,7 @@ var engine: String = ""
 var slot: int = -1
 var peer: int = 0
 ## This tick's P_eff driving the room (the reserve's reserve_p_eff_w when on reserve; 0 when
-## nothing has power: every rider AFK, a gearbox move, or the station's rescue rule).
+## nothing has power: every rider AFK or a gearbox move).
 var p_eff_w: float = 0.0
 ## [snap] The rider is in band by the engine's rule (brief 2.3 "In band"); never on reserve.
 var in_band: bool = false

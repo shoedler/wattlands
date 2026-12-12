@@ -459,3 +459,33 @@ func _append_tail(w: QaFitWriter, records: int, big: bool, start: int = START) -
 		big
 	)
 	w.data(12, [start + records, 1])
+
+
+## total_calories (lap and session field 11) from a rides-encoder file: kcal, or null when absent,
+## in the summary and in the JSON tools/fit_check reads.
+func test_total_calories_of_laps_and_the_session() -> void:
+	var enc := FitEncoder.new()
+	enc.file_id(START, 7)
+	enc.record(START, 200.0, 90.0, 8.0, 0.0)
+	enc.lap({"start_unix": START, "end_unix": START + 60, "elapsed_s": 60.0, "total_calories": 12})
+	enc.lap({"start_unix": START + 60, "end_unix": START + 120, "elapsed_s": 60.0})
+	enc.session(
+		{
+			"start_unix": START,
+			"end_unix": START + 120,
+			"elapsed_s": 120.0,
+			"total_calories": 24,
+			"num_laps": 2
+		}
+	)
+	enc.activity(START + 120, 120.0)
+	var s := QaFitDecoder.decode_bytes(enc.finish(), "kcal.fit")
+	var laps: Array = s["laps"]
+	assert_eq(laps.size(), 2)
+	assert_eq(laps[0]["total_calories"], 12.0)
+	assert_eq(laps[1]["total_calories"], null, "absent")
+	assert_eq((s["session"] as Dictionary)["total_calories"], 24.0)
+	var c := QaFitDecoder.rides_contract(s)
+	assert_eq((c["session"] as Dictionary)["total_calories"], 24.0)
+	assert_eq((c["laps"] as Array)[0]["total_calories"], 12.0)
+	assert_string_contains("\n".join(QaFitDecoder.format_text(s)), "24 kcal")

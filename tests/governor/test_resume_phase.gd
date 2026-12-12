@@ -2,8 +2,7 @@ extends "res://tests/governor/gov_test_base.gd"
 ## W4r2 (W3 NET-2): SafetyGovernor.resume_phase(index, elapsed_s[, phase_distance_m]) enters a
 ## phase that already runs on the host (a client that rejoins, or restarts and rejoins, mid
 ## phase). The phase clock starts at elapsed_s, so a ramp continues; a "course" phase follows
-## its profile from the distance already ridden in it; everything 4.6 counts keeps its state
-## (warm-up, the duration limits, the long-phase cap); directive channels revert to the plan as
+## its profile from the distance already ridden in it; directive channels revert to the plan as
 ## on any phase change. W3/W4r2 proof: a restarted client's governor went from 119.9 s to 1.9 s
 ## into a 300 s 50 -> 65 % ramp and its target fell from 95 W to 85 W.
 
@@ -57,45 +56,6 @@ func test_bad_input_changes_nothing() -> void:
 	rig.gov.resume_phase(2, 10.0)
 	assert_push_error("resume_phase(2) outside the plan (0..1)")
 	assert_eq(rig.s(), before, "phase, clock and outputs unchanged")
-
-
-func test_warmup_is_the_connections_and_never_skipped() -> void:
-	# A rider whose app restarted rejoins 600 s into a 1200 s phase at 100 % FTP: the skipped
-	# elapsed time is no warm-up, so the 65 % warm-up cap holds for the connection's 300 s.
-	var rig := make_rig({"skip_warmup": false}, follower())
-	rig.gov.set_plan(EffortPlan.of([erg(Wl.WORK, 100.0, 1200.0)]))
-	rig.gov.resume_phase(0, 600.0)
-	assert_true(rig.s()["warmup_active"])
-	rig.run(60.0)
-	assert_true(rig.s()["warmup_active"])
-	assert_eq(rig.applied_w(), 130, "65 % of 200 W during the warm-up")
-	assert_has(rig.s()["clamped_by"], Wl.CLAMP_WARMUP)
-	assert_almost_eq(float(rig.s()["phase_elapsed_s"]), 660.0, 1e-6)
-
-
-func test_long_phase_cap_applies_to_a_resumed_phase() -> void:
-	# A 400 s phase at 110 % is longer than 300 s, so it is capped at 105 % wherever it resumes.
-	var rig := make_rig({}, follower())
-	rig.gov.set_plan(EffortPlan.of([erg(Wl.WORK, 110.0, 400.0)]))
-	rig.gov.resume_phase(0, 350.0)
-	rig.run(20.0)
-	assert_eq(rig.applied_w(), 210)
-	assert_has(rig.s()["clamped_by"], Wl.CLAMP_LONG_PHASE)
-
-
-func test_duration_limits_keep_counting_across_a_resume() -> void:
-	var rig := make_rig({}, follower())
-	rig.start([erg(Wl.WORK, 110.0, 290.0), erg(Wl.WORK, 110.0, 290.0)])
-	rig.run(200.0)
-	var left := float(rig.s()["s_left_105"])
-	assert_lt(left, 120.0, "about 190 s above 105 % so far")
-	rig.gov.resume_phase(1, 100.0)
-	assert_almost_eq(float(rig.s()["s_left_105"]), left, 1e-9, "a resume is no reset")
-	rig.run(150.0)
-	assert_true(rig.s()["latched_105"], "the 300 s still latch, counted across the resume")
-	assert_eq(rig.applied_w(), 210)
-	rig.gov.resume_phase(1, 200.0)
-	assert_true(rig.s()["latched_105"], "and a latch stays latched")
 
 
 func test_directive_channels_revert_to_the_plan() -> void:

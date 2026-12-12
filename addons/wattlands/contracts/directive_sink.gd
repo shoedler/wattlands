@@ -12,9 +12,8 @@ extends RefCounted
 ## Channel edge cases (sink and governor agree): a haptic for a rider in ERG refuses the
 ## whole request; `mode: SIM` while a SIM block is running only confirms it (never extends
 ## it); `mode: ERG` in an ERG phase ends a running block, or confirms when none runs; a
-## haptic dropped because the rider opted out, is in warm-up or is inside the 15 s haptic
-## cooldown is reported in the applied record's `dropped` list and the rest of the request
-## applies.
+## haptic dropped because the rider opted out is reported in the applied record's `dropped`
+## list and the rest of the request applies.
 ##
 ## Every refusal is logged with push_warning and reported (DirectiveResult and the
 ## EventBus `directive_applied` record). Applied values, `clamped_by` and refusals reach
@@ -50,8 +49,8 @@ func cadence_band(_peer: int, _lo_rpm: float, _hi_rpm: float) -> void:
 
 
 ## Replace `peer`'s remaining plan between phases. The new plan holds the phases after
-## the current one; it is validated like the original (warm-up and 4.6.1 rules on the
-## whole resulting plan) and the cool-down is re-appended. Returns false if rejected.
+## the current one; it is validated like the original (the whole resulting plan) and the
+## cool-down is re-appended. Returns false if rejected.
 func replan(_peer: int, _plan: EffortPlan) -> bool:
 	return false
 

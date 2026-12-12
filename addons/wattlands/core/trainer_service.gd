@@ -36,8 +36,8 @@ extends Node
 ##   (LocalRider.finish_ride), so the results screen can still save it; the session's plan
 ##   is dropped at once (LocalRider.clear_plan) all the same. Without a plan the governor
 ##   rides SIM grade 0, wind 0, so menus after a session (its cool-down, or an interval cut
-##   short by End ride) ride free at SIM flat (W2r2). The reset keeps the trainer connection's
-##   warm-up (SafetyGovernor.adopt_connection).
+##   short by End ride) ride free at SIM flat (W2r2). The reset keeps what the controller last
+##   wrote to the trainer (SafetyGovernor.adopt_connection).
 ## - A profile or scaling change outside a session re-sets the rider up (and rebuilds a
 ##   mock whose rider parameters changed); during a session (external tick) or while
 ##   hold_rider(true) it waits for the hand-back or the release.
@@ -53,8 +53,9 @@ extends Node
 ## - shutdown_all() shuts down every live LocalRider in the process (App.quit and the exit
 ##   paths, BRIEF 4.6.9); leaving the tree shuts down this service's own rider.
 ## - (W4, SAF-3) --sim-speed runs the menu clock faster or slower only with a MockTrainer:
-##   with a real trainer every governor time rule (slew, write rate, rescue, coasting,
-##   warm-up) must run on wall time, so effective_sim_speed() is 1 then (push_warning once).
+##   with a real trainer every governor time rule (write rate, switch spacing, coasting,
+##   haptic lengths) must run on wall time, so effective_sim_speed() is 1 then (push_warning
+##   once).
 ##   The app's session launcher uses the same helper for the GameHost's clock.
 ## - (W4, SAF-8; BRIEF 4.6.9 "on exit, crash paths and disconnect: try SIM flat, then Stop")
 ##   disconnect_trainer(), connect_trainer() (a switch to another trainer) and use_mock() make
@@ -290,8 +291,8 @@ func is_unlinking() -> bool:
 
 ## The --sim-speed the trainer stack may run at (W4, SAF-3): the flag (default 1) with a
 ## MockTrainer, or before any device when --mock-trainer is given; 1 with a real trainer
-## (push_warning once), since the governor's time rules (slew 30 W/s, 2 writes per second,
-## rescue, coasting, warm-up) must hold in wall time on real hardware. The app's session
+## (push_warning once), since the governor's time rules (2 writes per second, switch spacing,
+## coasting, haptic lengths) must hold in wall time on real hardware. The app's session
 ## launcher passes it to the GameHost.
 func effective_sim_speed() -> float:
 	var spd := CmdLine.get_float("sim-speed", 1.0)

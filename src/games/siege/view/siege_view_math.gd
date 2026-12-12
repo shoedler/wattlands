@@ -13,8 +13,6 @@ const WALKER_W := [150.0, 300.0]
 const WALKER_HYST_W := 20.0
 ## A walker's stride on the treadwheel's floor (m of rim per walk cycle).
 const STRIDE_M := 1.4
-## A rescued rider's walkers stumble once every this many seconds (brief 2.4: rescue is a stagger).
-const STUMBLE_S := 0.9
 ## The part of the design frame every flex canvas shows whole (game.json pixel_flex.min is its size):
 ## the road's west bend and its lowest loop, the fort, the wheels, the aqueduct and the hamlet.
 const MUST_SHOW := Rect2i(29, 36, 852, 480)
@@ -98,13 +96,6 @@ static func rack_mask(rack: int, arm: float, racks: int = 3) -> int:
 	if arm >= 0.5 or last > 2:
 		return 7
 	return 7 & ~(1 << last)
-
-
-## A stumble: how far (0..1) a walker in a rescued wheel has sunk at time `t` s (a stagger every
-## STUMBLE_S seconds: down fast, up slowly).
-static func stumble_dip(t: float) -> float:
-	var f := fposmod(t, STUMBLE_S) / STUMBLE_S
-	return f / 0.15 if f < 0.15 else 1.0 - (f - 0.15) / 0.85
 
 
 ## Travel yaw (deg, atan2(dy, dx)) of an enemy at `prog` on `path`, turned round when it

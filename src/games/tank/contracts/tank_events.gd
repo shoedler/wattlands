@@ -48,16 +48,17 @@ extends RefCounted
 ## v4 semantics (R): a telegraphed far shot's evade event comes at impact, after its shot; every
 ## telegraphed shot that lands raises one. hit's dmg stays before difficulty (haptics read it).
 ##
-## Semantics the haptics depend on (brief 2.7; the director reads them this way):
-## - An evaded shot misses: no `hit` event, so no haptic.
-## - During a breakdown (damage ignored) a round that lands still emits `hit` with dmg 0: no haptic.
-## - A hit the berm absorbs keeps its pre-berm dmg (b says how much the berm took): it still
-##   counts as a "Hit of >= 8 damage".
+## Semantics the jolts depend on (brief 2.7; the director reads them this way):
+## - An evaded shot misses: no `hit` event, so no jolt.
+## - During a breakdown or a tow (damage ignored) a round that lands still emits `hit` with dmg 0:
+##   no jolt.
+## - A hit the berm absorbs keeps its pre-berm dmg (b says how much the berm took): it is felt by
+##   what hit the tank, not by what got through.
 ## - A Behemoth main-gun hit is `hit` with sh SHELL_BOSS_MAIN: is_boss_main_hit, never is_tank_hit,
-##   so it sends the boss_hit haptic (3.0 for 2 s) and not the 2.0 one.
-## - At most one haptic per receiver per tick, by precedence boss_hit, then hit (crew-wide;
-##   TankDirector.crew_haptic picks it); a haptic inside the receiver's 15 s cooldown is dropped,
-##   never queued.
+##   so it sends the boss_hit jolt and none of the damage-sized ones.
+## - At most one jolt per receiver per tick, the strongest of the tick's hits (crew-wide;
+##   TankDirector.crew_haptic picks it); one that is no stronger than the receiver's last and comes
+##   inside its gap is dropped, never queued.
 
 const SEGMENT := "segment"
 ## Reserved (v3 retired rotation; never emitted).
@@ -291,9 +292,9 @@ static func splash(range_m: float, shell: int, friendly: bool) -> Dictionary:
 	return {"type": SPLASH, "r": roundi(range_m), "sh": shell, "f": int(friendly)}
 
 
-## True for a hit on the tank that the brief's "Hit of >= 8 damage" haptic covers (brief 2.7):
+## True for a hit on the tank of at least `min_damage` (brief 2.7, the jolt sized by the damage):
 ## the round's damage, before the berm absorbed any. A Behemoth main-gun hit is excluded: it is
-## is_boss_main_hit (its own, larger haptic).
+## is_boss_main_hit (its own, larger jolt).
 static func is_tank_hit(e: Dictionary, min_damage: float) -> bool:
 	return (
 		str(e.get("type", "")) == HIT

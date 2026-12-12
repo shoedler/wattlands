@@ -3,10 +3,10 @@ extends AppScreen
 ## The FTP test page (BRIEF 3.2, P1; Settings -> FTP test). The platform's FtpTest
 ## (addons/wattlands/core/ftp_test.gd) is the one implementation: its plan, end rules, best
 ## 1-minute power, cool-down and save countdown run the test, and FtpTest.run_on() drives the
-## app's rider (the governor's ramp_test profile, the plan, every phase, the save through
-## Settings: FTP, CP = FTP, ftp_verified). This page:
+## app's rider (the plan, every phase, the save through Settings: FTP, CP = FTP,
+## ftp_verified). This page:
 ##   - sets the rider up as a recorded ride (game id "ftp_test"), after checking the plan with
-##     the PlanValidator ({ramp_test: true});
+##     the PlanValidator;
 ##   - ticks the rider in fixed 0.05 s steps while the test and its cool-down run
 ##     (AppServices.set_menu_ticking(false), so TrainerService doesn't tick it too);
 ##   - shows the target, the best minute, the end reason, the result and the save countdown;
@@ -19,7 +19,9 @@ extends AppScreen
 ## not scan and pedal gestures pick nothing: a hard effort in ERG can look like a surge. A rider
 ## ends the test by stopping pedaling (FtpTest's coasting rule) or by failing the target.
 ## A test that ends before one one-minute step was completed gives no FTP. Panic works as in a
-## session: the governor goes safe at once.
+## session: the governor goes safe at once, and the menu's Panic item becomes Resume the trainer
+## until the rider picks it. A panic from before the test (the menus, a session ended in panic)
+## still holds when the test starts (BRIEF 4.6.3), so the test opens with Resume the trainer.
 
 const DT := Wl.SIM_DT
 const GAME_ID := "ftp_test"
@@ -89,6 +91,8 @@ func _on_pick(_index: int, id: Variant, _auto: bool) -> void:
 			end_cooldown()
 		"panic":
 			panic()
+		"resume_trainer":
+			resume_trainer()
 
 
 func _on_back() -> void:
@@ -115,8 +119,7 @@ func start_test() -> void:
 	var p := services.profile()
 	var max_w := float(device.power_range().get("max_w", 1800))
 	var checked := (
-		plan_finalizer.call(FtpTest.build_plan(maxf(p.ftp_w, 1.0), max_w), {"ramp_test": true})
-		as EffortPlan
+		plan_finalizer.call(FtpTest.build_plan(maxf(p.ftp_w, 1.0), max_w), {}) as EffortPlan
 	)
 	if checked == null:
 		_error(t("APP_FTP_PLAN_REJECTED"))
@@ -139,8 +142,7 @@ func start_test() -> void:
 			"game_id": GAME_ID,
 			"content_id": CONTENT_ID,
 			"utc_start_unix": services.utc_now(),
-			"seed": 0,
-			"skip_warmup": false
+			"seed": 0
 		}
 	)
 	services.set_menu_ticking(false)
@@ -155,11 +157,7 @@ func start_test() -> void:
 	plan = test.run_on(rider, services.settings, services.trainer)
 	stage = "running"
 	clear_menus()
-	var m := push_menu(
-		[{"id": "stop", "text": t("APP_FTP_STOP")}, {"id": "panic", "text": t("APP_PANIC")}],
-		_on_pick,
-		_on_back
-	)
+	var m := push_menu(_running_items(), _on_pick, _on_back)
 	m.scanning = false
 	_refresh()
 
@@ -224,7 +222,7 @@ func _cooldown_menus() -> void:
 		]
 	else:
 		items = [{"id": "end_cooldown", "text": t("APP_FTP_END_COOLDOWN")}]
-	items.append({"id": "panic", "text": t("APP_PANIC")})
+	items.append(_panic_item())
 	push_menu(items, _on_pick, _on_back)
 
 
@@ -295,6 +293,45 @@ func panic() -> void:
 		services.bus.panic_requested.emit()
 	if rider != null and is_instance_valid(rider) and (stage == "running" or stage == "cooldown"):
 		rider.panic()
+	_refresh_panic_item()
+
+
+## Leave the panic hold (the rider's own pick): the governor enters ERG from the floor.
+func resume_trainer() -> void:
+	if rider != null and is_instance_valid(rider) and rider.governor != null:
+		rider.governor.resume()
+	_refresh_panic_item()
+
+
+## True while the rider this page drives holds a panic.
+func rider_panicked() -> bool:
+	return (
+		rider != null
+		and is_instance_valid(rider)
+		and rider.governor != null
+		and rider.governor.is_panic()
+	)
+
+
+## The running test's menu: Cancel, then Panic (or Resume the trainer).
+func _running_items() -> Array:
+	return [{"id": "stop", "text": t("APP_FTP_STOP")}, _panic_item()]
+
+
+## Panic, or Resume the trainer while the rider holds a panic.
+func _panic_item() -> Dictionary:
+	if rider_panicked():
+		return {"id": "resume_trainer", "text": t("APP_SESSION_RESUME_TRAINER")}
+	return {"id": "panic", "text": t("APP_PANIC")}
+
+
+func _refresh_panic_item() -> void:
+	match stage:
+		"running":
+			refresh_menu(_running_items())
+		"cooldown":
+			_cooldown_menu = ""
+			_cooldown_menus()
 
 
 func _refresh() -> void:

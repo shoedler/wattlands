@@ -458,19 +458,10 @@ const STATES = {
     title: 'WAVE 3 OF 3', end: 'ENDS IN 7:40', elapsed: 1400, phase: 6,
     enemies: [{ icon: 'tower', n: 1, warn: true }, { icon: 'spear', n: 45 }, { icon: 'shield', n: 12 }],
     warning: 'TOWER 110 M',
-    riders: CREW({ st: 1 }, { w: 188, pct: 94, st: 2, state: 0 }, { w: 0, pct: 0, st: 4, state: -1, afk: true, mark: 'AFK' }, { w: 92, pct: 46, st: 3, state: -1, mark: 'RESCUE', markAlarm: true }),
+    riders: CREW({ st: 1 }, { w: 188, pct: 94, st: 2, state: 0 }, { w: 0, pct: 0, st: 4, state: -1, afk: true, mark: 'AFK' }, { w: 92, pct: 46, st: 3, state: -1 }),
     gate: 24, gateMax: 180, gateLow: true, curtain: 0, tarL: 40, gold: 30, mine: 1, hot: 4, coupling: 0.6, goingTo: 4,
     od: { mode: 'cool', top: 'RECHARGING', sub: '1:14', fill: 0.2 },
-    me: { ...BASE_ME, clockCap: 'WAVE LEFT', clock: '4:40', targetCap: 'TARGET 190 W', w: 191, pct: 95, state: 0, band: [180, 200], cad: 62, cadLow: true, hr: null, line: 'SPIN UP: RESCUE AT 45', lineAlarm: true, next: 'NEXT: COOL-DOWN, 3:00 AT 100 W', wbal: 0.34 },
-  },
-  // your own rescue: the applied target, never the plan
-  rescue: {
-    title: 'WAVE 2 OF 3', end: 'ENDS IN 15:02', elapsed: 958, phase: 4,
-    enemies: [{ icon: 'spear', n: 74 }, { icon: 'chariot', n: 3 }],
-    riders: CREW({ st: 3 }, { w: 188, pct: 94, st: 2, state: 0 }, { w: 190, pct: 95, st: 2, state: 0 }, { w: 188, pct: 94, st: 3, state: 0 }),
-    gate: 109, gateMax: 130, curtain: 40, tarL: 210, gold: 48, mine: 3,
-    od: { mode: 'off', top: 'OVERDRIVE', sub: 'NOT IN RESCUE', fill: 0 },
-    me: { ...BASE_ME, clockCap: 'WAVE LEFT', clock: '4:02', targetCap: 'RESCUE 100 W', cadCap: 'RPM 70+', w: 104, pct: 52, state: 0, band: [95, 105], cad: 58, cadLow: true, hr: 172, line: 'RESCUE: SPIN 70+', lineAlarm: true, next: 'THEN: RAMP BACK TO 190 W', wbal: 0.71 },
+    me: { ...BASE_ME, clockCap: 'WAVE LEFT', clock: '4:40', targetCap: 'TARGET 190 W', w: 191, pct: 95, state: 0, band: [180, 200], cad: 62, cadLow: true, hr: null, line: 'CADENCE LOW: SPIN 80-100', lineAlarm: true, next: 'NEXT: COOL-DOWN, 3:00 AT 100 W', wbal: 0.34 },
   },
   // the warm-up: the ramp, the platform's banner
   warmup: {

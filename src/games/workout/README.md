@@ -1,12 +1,12 @@
 # Workout
 
-The reference game (BRIEF 3.7): a group interval ride for 1–8 riders, bots optional. Everyone rides the same timeline at their own % FTP. It proves the platform's paths: ERG phases, SIM phases with virtual gears, ramped mode switches, warm-up, cool-down, rescue, laps, FIT, Strava, multiplayer and zero input. It sends no directives: the plan does all the trainer work.
+The reference game (BRIEF 3.7): a group interval ride for 1–8 riders, bots optional. Everyone rides the same timeline at their own % FTP. It proves the platform's paths: ERG phases, SIM phases with virtual gears, ramped mode switches, warm-up, cool-down, laps, FIT, Strava, multiplayer and zero input. It sends no directives: the plan does all the trainer work.
 
 On screen is one morning on a country road, in pixel art on a 960 × 540 base. Real riders on bicycles turn their cranks at each rider's own cadence, 1:1. The ride starts in the blue hour and ends in full day.
 
 ## Sessions
 
-`content/workout/sessions/<content id>.json`, validated at load (`WorkoutSession`). Every phase has `lap: true` and a label; the platform appends the 3-minute cool-down.
+`content/workout/sessions/<content id>.json`, validated at load (`WorkoutSession`). Every phase has `lap: true` and a label; the platform appends the 3-minute cool-down. Every session but `e2e` opens with a 5-minute ramp from 50% to 65% FTP: that's the session's own warm-up. Targets play as written; the trainer holds at least 50 W and never goes past its own maximum.
 
 | Content | Main set | Total |
 | --- | --- | --- |
@@ -15,10 +15,10 @@ On screen is one morning on a country road, in pixel art on a 960 × 540 base. R
 | `threshold` | 3 × 8 min at 98%, 4 min at 55% between | 40 min |
 | `vo2` | 5 × 3 min at 110%, 3 min at 50% between | 35 min |
 | `rolling_road` | 30 min of SIM on a seeded rolling course (−2% to +6%), band 76–105% FTP | 38 min |
-| `e2e` | 60 s ramp 50 → 60%, 30 s at 65%, 30 s FREE sprint, all inside the warm-up limits | 2 min + cool-down |
-| `zwo_sample` | `content/workout/zwo/sample.zwo` through `ZwoImport`, clamps in the preview | about 35 min |
+| `e2e` | 60 s ramp 50 → 60%, 30 s at 65%, 30 s FREE sprint | 2 min + cool-down |
+| `zwo_sample` | `content/workout/zwo/sample.zwo` through `ZwoImport`, played as written; the preview lists the one block the importer stretches and the tag it skips | about 35 min |
 
-`--content=zwo:<path>` imports any `.zwo` file the same way.
+`--content=zwo:<path>` imports any `.zwo` file the same way. The importer keeps every block's power, a `Power="0"` rest included. It changes only a block that would put two ERG/SIM switches less than 30 s apart, and the preview lists each change.
 
 ## What the view shows
 
@@ -30,24 +30,24 @@ Three clocks drive it, and they never mix:
 | Speed | `shown_distance` | Wheels, road, verges, poles, pennant flutter, dust |
 | Environment | The view's frame time | Wind pump, smoke, cattle, grass, clouds, hand flags |
 
-- **Poses.** Seated; out of the saddle in a sprint at 120% FTP or on a climb of 4% at 95% FTP; sitting up in rescue or AFK; a foot down when stopped. Cranks hold still when a rider coasts, disconnects, or the session pauses or ends.
+- **Poses.** Seated; out of the saddle in a sprint at 120% FTP or on a climb of 4% at 95% FTP; sitting up when AFK; a foot down when stopped. Cranks hold still when a rider coasts, disconnects, or the session pauses or ends.
 - **The group.** Up to 8 riders in three lanes. Where each is drawn is view-only (`WorkoutRig.formation_dx`, `spread`): the speed model has no draft, and a rider's position changes nothing in the rules. Each rider has the slot's jersey colour and pattern and a whip pennant with the slot's shape. A caret marks your own rider. A rider off screen is its pennant and an arrow at the edge.
 - **Time of day.** Session progress picks one row of a 32-row LUT (`WorkoutTod`, `workout_tod.gdshader`). Every world plane goes through it: stars go at sunrise, windows go dark by day, mist burns off. Riders and props are true colour under a tint.
 - **Depth.** Back to front: sky, stars, sun, clouds, far hills, mid hills with cattle, near trees with farmhouses and wind pumps, poles, the road, the crowd, the riders, the near verge, the earth bank with the interval blocks, and a foreground. Seeded spots cross the landscape (a flock, a tractor, a balloon by day; `WorkoutSpots`), the same on every peer.
-- **Sprints.** A crowd and a gantry appear for a scored sprint and never in the first 300 s (BRIEF 4.6.8; `WorkoutCrowd.cheers_for`).
+- **Sprints.** A crowd and a gantry appear for every scored sprint, wherever the session puts it (`WorkoutCrowd.cheers_for`).
 
 On a client the other riders are drawn between two snapshots, behind the newest by their mean spacing (100 ms at 10 Hz, about 1 s under the 8-rider load; `WorkoutSnapHistory`, filled by `apply_snapshot`), and the local rider from its own prediction, blended softly toward the host (BRIEF 5.1).
 
 ## HUD
 
-Four plates of the game's own Controls in an enamel road-sign look, placed by `WorkoutHud.LAYOUT`; no kit widgets. The platform's rescue, warm-up and link notices stay on.
+Four plates of the game's own Controls in an enamel road-sign look, placed by `WorkoutHud.LAYOUT`; no kit widgets. The platform's own notices (pause, trainer link) stay on.
 
 - **Timeline**, top centre: this block and its target, its time left, the whole session as a block profile, what comes next.
 - **Mine**, bottom left: mode, heart rate and in-band lamp; watts (a 3 s mean through `HudRiderNumbers`) with %FTP and a gauge against the band; cadence with a crank icon that turns 1:1 with the rider's legs; one instruction line; W′ and the gear (lit in SIM, `-` in ERG).
-- **Crew**, bottom centre: one card per rider with watts, %FTP, lamp and time in band, or `RESCUE`, `AFK` or `LINK`. Your card is outlined.
+- **Crew**, bottom centre: one card per rider with watts, %FTP, lamp and time in band, or `AFK` or `LINK`. Your card is outlined.
 - **Score**, bottom right: session time in band with the live grade, this block's and the group's time in band, then speed and distance, or peak watts in a sprint.
 
-A warm-up sprint shows `FREE RIDE`, never `SPRINT` (BRIEF 4.6.8). F1 shows the help overlay, which also opens once on a rider's first session.
+A sprint shows `SPRINT` and its band wherever it sits; a longer free ride shows `FREE RIDE`. F1 shows the help overlay, which also opens once on a rider's first session.
 
 ## Code
 
@@ -77,6 +77,6 @@ Real-trainer checklist: `HARDWARE_TEST.md`. Decisions: `docs/decisions/workout.m
 - **Speed**, `shown_distance`: `tyre_hum`, with `tyre_grit` on rough stretches (`road_at`, by the metre), `wind_rush`, and `freewheel_tick` per 0.35 m while coasting. The wheel runs on its own distance between sim steps, so ticks fall evenly. These sit on the Sfx bus: Machines holds only what stops with your legs.
 - **The view's `env_t`**: the breeze in the grass and the gusts in `wind_rush` follow `air_at`, half the picture's gust and half a slower swell, so half an hour of a steady block repeats no wave. The bed `dawn_road` crossfades `birds_dawn` to `birds_day` with session progress; spots are `chirrup` (near and far), `wood_call`, `lark`, `rooster` (start only), `dog_far`, `church_bell_far`, and `tractor_far` only while a tractor crosses the screen. The chirrups, wood calls and larks thin out as the day comes up, so the chorus is what you hear change. `spot_min_gap_s` keeps the details 2.2 s apart.
 
-The crowd and its cheer exist only where the view draws a crowd, so never in the warm-up (BRIEF 4.6.8), and you hear it as far as you can see it. `chain_shift` follows `gear_click_up` or `gear_click_down` a quarter of a revolution later, on the crank, and not at all if the legs stop first. Events: `interval_chime`, then `interval_bell` a beat later; `crowd_cheer` and `cowbell` at a scored sprint's finish.
+The crowd and its cheer exist only where the view draws a crowd, and you hear it as far as you can see it. `chain_shift` follows `gear_click_up` or `gear_click_down` a quarter of a revolution later, on the crank, and not at all if the legs stop first. Events: `interval_chime`, then `interval_bell` a beat later; `crowd_cheer` and `cowbell` at a scored sprint's finish.
 
 FTMS reports cadence about once a second, not crank angle: the sound locks to the crank on screen exactly and to your feet in rate only. Hear it: `node tools/audio/preview.mjs --game=workout`, then `build/audio_preview/workout.mp3`.

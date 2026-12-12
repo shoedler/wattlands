@@ -5,8 +5,8 @@ extends RefCounted
 ## CRC-16). Messages: file_id (type activity, manufacturer development), developer_data_id and
 ## field_description (one developer field, the lap name), device_info, event (timer start
 ## and stop), record (timestamp, power, cadence, speed, distance, and heart rate when the ride
-## has one; no GPS), lap, session (sport cycling, sub_sport virtual_activity, totals, and
-## average and maximum heart rate when the ride has one) and activity.
+## has one; no GPS), lap, session (sport cycling, sub_sport virtual_activity, totals with
+## total_calories, and average and maximum heart rate when the ride has one) and activity.
 ##
 ## Field numbers, base types and scales follow the FIT SDK profile (checked against
 ## @garmin/fitsdk 21.218.0, see docs/deps.d/garmin-fitsdk.md). Timestamps are FIT times:
@@ -173,6 +173,7 @@ const DEF_LAP: Array = [
 	[17, 1, BT_UINT8],
 	[18, 1, BT_UINT8],
 	[41, 4, BT_UINT32],
+	[11, 2, BT_UINT16],
 	[24, 1, BT_ENUM],
 	[25, 1, BT_ENUM],
 	[39, 1, BT_ENUM],
@@ -201,6 +202,7 @@ const DEF_SESSION: Array = [
 	[18, 1, BT_UINT8],
 	[19, 1, BT_UINT8],
 	[48, 4, BT_UINT32],
+	[11, 2, BT_UINT16],
 	[25, 2, BT_UINT16],
 	[26, 2, BT_UINT16],
 	[28, 1, BT_ENUM],
@@ -340,8 +342,8 @@ func record(
 
 ## A lap. Keys: index, end_unix, start_unix, elapsed_s, timer_s, distance_m, avg_speed_mps,
 ## max_speed_mps, avg_power_w, max_power_w, avg_cadence_rpm, max_cadence_rpm (-1 = absent),
-## work_j, trigger (LAP_TRIGGER_*), name; with `heart_rate` on also avg_heart_rate_bpm and
-## max_heart_rate_bpm (<= 0 = absent).
+## work_j, total_calories (whole kcal, < 0 or missing = absent), trigger (LAP_TRIGGER_*), name;
+## with `heart_rate` on also avg_heart_rate_bpm and max_heart_rate_bpm (<= 0 = absent).
 func lap(d: Dictionary) -> void:
 	declare_lap_name_field()
 	var def := DEF_LAP + HR_LAP_FIELDS if heart_rate else DEF_LAP
@@ -363,6 +365,7 @@ func lap(d: Dictionary) -> void:
 			_opt_u8(float(d.get("avg_cadence_rpm", -1.0))),
 			_opt_u8(float(d.get("max_cadence_rpm", -1.0))),
 			_u32(float(d.get("work_j", 0.0))),
+			_opt_u16(float(d.get("total_calories", -1.0))),
 			int(d.get("trigger", LAP_TRIGGER_MANUAL)),
 			SPORT_CYCLING,
 			SUB_SPORT_VIRTUAL_ACTIVITY,
@@ -395,6 +398,7 @@ func session(d: Dictionary) -> void:
 			_opt_u8(float(d.get("avg_cadence_rpm", -1.0))),
 			_opt_u8(float(d.get("max_cadence_rpm", -1.0))),
 			_u32(float(d.get("work_j", 0.0))),
+			_opt_u16(float(d.get("total_calories", -1.0))),
 			int(d.get("first_lap_index", 0)),
 			int(d.get("num_laps", 0)),
 			SESSION_TRIGGER_ACTIVITY_END,
@@ -607,6 +611,13 @@ static func _u16(v: float) -> int:
 
 static func _u32(v: float) -> int:
 	return clampi(roundi(maxf(v, 0.0)), 0, 0xFFFFFFFE)
+
+
+## A whole value in uint16 (< 0 = absent).
+static func _opt_u16(v: float) -> Variant:
+	if v < 0.0 or not is_finite(v):
+		return null
+	return clampi(roundi(v), 0, 0xFFFE)
 
 
 static func _opt_u8(v: float) -> Variant:

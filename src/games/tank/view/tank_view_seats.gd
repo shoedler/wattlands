@@ -89,12 +89,12 @@ func machine_power(seat: String) -> float:
 
 
 ## How bright the searchlights are (0.15..1): the arc generator's (lit while its rider is in band,
-## dimmed when stalled or out of band); without an arc room, lit.
+## dimmed out of band); without an arc room, lit.
 func searchlight_k(state: TankState) -> float:
 	var arc := seat_station(state, "lights") as TankArcState
 	if arc == null:
 		return 1.0
-	if state.hull.breakdown or arc.stalled or arc.unpowered:
+	if state.hull.breakdown or arc.unpowered:
 		return 0.15
 	return 1.0 if arc.lit else 0.3
 

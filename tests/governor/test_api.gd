@@ -1,5 +1,5 @@
 extends "res://tests/governor/gov_test_base.gd"
-## The W0 stubs' frozen public API (docs/OWNERSHIP.md 1.3 "Governor" seam): every documented
+## The governor's public API (docs/OWNERSHIP.md 1.3 "Governor" seam): every documented
 ## SafetyGovernor method keeps its argument count, every signal exists with its arguments,
 ## status() carries every documented key with the documented type, records carry every
 ## documented key, and status_changed fires at most once per tick. CadenceEstimator keeps its
@@ -22,22 +22,20 @@ const GOVERNOR_METHODS := {
 	"resume": 0,
 	"shutdown": 0,
 	"status": 0,
-	"is_rescue": 0,
 	"is_coasting": 0,
-	"is_warmup_active": 0,
+	"is_afk": 0,
+	"is_panic": 0,
 }
 ## name -> argument names, from the W0 stub.
 const GOVERNOR_SIGNALS := {
 	"status_changed": ["status"],
-	"rescue_changed": ["active"],
 	"coasting_changed": ["active"],
 	"pause_requested": ["reason"],
 	"afk_changed": ["afk"],
 	"directive_applied": ["record"],
-	"warmup_changed": ["active"],
 	"panic_changed": ["active"],
 }
-## The W0 stub's documented status keys and their types.
+## The documented status keys and their types.
 const STATUS_KEYS := {
 	"mode": TYPE_STRING,
 	"applied_target_w": TYPE_INT,
@@ -48,24 +46,33 @@ const STATUS_KEYS := {
 	"cw": TYPE_FLOAT,
 	"haptic_active": TYPE_BOOL,
 	"clamped_by": TYPE_ARRAY,
-	"rescue": TYPE_BOOL,
 	"coasting": TYPE_BOOL,
 	"afk": TYPE_BOOL,
 	"paused": TYPE_BOOL,
 	"panic": TYPE_BOOL,
-	"warmup_active": TYPE_BOOL,
-	"warmup_remaining_s": TYPE_FLOAT,
 	"gear": TYPE_INT,
-	"s_left_105": TYPE_FLOAT,
-	"s_left_120": TYPE_FLOAT,
-	"latched_105": TYPE_BOOL,
-	"latched_120": TYPE_BOOL,
 	"phase_index": TYPE_INT,
 	"phase_elapsed_s": TYPE_FLOAT,
 	"sim_block_active": TYPE_BOOL,
 	"last_switch_t": TYPE_FLOAT,
-	"profile": TYPE_STRING,
+	"governed_target_w": TYPE_INT,
+	"haptic_pull_w": TYPE_INT,
+	"samples_stale": TYPE_BOOL,
 }
+## Keys of rules the governor no longer has: status never carries them.
+const GONE_KEYS := [
+	"rescue",
+	"rescue_ramp",
+	"warmup_active",
+	"warmup_remaining_s",
+	"s_left_105",
+	"s_left_120",
+	"latched_105",
+	"latched_120",
+	"reset_run_s",
+	"profile",
+	"test_ended",
+]
 const RECORD_KEYS := ["id", "kind", "requested", "applied", "clamped_by", "refused", "reason", "t"]
 
 
@@ -83,7 +90,7 @@ func _signals(obj: Object) -> Dictionary:
 	return out
 
 
-func test_governor_methods_keep_their_w0_signatures() -> void:
+func test_governor_methods_keep_their_signatures() -> void:
 	var gov: SafetyGovernor = autofree(SafetyGovernor.new())
 	var methods := _methods(gov)
 	for name: String in GOVERNOR_METHODS:
@@ -95,7 +102,7 @@ func test_governor_methods_keep_their_w0_signatures() -> void:
 			)
 
 
-func test_governor_signals_keep_their_w0_arguments() -> void:
+func test_governor_signals_keep_their_arguments() -> void:
 	var gov: SafetyGovernor = autofree(SafetyGovernor.new())
 	var sigs := _signals(gov)
 	for name: String in GOVERNOR_SIGNALS:
@@ -128,7 +135,8 @@ func _check_status(s: Dictionary, where: String) -> void:
 	assert_true(
 		[Wl.ERG, Wl.SIM, Wl.OFF].has(str(s["mode"])), "mode is ERG, SIM or OFF (%s)" % where
 	)
-	assert_true(["normal", "ramp_test"].has(str(s["profile"])))
+	for key: String in GONE_KEYS:
+		assert_false(s.has(key), "status has no %s any more (%s)" % [key, where])
 	assert_between(int(s["gear"]), 1, 24)
 
 
@@ -186,10 +194,8 @@ func test_defaults_before_configure() -> void:
 	assert_eq(gov.process_mode, Node.PROCESS_MODE_ALWAYS)
 	assert_eq(s["mode"], Wl.OFF)
 	assert_eq(int(s["gear"]), 12)
-	assert_eq(s["profile"], "normal")
-	assert_true(gov.is_warmup_active(), "warm-up is on until a rider skips it")
-	assert_false(gov.is_rescue())
 	assert_false(gov.is_coasting())
+	assert_false(gov.is_panic())
 	assert_almost_eq(float(s["ftp_w"]), 200.0, 1e-9, "BRIEF 3.2 default FTP")
 	assert_false(bool(s["ftp_verified"]), "unverified until typed in or tested")
 	assert_eq(gov.shift(1), 12, "no SIM yet: the gear stays")

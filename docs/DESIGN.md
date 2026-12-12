@@ -27,7 +27,7 @@ The automated tests run against MockTrainer, never a real trainer. `docs/HARDWAR
 | `share_weight` | off | | Adds the weight to the `player_info` sent while the lobby is RAW, the only scaling that uses it (speed-model mass); other clients never see it, and every lobby_state and session_start carries 75 kg for the other humans |
 | `show_wkg` | off | | Your W/kg on the HUD power gauge and an average W/kg line on the results. Computed on this PC from the local weight and never sent; independent of `share_weight` |
 | `ftp_w` | 200 | 30–2000 (editor 50–600, 5 W steps) | Typing it sets CP = FTP and marks it verified |
-| `ftp_verified` | false | | Set by typing the FTP, finishing the FTP test, or the Strava import. Unverified: every ERG target × 0.85 |
+| `ftp_verified` | false | | Set by typing the FTP, finishing the FTP test, or the Strava import. It changes no target |
 | `cp_w` | = FTP | 30–2000 | CP for the W′ model; follows the FTP (no field of its own) |
 | `wprime_j` | 20000 | 1000–100000 (editor 5–40 kJ) | |
 | `preferred_cadence_rpm` | 90 | 30–160 (editor 50–120) | Metronome, bots, MockTrainer |
@@ -35,7 +35,7 @@ The automated tests run against MockTrainer, never a real trainer. `docs/HARDWAR
 | `difficulty_pct` | 50 | 0–100 | Scales SIM course and mode grade |
 | `haptics_on`, `haptic_intensity_pct` | on, 70 | 0–100 | Settings → Haptics |
 | `grade_min_pct`, `grade_max_pct` | −5, +10 | −10…0, 0…+16 | The user's SIM grade range |
-| `skip_warmup` | off | | Skips the governor's warm-up caps only (plans still open with warm-up content; the FTP test ignores it) |
+| `skip_warmup` | | | Retired with the warm-up rule: an old profile that carries it still loads, and the key does nothing |
 | `autopilot_default` | off | | |
 | `pedal_nav`, `scan_interval_s` | off, 1.6 s | 0.5–10 s | Settings → Pedal navigation (opt-in); copied into `PlayerSlot.pedal_nav` |
 | `strava_auto_upload` | off | | Settings → Strava |
@@ -43,23 +43,23 @@ The automated tests run against MockTrainer, never a real trainer. `docs/HARDWAR
 
 The host only receives what the session needs (`player_info`, BRIEF 5.5): name, look, FTP and `ftp_verified`, `p_eff_per_w` for the lobby's scaling, preferred cadence, haptics flag and intensity, Autopilot flag, player options, installed games, the trainer status, and the weight only if shared. In a WKG lobby the `lobby_state` the host sends to clients carries `p_eff_per_w` 1.0 for every human, so no client can work out another rider's weight (the host keeps the real values).
 
-What the host sends back never sets your trainer: on a client, `LocalRider.setup()` overwrites your session slot's FTP, `ftp_verified`, haptics flag and intensity with your own profile's values before configuring the governor, and the governor refuses an FTP outside 30–2000 W (section 11.7).
+What the host sends back never sets your trainer: on a client, `LocalRider.setup()` overwrites your session slot's FTP, `ftp_verified`, haptics flag and intensity with your own profile's values before configuring the governor, and the governor refuses an FTP outside 30–2000 W (section 11.5).
 
 ### 2.2 FTP test (BRIEF 3.2, P1; Settings → FTP test)
 
-The page (`AppFtpTestScreen`) drives the platform's `FtpTest` (`addons/wattlands/core/ftp_test.gd`), the one implementation of the protocol. It checks `FtpTest.build_plan()` with `PlanValidator.finalize(plan, {ramp_test: true})`, sets the app's rider up as a recorded ride (game id `ftp_test`, content `ramp`), takes ticking over from the menus (`set_menu_ticking(false)`) and ticks the rider in fixed 0.05 s steps. `FtpTest.run_on()` switches the governor to its `ramp_test` profile, sets the plan, starts every phase from the rider's telemetry and holds the TrainerService rider, so a profile save mid-test never rebuilds it.
+The page (`AppFtpTestScreen`) drives the platform's `FtpTest` (`addons/wattlands/core/ftp_test.gd`), the one implementation of the protocol. It checks `FtpTest.build_plan()` with `PlanValidator.finalize(plan)`, sets the app's rider up as a recorded ride (game id `ftp_test`, content `ramp`), takes ticking over from the menus (`set_menu_ticking(false)`) and ticks the rider in fixed 0.05 s steps. `FtpTest.run_on()` sets the plan, starts every phase from the rider's telemetry and holds the TrainerService rider, so a profile save mid-test never rebuilds it.
 
 | Part | What happens |
 | --- | --- |
 | Ramp-in | 300 s ERG ramp 50 → 65 % FTP (a WARMUP phase, lap) |
-| Steps | 60 s ERG phases at 65 %, 71 %, 77 % … of the current FTP (+6 % FTP per step), each a lap, for every step whose target is ≤ min(1000 W, trainer max); at least 1, at most 120 |
-| Ends on | a rescue trigger; coasting (the governor's 3 s rule); power < 90 % of the applied ERG target for 10 s; a fresh cadence (≤ 3 s old, measured or estimated from flywheel speed) < 50 rpm for 5 s; Cancel or `back`; the last step completed |
+| Steps | 60 s ERG phases at 65 %, 71 %, 77 % … of the current FTP (+6 % FTP per step), each a lap, for every step whose target is ≤ the trainer's max; at least 1, at most 120 |
+| Ends on | coasting (3 s of `not_pedaling`); power < 90 % of the applied ERG target for 10 s; a fresh cadence (≤ 3 s old, measured or estimated from flywheel speed) < 50 rpm for 5 s; Cancel or `back`; the last step completed |
 | Result | FTP = round(0.75 × best rolling 60 s power). It counts only if at least one full step was completed and the test wasn't cancelled; a test ended in the ramp-in or step 1 gives no FTP |
-| Cool-down | 180 s ERG at 50 % FTP, starting in the tick the test ends. After a rescue, rescue's 50 % stands and never ramps back |
+| Cool-down | 180 s ERG at 50 % FTP, starting in the tick the test ends |
 | Saving | A valid result starts a 10 s countdown with the cool-down: Save saves at once, Keep my old FTP (or `back`) cancels, and the end of the countdown saves. Then End the cool-down (or `back`) ends it early. Saving sets FTP, CP = FTP and `ftp_verified` |
-| `ramp_test` profile | Suspends the duration limits, the 105 % long-phase cap, the 150 % cap and the unverified factor. The ceiling is min(1000 W, trainer max). Slew, the floor, the warm-up cap (the page passes `skip_warmup: false`), rescue, coasting and panic still apply |
+| Limits | The same as every ride (section 11): the 50 W floor, the trainer's maximum and panic |
 
-While the test runs its menu (Cancel, Panic) doesn't scan and pedal gestures pick nothing, because a hard ERG effort can read as a surge; a rider ends the test by stopping pedaling or failing the target. Panic makes the governor safe at once; the page has no Resume trainer item, so the trainer stays safe until the page hands the rider back. The ride is saved when the cool-down ends, the rider ends it or the page is left; then the rider goes back to the menus (SIM flat) with the normal governor profile.
+While the test runs its menu (Cancel, Panic) doesn't scan and pedal gestures pick nothing, because a hard ERG effort can read as a surge; a rider ends the test by stopping pedaling or failing the target. Panic makes the governor safe at once; the page has no Resume trainer item, so the trainer stays safe until the page hands the rider back. The ride is saved when the cool-down ends, the rider ends it or the page is left; then the rider goes back to the menus (SIM flat).
 
 ## 3. Effort scaling (BRIEF 3.3; `EffortScaling`)
 
@@ -112,7 +112,7 @@ Samples arrive at about 1 Hz. "For N s" is timed from the first sample of the st
 
 | Gesture | Condition | Notes |
 | --- | --- | --- |
-| `not_pedaling` (state) | power < 15 W and cadence < 20 rpm (no cadence counts as low) | Drives `coast`, `stop_5s` and the governor's coasting rule |
+| `not_pedaling` (state) | power < 15 W and cadence < 20 rpm (no cadence counts as low) | Drives `coast`, `stop_5s` and the pause on not pedaling |
 | `pedal_start` | cadence ≥ 40 rpm or power ≥ 30 % FTP for 3 s | Once per start; re-armed by a `not_pedaling` sample |
 | `surge` (= confirm) outside ERG | power ≥ max(1.3 × baseline, baseline + 40 W) | Two consecutive qualifying samples ≥ 0.5 s apart (≈ 1.5 s at 1 Hz) |
 | `surge` inside ERG | flywheel speed ≥ 1.12 × baseline | Same two-sample rule |
@@ -130,7 +130,7 @@ Surge details: the baseline is the mean of the samples in the 10 s before the st
 - A Settings page taller than the screen (Controls; Strava at 1080p; Trainer with many found trainers) scrolls its menu column: the highlighted row, and the scan hint under the last row, is always fully in view, whether the scan, the keyboard or a controller moved it. Pages that fit never scroll.
 - Focus steps through the enabled items every `scan_interval_s` (1.6 s). `surge` picks, `coast` backs out (never while the local rider is in ERG). Up/down/left/right move focus and pause scanning for 10 s.
 - ERG auto-confirm (for game shops and pickers shown during ERG): the highlighted item is picked 2 × enabled items × scan interval after the last input or pick, then again two cycles later if the list stays open. Put the recommended item first.
-- App-shell menus pass the local rider's trainer mode to the active menu but never turn on ERG auto-confirm: in ERG the hint reads "keep pedaling" and a coast doesn't back out. Since the menus ride SIM flat (section 11.6), coast works there.
+- App-shell menus pass the local rider's trainer mode to the active menu but never turn on ERG auto-confirm: in ERG the hint reads "keep pedaling" and a coast doesn't back out. Since the menus ride SIM flat (section 11.4), coast works there.
 - App-shell exceptions for pedal-only riders: on the code keyboard the first `back`/`coast` only highlights Back; the pause overlay after a platform pause (coasting, `stop_5s`) holds Resume and does not scan; a `coast` in the lobby highlights Leave instead of leaving.
 
 ### 5.4 Zero-touch start (title screen)
@@ -150,9 +150,9 @@ Per rider: the profile default, overridable per session with the lobby's "My Aut
 The full contract, with examples, is `docs/GAME_SDK.md`. In short:
 
 - **A game is a module** under `src/games/<id>/`, `content/<id>/`, `assets/<id>/` and `tests/games/<id>/`, described by `game.json` (players, bots, 2D or 3D, contents, `content_schemes`, `default_content`, `e2e_content`, `zero_input_content`, options). `GameRegistry` validates it at startup; an invalid game is hidden with a logged reason.
-- **`GameModule`** (extend by class name): `configure(ctx)`, `build_effort_plans()`, `sim_step(dt, frame)` at a fixed 0.05 s on the host or in solo play, `autopilot_intents`, `local_intents`, `on_rescue`/`on_afk` (a stagger, never a wipe), `snapshot`/`apply_snapshot`/`apply_event`/`client_predict`, `make_view`, `hud_spec`, `results`, `apply_progress`, and the signals `lap_marker` and `finished`.
-- **Effort plans**: each rider's whole session as ERG or SIM phases (WARMUP, WORK, RECOVERY, FREE, COOLDOWN), validated by the `PlanValidator` against BRIEF 4.6 and the warm-up limits. The platform appends the 180 s cool-down at 50 % FTP and keeps calling `sim_step` during it.
-- **Directives** (`ctx.directives`) are the only way to change load inside a phase: `request` (ERG target within `range_pct`, a 10–30 s SIM block, mode grade, haptic, crr/cw factors), `course_grade`, `end_phase`, `cadence_band`, `replan`. The rider's own governor clamps or refuses each one and reports what it applied. `tests/arch/test_no_bypass.gd` fails any file under `src/games/` that names the trainer stack (TrainerService, LocalRider, SafetyGovernor, GameHost, the controller, devices and transports, the routers' rider maps, `.governor`, `configure_governor`, `emergency_safe`, `resume`, any `local_rider` member, `governor_profile`) or calls `.setup(`, `.set_plan(`, `.start_phase(` or `.resume_phase(` on anything but `ctx`, `self`, `super` or a variable typed with a class that can't hold a rider, in `.gd`, `.tscn` and `.tres` files (`docs/GAME_SDK.md` section 21).
+- **`GameModule`** (extend by class name): `configure(ctx)`, `build_effort_plans()`, `sim_step(dt, frame)` at a fixed 0.05 s on the host or in solo play, `autopilot_intents`, `local_intents`, `on_afk` (a stagger, never a wipe; `on_rescue` is a no-op the platform never calls), `snapshot`/`apply_snapshot`/`apply_event`/`client_predict`, `make_view`, `hud_spec`, `results`, `apply_progress`, and the signals `lap_marker` and `finished`.
+- **Effort plans**: each rider's whole session as ERG or SIM phases (WARMUP, WORK, RECOVERY, FREE, COOLDOWN), validated by the `PlanValidator` for structure and mode-switch spacing; the rider's governor applies BRIEF 4.6 at run time. The platform appends the 180 s cool-down at 50 % FTP and keeps calling `sim_step` during it.
+- **Directives** (`ctx.directives`) are the only way to change load inside a phase: `request` (ERG target within `range_pct`, a 10–30 s SIM block, mode grade, haptic, crr/cw factors), `course_grade`, `end_phase`, `cadence_band`, `replan`. The rider's own governor applies the BRIEF 4.6 limits or refuses each one and reports what it applied. `tests/arch/test_no_bypass.gd` fails any file under `src/games/` that names the trainer stack (TrainerService, LocalRider, SafetyGovernor, GameHost, the controller, devices and transports, the routers' rider maps, `.governor`, `configure_governor`, `emergency_safe`, `resume`, any `local_rider` member, `governor_profile`) or calls `.setup(`, `.set_plan(`, `.start_phase(` or `.resume_phase(` on anything but `ctx`, `self`, `super` or a variable typed with a class that can't hold a rider, in `.gd`, `.tscn` and `.tres` files (`docs/GAME_SDK.md` section 21).
 - **HUD and input**: `hud_spec()` places kit widgets; `ctx.hud` feeds bands, teammate statuses, toasts and banners; `ctx.intents` carries the game's widget input.
 - **Determinism**: rules are pure `step(state, inputs, dt)` classes using only `ctx.rng`. Conformance (`tests/sdk/test_conformance.gd`) runs every registered game headless.
 - **Tools**: `tools/new_game`, `tools/run_game_sim`, `tools/screenshot`, `node tools/e2e/run.mjs`, `node tools/fit_check/check.mjs`, `tools/art`, `node tools/export_windows.mjs`.
@@ -200,24 +200,24 @@ Every session opens with a 300 s ERG ramp 50 → 65 % FTP (except `e2e`); every 
 | `threshold` | 3 × 8 min at 98 %, 4 min at 55 % between | 40 min |
 | `vo2` | 5 × 3 min at 110 %, 3 min at 50 % between | 35 min |
 | `rolling_road` | 30 min SIM on a seeded rolling course, −2 % to +6 % (`grade_source: course`), power band 76–105 % FTP | 38 min |
-| `e2e` | 60 s ramp 50 → 60 %, 30 s at 65 %, 30 s FREE sprint, all inside the warm-up limits | 2 min + cool-down |
+| `e2e` | 60 s ramp 50 → 60 %, 30 s at 65 %, 30 s FREE sprint | 2 min + cool-down |
 | `zwo_sample` | `content/workout/zwo/sample.zwo` through `ZwoImport` | about 35 min |
 
 **Workout Director (.zwo).** Workout lists the `zwo` content scheme, so the host and solo lobby's content picker shows the built-in sessions and then every `*.zwo` in `<user dir>/workouts/` (created on demand) as `zwo:<absolute path>`, labelled by file name; the page names the folder. `--content=zwo:<path>` does the same from the command line, and a `zwo:` id whose file is gone falls back to the default content. Only the host needs the file: clients get the plan (in parts over 16 KB) and the timeline through snapshots (in parts beyond 120 phases).
 
-The platform importer is `ZwoImport` (`addons/wattlands/sim/workout_import.gd`, named `WorkoutImport` in early builds). It reads SteadyState, Warmup, Ramp, Cooldown, IntervalsT and FreeRide (as SIM flat), adds a warm-up prefix if needed, extends ERG or SIM runs shorter than 30 s, splits and clamps blocks to BRIEF 4.6 and the warm-up limits, and lists every clamp in the session preview. Workout then labels every block "Block n", turns an imported Cooldown into RECOVERY, raises an ERG block below 30 % FTP (a `Power="0"` rest) to 30 % and lists that clamp too.
+The platform importer is `ZwoImport` (`addons/wattlands/sim/workout_import.gd`, named `WorkoutImport` in early builds). It reads SteadyState, Warmup, Ramp, Cooldown, IntervalsT and FreeRide (as SIM flat), extends ERG or SIM runs shorter than 30 s (BRIEF 4.5's switch spacing) and lists those changes in the session preview. It adds no warm-up and limits no target: the file plays as written, and the governor holds the floor and the trainer's maximum. Workout then labels every block "Block n" and turns an imported Cooldown into RECOVERY.
 
-The rolling course is three seeded sine waves sampled every 250 m, generated and normalized to exactly −2…+6 % over an 8 km window, then mirrored back and forth to 50 km, so every rider meets both extremes within the 30 minutes. The trainer gets the course grade × difficulty (50 % by default), plus the gear offset (section 11.6).
+The rolling course is three seeded sine waves sampled every 250 m, generated and normalized to exactly −2…+6 % over an 8 km window, then mirrored back and forth to 50 km, so every rider meets both extremes within the 30 minutes. The trainer gets the course grade × difficulty (50 % by default), plus the gear offset (section 11.4).
 
 ### 9.2 In band, grade and XP
 
 | Phase | In band when |
 | --- | --- |
-| ERG | power within ±5 % of the applied target (before the governor reports one: the planned target, × 0.85 if FTP is unverified) |
+| ERG | power within ±5 % of the applied target (before the governor reports one: the planned target) |
 | Rolling road (SIM WORK) | power within 76–105 % FTP |
 | FREE (sprints and longer free riding) | cadence ≥ 60 rpm |
 
-- Rescue, AFK and a dropped connection count as out of band and nothing else. The warm-up counts; the cool-down doesn't.
+- AFK and a dropped connection count as out of band and nothing else. The warm-up counts; the cool-down doesn't.
 - A sprint is a FREE phase of at most 30 s. It is a hit when power stays ≥ 1.2 × FTP for 3 s in a row (`SprintRule`); rows show the peak, the best streak and the time above. A longer FREE phase (an imported FreeRide) is free riding: no sprint band, banner or score.
 - The group grade comes from the average session time in band over every slot, bots included: S ≥ 95 %, A ≥ 90 %, B ≥ 80 %, C ≥ 65 %, otherwise D. Each row also has its own grade.
 - Results rows: time in band per interval, kJ, average and normalized power, average %FTP, best 1-, 5- and 20-minute power (each only once the ride was that long), every sprint's peak and the best one, sprints hit.
@@ -254,7 +254,7 @@ Each session slot gets a color from the Okabe-Ito colorblind-safe set, always pa
 | `cadence` | rpm (key number) with the band from `ctx.directives.cadence_band` |
 | `wbal` | W′ balance bar |
 | `timeline` | Phase timeline with a preview of the next phase |
-| `teammates` | Per rider: slot chip, raw W, %FTP, in-band, rescue, AFK, connection, the latest `teammate_status` |
+| `teammates` | Per rider: slot chip, raw W, %FTP, in-band, AFK, connection, the latest `teammate_status` |
 | `readout` | A big number: `power_w`, `cadence_rpm`, `ftp_pct`, `wkg` or a custom value from the game |
 | `gear` | Virtual gear 1–24, whenever the trainer is in SIM |
 
@@ -272,59 +272,42 @@ Banner and toast areas sit at any anchor; in a corner they line up with that sid
 
 ## 11. Safety from a player's view (BRIEF 4.6)
 
-Every rule lives in your own `SafetyGovernor`; `docs/TRAINER.md` has the constants and the order.
+Every limit lives in your own `SafetyGovernor`; `docs/TRAINER.md` has the constants and the order. It holds the 50 W floor, your trainer's own maximum, panic and a safe exit. There is no automatic warm-up, no rescue when your cadence drops and no cap on hard efforts: the built-in workouts and games open with their own warm-up, and a target is what the plan asks of your FTP.
 
-### 11.1 Warm-up
+### 11.1 Coasting
 
-- The first 5 minutes of riding, from your first pedal stroke after the trainer connects. It belongs to the trainer connection, not to a session: a warm-up begun in the menus continues into a session, and back-to-back sessions share it. It resets after 20 minutes without pedaling, and starts afresh with a new trainer connection (another trainer, a mock trainer rebuilt after a profile change, an app restart). A reconnect of the same trainer keeps it.
-- While it lasts: ERG targets ≤ 65 % FTP, SIM grade −2…+3 %, no haptics. A purple warm-up banner shows it. Before the first stroke it is pending (5 minutes left).
-- Every plan must open with warm-up content (the PlanValidator enforces it). The profile's skip-warm-up option removes only the governor's caps.
+- After 10 s of `not_pedaling`: solo sessions pause (grey banner) and multiplayer riders are marked AFK. Pedaling again (or confirm) resumes a solo pause. The load doesn't drop before then.
+- If the trainer stops sending data while the link stays up, the stream counts as one `not_pedaling` sample 3 s after the last one (the HUD already shows 0 W then), so the pause or AFK follows 13 s after the last sample. A dropped link is the reconnect's job instead (section 11.4).
 
-### 11.2 Rescue
+### 11.2 Pause
 
-- **Armed** in ERG when the target is ≥ 60 % FTP.
-- **Triggers** when cadence < 45 rpm for 3 s or power < 75 % of the target for 5 s.
-- **Effect**: the target drops to 50 % FTP (never higher than it was) and an orange "rescue" banner shows. It holds until cadence ≥ 70 rpm for 3 s, then ramps back over 10 s.
-- **Game side**: games treat it as a stagger, never a wipe. A SIM phase, or leaving the session for the menus, ends rescue. In the FTP test a rescue ends the test instead (section 2.2).
+Solo only, from `pause` or `stop_5s`. The game clock stops; the trainer goes to the ERG floor or SIM flat. Telemetry, coasting and panic keep working. A coasting or `stop_5s` pause also ends on `pedal_start`; a pause you chose ends with Resume.
 
-### 11.3 Coasting
-
-- After 3 s of `not_pedaling`, ERG drops to the floor.
-- After 10 s: solo sessions pause (grey banner) and multiplayer riders are marked AFK. Pedaling again (or confirm) resumes a solo pause.
-- If the trainer stops sending data while the link stays up, the stream counts as one `not_pedaling` sample 3 s after the last one (the HUD already shows 0 W then), so the floor follows 6 s after the last sample and the pause or AFK 13 s after it. A dropped link is the reconnect's job instead (section 11.6).
-
-### 11.4 Pause
-
-Solo only, from `pause` or `stop_5s`. The game clock stops; the trainer goes to the ERG floor or SIM flat. Telemetry, rescue, coasting and panic keep working. A coasting or `stop_5s` pause also ends on `pedal_start`; a pause you chose ends with Resume.
-
-### 11.5 Panic
+### 11.3 Panic
 
 - **Triggers**: Backspace held 1 s, View + Menu, or Panic in the pause overlay (which names the keys).
 - **Effect**: ERG off, SIM grade 0 and wind 0, written at once.
-- **After**: the trainer stays safe until you pick Resume trainer, which re-enters from the floor and slews up. Panic doesn't pause the game. A trainer that reconnects during panic gets SIM flat at once.
+- **After**: the trainer stays safe until you pick Resume trainer, which re-enters from the floor. Panic doesn't pause the game. A trainer that reconnects during panic gets SIM flat at once.
 
-### 11.6 Caps and transitions you can feel
+### 11.4 Limits and transitions you can feel
 
 | Rule | Limit |
 | --- | --- |
-| Floor | ERG never below max(30 % FTP, 50 W); it wins over every cap and over rescue |
-| Ceiling | ERG never above min(150 % FTP, 1000 W, trainer max) |
-| Long phases | A phase longer than 300 s caps at 105 % FTP |
-| Duration limits | At most 300 s above 105 % and 60 s above 120 %; 120 s of ERG at ≤ 90 % resets both. They belong to the trainer connection like the warm-up: ending a session doesn't reset them |
-| Unverified FTP | Every ERG target × 0.85 |
-| Slew | ERG increases ≤ 30 W/s; decreases at once |
+| Floor | ERG never below 50 W |
+| Trainer maximum | ERG never above your trainer's own Supported Power Range max; SIM grade inside the trainer's inclination range where it reports one |
+| Target changes | At once, up or down |
 | Mode switches | ERG ↔ SIM ramped through a low ERG target and SIM grade 0; at least 30 s apart (a 10–30 s directive SIM block is the exception). The menus' SIM flat counts as SIM, so a session's first ERG phase is a switch |
-| SIM grade | (course + mode grade) × difficulty + gear, within your range (−5…+10 %); haptics within ±3 % for ≤ 8 s with a 15 s cooldown; total −10…+16 % |
+| SIM grade | (course + mode grade) × difficulty + gear, within your range (−5…+10 %); haptics × your intensity on top for their length; only the trainer's own range limits the total |
 | Virtual gears | 24 gears; gear 12 is neutral, each step about 7 % resistance at 30 km/h (gear 1 ≈ −2.5 %, gear 24 ≈ +6 % on the flat); only while in SIM; back to 12 each session |
 | Menus | Outside a session the trainer rides free at SIM grade 0, wind 0. After the results or End ride the plan is dropped at once and the trainer steps down to SIM flat through the ramped switch, even while the ride waits to be saved |
-| Reconnect | The trainer comes back at SIM flat (the connection flow), then your current mode returns through the ramped path: ERG from the floor with slew, SIM in one write. Plan, phase, warm-up, limits and rescue are kept |
+| Reconnect | The trainer comes back at SIM flat (the connection flow), then your current mode returns through the ramped path: ERG from the floor, then the target; SIM in one write. Plan and phase are kept |
 | Settings → Trainer | Disconnect, connecting another trainer and "use the mock trainer" first send SIM flat, then Stop, and give them 0.5 s to go out before the link drops |
 | Quit, crash, switching trainers | SIM flat, then Stop |
 | `--sim-speed` | Speeds the clocks up only with a MockTrainer; with a real trainer the menus and sessions run at 1 (warning), so every time rule holds in wall time |
 
-### 11.7 Your own numbers
+### 11.5 Your own numbers
 
-Your governor always works from your own profile: on a client the host's copy of your FTP, verified flag and haptics settings is replaced by your profile's before the governor is configured, and an FTP outside 30–2000 W is refused (the previous value stays). Each plan the host sends is validated again on your PC, and each directive is clamped or refused by your governor.
+Your governor always works from your own profile: on a client the host's copy of your FTP, verified flag and haptics settings is replaced by your profile's before the governor is configured, and an FTP outside 30–2000 W is refused (the previous value stays). Each plan the host sends is validated again on your PC, and your governor applies the floor and your trainer's maximum to each directive or refuses it.
 
 ## 12. Hardware status
 
@@ -334,13 +317,10 @@ The automated tests use MockTrainer, emulated KICKR transports, the mock relay p
 
 Judgment calls and gaps that are still true on `main`:
 
-1. **Rescue never raises a lower target.** It applies min(target, 50 % FTP); BRIEF 4.6.12 says "50 % FTP instead".
-2. **Haptics are also bounded below.** −3 % as well as +3 % (BRIEF 4.6.6 bounds only the increase).
-3. **`host_left` skips the client's cool-down.** The session screen ends a client's session at once when the host leaves; the other terminal disconnects ride the 3-minute cool-down first (BRIEF 3.1 pillar 4).
-4. **Duration limits reset with a new trainer connection** (another trainer or a rebuilt mock), not only after 120 s at ≤ 90 % FTP (BRIEF 4.6.1 names only the latter).
-5. **FTP test results.** A test ended before one full step, or cancelled with `back`, gives no FTP (BRIEF 3.2 uses "the best 1-minute power so far"); the 10 s save countdown runs at the start of the cool-down.
-6. **P1 gaps.**
+1. **`host_left` skips the client's cool-down.** The session screen ends a client's session at once when the host leaves; the other terminal disconnects ride the 3-minute cool-down first (BRIEF 3.1 pillar 4).
+2. **FTP test results.** A test ended before one full step, or cancelled with `back`, gives no FTP (BRIEF 3.2 uses "the best 1-minute power so far"); the 10 s save countdown runs at the start of the cool-down.
+3. **P1 gaps.**
    - The app hosts on the relay only when one is chosen: with none, the room runs on the host's PC (`docs/PROTOCOL.md` section 8).
    - The app doesn't launch the trainer bridge itself; start `trainer_bridge serve` first.
-7. **Fallbacks taken.** No Atkinson Hyperlegible font and no CC0 audio pack were downloaded; BRIEF 3.9's fallbacks (Godot's font, synthesized sound) are in use.
+4. **Fallbacks taken.** No Atkinson Hyperlegible font and no CC0 audio pack were downloaded; BRIEF 3.9's fallbacks (Godot's font, synthesized sound) are in use.
 8. **Stored but unused.** `drivetrain` changes nothing. MockTrainer's keyboard control (T/G, Y/H, presets, N, Shift; `docs/TRAINER.md`) needs `--mock-keyboard` or the Settings > Trainer toggle.

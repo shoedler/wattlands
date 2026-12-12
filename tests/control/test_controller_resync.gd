@@ -2,7 +2,7 @@ extends GutTest
 ## TrainerController.resync() (W2, BRIEF 4.4 "restore the last safe mode"): after a reconnect
 ## the trainer sits at SIM flat (the connection flow's last write), so the controller forgets
 ## what it last wrote and the newest command comes back through the ramped path (4.5 switch
-## rules, 4.6.2 slew), within the 2 writes per second (4.5 coalescing).
+## rules), within the 2 writes per second (4.5 coalescing).
 
 const ScriptedDevice := preload("res://tests/governor/scripted_device.gd")
 const DT := Wl.SIM_DT
@@ -32,7 +32,7 @@ func _reconnect_flow() -> void:
 	_dev.set_simulation(0.0, 0.0, 0.004, 0.51)
 
 
-func test_erg_comes_back_through_the_entry_and_slew() -> void:
+func test_erg_comes_back_through_the_entry() -> void:
 	_ctl.command_erg(250, 60, 250.0)
 	_run(15.0)
 	assert_eq(_dev.target_w, 250)
@@ -44,7 +44,7 @@ func test_erg_comes_back_through_the_entry_and_slew() -> void:
 	assert_eq(_ctl.written_target_w(), 0)
 	assert_eq(_ctl.applied_target_w(), 0)
 	# The rider's 3 s power is unknown after the outage: the governor passes 0, so the entry is
-	# the floor, then the target rises at 30 W/s.
+	# the floor, then the target in the next slot.
 	_ctl.command_erg(250, 60, 0.0)
 	_step()
 	assert_eq(_dev.writes.size(), n, "the flow's SIM flat write holds the slot for 0.5 s")
@@ -53,14 +53,12 @@ func test_erg_comes_back_through_the_entry_and_slew() -> void:
 	assert_eq(after.size(), 1)
 	assert_eq(after[0]["op"], "erg", "SIM flat already: straight to the ERG entry")
 	assert_eq(int(after[0]["w"]), 60, "entry at the floor (3 s power unknown)")
-	assert_true(_ctl.entry_active())
+	assert_eq(_ctl.applied_target_w(), 250, "the command from the next tick on")
 	_run(10.0)
 	assert_lte(_dev.max_writes_in_window(1.0), 2)
 	var ergs := _dev.writes_of("erg", float(after[0]["t"]))
-	for i in range(1, ergs.size()):
-		var dw := int(ergs[i]["w"]) - int(ergs[i - 1]["w"])
-		var dt := float(ergs[i]["t"]) - float(ergs[i - 1]["t"])
-		assert_lte(float(dw), 30.0 * dt + 1e-6, "slew: at most 30 W/s between writes")
+	assert_eq(ergs.size(), 2, "the entry, then the command")
+	assert_almost_eq(float(ergs[1]["t"]) - float(ergs[0]["t"]), 0.5, 1e-6, "one slot later")
 	assert_eq(_dev.target_w, 250, "back at the command")
 
 

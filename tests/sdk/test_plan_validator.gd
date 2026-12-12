@@ -1,6 +1,6 @@
 extends GutTest
-## PlanValidator (BRIEF 3.6, 4.5, 4.6.1, 4.6.8; docs/OWNERSHIP.md PL2, PL4-PL6, PL9, PL12,
-## PL14-PL19; 3.1 C15, C16, C35).
+## PlanValidator (BRIEF 3.6, 4.5; docs/OWNERSHIP.md PL2, PL4-PL6, PL9, PL12, PL18, PL19;
+## 3.1 C15, C16, C35): structure, the cool-down and the switch-spacing warning.
 
 
 func _warmup() -> PlanPhase:
@@ -50,7 +50,7 @@ func test_finalize_appends_the_standard_cooldown() -> void:
 
 
 func test_finalize_rejects_with_null_and_warning() -> void:
-	var out := PlanValidator.finalize(_plan([PlanPhase.erg(Wl.WORK, 90, 60)]))
+	var out := PlanValidator.finalize(_plan([PlanPhase.erg("SPRINT", 90, 60)]))
 	assert_null(out)
 	assert_push_warning("plan rejected")
 
@@ -89,16 +89,6 @@ func test_finalized_plan_with_a_changed_cooldown_is_rejected() -> void:
 	_rejected(out, "standard cool-down")
 
 
-func test_warmup_rejects_targets_above_65_in_the_first_300_s() -> void:
-	_rejected(_plan([PlanPhase.erg(Wl.WARMUP, 70, 120)]), "target_pct 70% > 65%")
-	_rejected(_plan([PlanPhase.erg(Wl.WARMUP, 50, 300).with_ramp(66)]), "ramp_to_pct 66%")
-	_rejected(_plan([PlanPhase.erg(Wl.WARMUP, 50, 200).with_range(50, 70)]), "range_pct[1] 70%")
-	# A phase that starts inside the first 300 s counts whole.
-	_rejected(
-		_plan([PlanPhase.erg(Wl.WARMUP, 50, 299), PlanPhase.erg(Wl.WORK, 80, 120)]), "phase 1"
-	)
-
-
 func test_warmup_allows_65_exactly_and_work_from_300_s() -> void:
 	_ok(_plan([_warmup(), PlanPhase.erg(Wl.WORK, 95, 120)]))
 	_ok(
@@ -129,102 +119,20 @@ func test_warmup_allows_sim_phases_c35() -> void:
 	assert_eq(res["warnings"], [], "the e2e session's switches are exactly 30 s apart")
 
 
-func test_open_ended_phases_at_min_s_decide_the_warmup_window() -> void:
-	var opener := PlanPhase.erg(Wl.WARMUP, 50, 0, "Open").with_open(200, 400)
-	_rejected(_plan([opener, PlanPhase.erg(Wl.WORK, 80, 120)]), "phase 1")
-	var long_opener := PlanPhase.erg(Wl.WARMUP, 50, 0, "Open").with_open(300, 400)
-	_ok(_plan([long_opener, PlanPhase.erg(Wl.WORK, 80, 120)]))
-
-
-func test_absolute_ceiling_150() -> void:
-	_rejected(_plan([_warmup(), PlanPhase.erg(Wl.WORK, 151, 20)]), "151% > 150%")
-	_ok(_plan([_warmup(), PlanPhase.erg(Wl.WORK, 150, 20)]))
-	_rejected(
-		_plan([_warmup(), PlanPhase.erg(Wl.WORK, 100, 20).with_range(90, 155)]), "155% > 150%"
-	)
-
-
-func test_long_phase_cap_105() -> void:
-	_rejected(_plan([_warmup(), PlanPhase.erg(Wl.WORK, 106, 301)]), "longer than 300 s")
-	_ok(_plan([_warmup(), PlanPhase.erg(Wl.WORK, 105, 1200)]))
-	_ok(_plan([_warmup(), PlanPhase.erg(Wl.WORK, 110, 300)]))
-	# The range top counts (Tank's boss: max_s 360 at <= 100 % is fine; 106 % is not).
-	_ok(_plan([_warmup(), PlanPhase.erg(Wl.WORK, 55, 180).with_range(55, 100).with_open(90, 360)]))
-	_rejected(
-		_plan([_warmup(), PlanPhase.erg(Wl.WORK, 55, 180).with_range(55, 106).with_open(90, 360)]),
-		"longer than 300 s"
-	)
-
-
-func test_open_ended_long_phase_at_max_s_pl16() -> void:
-	# Fishing's tuna: 104.76 % accepted at max_s 540; the marlin at 104 % for 1320 s.
-	_ok(_plan([_warmup(), PlanPhase.erg(Wl.WORK, 104.76, 0, "Tuna").with_open(120, 540)]))
-	_ok(_plan([_warmup(), PlanPhase.erg(Wl.WORK, 104, 0, "Marlin").with_open(300, 1320)]))
-	_rejected(
-		_plan([_warmup(), PlanPhase.erg(Wl.WORK, 105.5, 0, "Tuna").with_open(120, 540)]),
-		"longer than 300 s"
-	)
-
-
-func test_105_accrual_and_reset_pl17() -> void:
-	# 200 s + 200 s above 105 % with only 60 s of recovery: 400 s accrued.
-	_rejected(
+## No caps on effort any more: a hard start, targets above 150 %, long phases above 105 % and
+## any time above 120 % are valid plans. The trainer's own limits apply at the governor.
+func test_targets_above_the_old_caps_are_valid() -> void:
+	var res := _ok(
 		_plan(
 			[
-				_warmup(),
-				PlanPhase.erg(Wl.WORK, 110, 200),
-				PlanPhase.erg(Wl.RECOVERY, 50, 60),
-				PlanPhase.erg(Wl.WORK, 110, 200),
-			]
-		),
-		"accrued above 105%"
-	)
-	# 120 s at exactly 90 % resets (inclusive).
-	_ok(
-		_plan(
-			[
-				_warmup(),
-				PlanPhase.erg(Wl.WORK, 110, 200),
-				PlanPhase.erg(Wl.RECOVERY, 90, 120),
-				PlanPhase.erg(Wl.WORK, 110, 200),
+				PlanPhase.erg(Wl.WORK, 90, 120, "Hard start"),
+				PlanPhase.erg(Wl.WORK, 160, 30, "Sprint"),
+				PlanPhase.erg(Wl.WORK, 110, 900, "Long"),
+				PlanPhase.erg(Wl.WORK, 125, 0, "Open").with_open(300, 600),
 			]
 		)
 	)
-	# 119 s does not.
-	_rejected(
-		_plan(
-			[
-				_warmup(),
-				PlanPhase.erg(Wl.WORK, 110, 200),
-				PlanPhase.erg(Wl.RECOVERY, 90, 119),
-				PlanPhase.erg(Wl.WORK, 110, 200),
-			]
-		),
-		"accrued above 105%"
-	)
-	# Consecutive qualifying phases add up to the reset.
-	_ok(
-		_plan(
-			[
-				_warmup(),
-				PlanPhase.erg(Wl.WORK, 110, 200),
-				PlanPhase.erg(Wl.RECOVERY, 60, 60),
-				PlanPhase.erg(Wl.RECOVERY, 85, 60),
-				PlanPhase.erg(Wl.WORK, 110, 200),
-			]
-		)
-	)
-	# Exactly 300 s accrued is allowed.
-	_ok(
-		_plan(
-			[
-				_warmup(),
-				PlanPhase.erg(Wl.WORK, 110, 150),
-				PlanPhase.erg(Wl.WORK, 100, 30),
-				PlanPhase.erg(Wl.WORK, 110, 150)
-			]
-		)
-	)
+	assert_eq(res["warnings"], [])
 
 
 func test_workout_vo2_blocks_are_valid() -> void:
@@ -234,79 +142,6 @@ func test_workout_vo2_blocks_are_valid() -> void:
 		if i < 4:
 			phases.append(PlanPhase.erg(Wl.RECOVERY, 50, 180).with_lap())
 	_ok(_plan(phases))
-
-
-func test_120_accrual() -> void:
-	_rejected(
-		_plan(
-			[
-				_warmup(),
-				PlanPhase.erg(Wl.WORK, 125, 40),
-				PlanPhase.erg(Wl.WORK, 100, 30),
-				PlanPhase.erg(Wl.WORK, 125, 30),
-			]
-		),
-		"accrued above 120%"
-	)
-	_ok(
-		_plan(
-			[
-				_warmup(),
-				PlanPhase.erg(Wl.WORK, 125, 30),
-				PlanPhase.erg(Wl.WORK, 100, 30),
-				PlanPhase.erg(Wl.WORK, 125, 30),
-			]
-		)
-	)
-
-
-func test_open_ended_accrual_at_max_s_and_reset_at_min_s() -> void:
-	var fight := func() -> PlanPhase:
-		return PlanPhase.erg(Wl.WORK, 110, 0, "Fight").with_open(60, 200)
-	_rejected(
-		_plan(
-			[
-				_warmup(),
-				fight.call(),
-				PlanPhase.erg(Wl.RECOVERY, 50, 0, "Reel").with_open(100, 400),
-				fight.call()
-			]
-		),
-		"accrued above 105%"
-	)
-	_ok(
-		_plan(
-			[
-				_warmup(),
-				fight.call(),
-				PlanPhase.erg(Wl.RECOVERY, 50, 0, "Reel").with_open(120, 400),
-				fight.call()
-			]
-		)
-	)
-
-
-func test_sim_phase_restarts_the_reset_count() -> void:
-	_rejected(
-		_plan(
-			[
-				_warmup(),
-				PlanPhase.erg(Wl.WORK, 110, 200),
-				PlanPhase.erg(Wl.RECOVERY, 50, 60),
-				PlanPhase.sim(Wl.FREE, Wl.GRADE_FLAT, 40),
-				PlanPhase.erg(Wl.RECOVERY, 50, 60),
-				PlanPhase.erg(Wl.WORK, 110, 200),
-			]
-		),
-		"accrued above 105%"
-	)
-
-
-func test_ramp_test_skips_caps_but_not_warmup() -> void:
-	var ramp := _plan([_warmup(), PlanPhase.erg(Wl.WORK, 60, 600).with_ramp(160)])
-	_rejected(ramp, "longer than 300 s")
-	_ok(ramp, {"ramp_test": true})
-	_rejected(_plan([PlanPhase.erg(Wl.WORK, 80, 60)]), "warm-up", {"ramp_test": true})
 
 
 func test_mode_switch_warning_pl18() -> void:
@@ -386,7 +221,7 @@ func test_open_ended_with_zero_nominal_duration_is_valid_c15() -> void:
 
 
 func test_error_names_the_phase_and_label() -> void:
-	var res := PlanValidator.validate(_plan([PlanPhase.erg(Wl.WARMUP, 80, 60, "Wave 1")]))
+	var res := PlanValidator.validate(_plan([PlanPhase.erg(Wl.WARMUP, -5, 60, "Wave 1")]))
 	assert_string_contains(str(res["errors"][0]), "phase 0 (Wave 1)")
 
 

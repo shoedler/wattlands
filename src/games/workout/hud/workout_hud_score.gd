@@ -1,11 +1,14 @@
 class_name WorkoutHudScore
 extends WorkoutHudCtl
-## The score plate, bottom right (184 x 66 art px): session time in band as a key number with the live
+## The score plate, bottom right (184 x 80 art px): session time in band as a key number with the live
 ## grade letter, this block's and the group's time in band, then speed and distance (with the grade on
-## a course) or, in a sprint, this sprint's peak watts.
+## a course) or, in a sprint, this sprint's peak watts, and last the ride's running totals: kcal and the
+## elapsed ride time (the platform's RideTotals). The totals sit here, with the distance, because this
+## is the plate of how the whole ride is going; the timeline already shows two clocks (the block's
+## time left and the session's), and a third there would be one too many to tell apart at speed.
 
 const W := 184
-const H := 66
+const H := 80
 
 ## The local rider's peak watts in the current phase, reset when the phase changes.
 var peak_w: float = 0.0
@@ -23,7 +26,7 @@ func refresh() -> void:
 		peak_w = 0.0
 	if tm != null:
 		peak_w = maxf(peak_w, tm.power_w)
-	m = WorkoutHudModel.score(game, tm, peak_w)
+	m = WorkoutHudModel.score(game, tm, peak_w, totals)
 
 
 func paint() -> void:
@@ -39,6 +42,7 @@ func paint() -> void:
 	var group := str(m["group"])
 	if group != "":
 		D.tall_r(self, W - 6, 36, group, D.TEXT)
+	_totals()
 	var peak := str(m["peak"])
 	if peak != "":
 		D.tall(self, 6, 50, peak, D.AMBER)
@@ -48,3 +52,12 @@ func paint() -> void:
 	if grade != "":
 		D.tall(self, 6 + sw + 6, 50, grade, D.DIM)
 	D.tall_r(self, W - 6, 50, str(m["km"]), D.TEXT)
+
+
+## The bottom line: kcal at the left, the elapsed ride time at the right.
+func _totals() -> void:
+	if str(m.get("kcal", "")) == "":
+		return
+	D.rect(self, Rect2(4, 62, W - 8, 1), D.FRAME_IN)
+	D.tall(self, 6, 65, str(m["kcal"]), D.TEXT)
+	D.tall_r(self, W - 6, 65, str(m["elapsed"]), D.TEXT)

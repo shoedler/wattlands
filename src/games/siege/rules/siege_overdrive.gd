@@ -19,13 +19,13 @@ extends RefCounted
 ##       module: on_applied)--> COOLDOWN with refused_retry_s (event st 2; od_count taken back)
 ##   ACTIVE --od_s runs out (step_rider)--> COOLDOWN with cooldown_s (90 s from the end; event
 ##       st 0 with scored)
-##   ACTIVE --phase change, rescue or AFK (cancel)--> COOLDOWN with cooldown_s (event st 0)
+##   ACTIVE --phase change or AFK (cancel)--> COOLDOWN with cooldown_s (event st 0)
 ##   COOLDOWN --od_cd_s runs out--> READY
 ## Triggers (try_start): an "overdrive" intent that is not auto (never Autopilot's, never a
-## bot's) from a READY human in a WORK phase with >= 30 s left, not in rescue, not AFK, and
+## bot's) from a READY human in a WORK phase with >= 30 s left, not AFK, and
 ## delivering power (not coasting: the platform's not_pedaling rule, power < 15 W and cadence
-## < 20 rpm, GestureRecognizer.is_not_pedaling; the governor refuses a SIM block once its coasting
-## floor, 3 s of it, holds, so the rules never ask a rider who is already not pedaling); via
+## < 20 rpm, GestureRecognizer.is_not_pedaling; the governor refuses a SIM block once it marks
+## the rider coasting, after 3 s of it, so the rules never ask a rider who is not pedaling); via
 ## "surge" also needs the prompt (target has an enemy in range, or a rush is on); via "action"
 ## (ability_1) or "button" doesn't (ADR "Overdrive triggers").
 ## While ACTIVE: od = 2 for that rider's routed output while raw power >= its FTP (CP, ADR
@@ -42,7 +42,6 @@ const WHY_AUTO := "auto"
 const WHY_NOT_READY := "not_ready"
 const WHY_NOT_WORK := "not_work"
 const WHY_TOO_LATE := "too_late"
-const WHY_RESCUE := "rescue"
 const WHY_AFK := "afk"
 ## Not pedaling (power and cadence both under the platform's not_pedaling thresholds).
 const WHY_COASTING := "coasting"
@@ -50,7 +49,6 @@ const WHY_NO_PROMPT := "no_prompt"
 const WHY_NOT_INTENT := "not_overdrive"
 ## cancel() reasons (END events carry them in "why").
 const END_PHASE := "phase"
-const END_RESCUE := "rescue"
 const END_AFK := "afk"
 const END_EXPIRED := ""
 const EPS := 1e-6
@@ -80,7 +78,7 @@ static func band_w(content: SiegeContent, ftp: float) -> Vector2:
 
 
 ## The safety and readiness gate: "" when `rider` may start Overdrive in `phase` now (READY,
-## a human, a WORK phase with >= min_left_s (30 s) left, not in rescue, not AFK, pedaling).
+## a human, a WORK phase with >= min_left_s (30 s) left, not AFK, pedaling).
 static func blocked_reason(
 	state: SiegeState, rider: SiegeRiderState, phase: SiegePhaseInfo
 ) -> String:
@@ -92,8 +90,6 @@ static func blocked_reason(
 		return WHY_NOT_WORK
 	if phase.remaining_s < _num(state.content, "overdrive.min_left_s", 30.0) - EPS:
 		return WHY_TOO_LATE
-	if rider.rescue:
-		return WHY_RESCUE
 	if rider.afk or not rider.connected:
 		return WHY_AFK
 	if GestureRecognizer.is_not_pedaling(rider.raw_w, rider.cadence_rpm):
@@ -101,7 +97,7 @@ static func blocked_reason(
 	return ""
 
 
-## The prompt (brief 2.4): ready, WORK with >= 30 s left, no rescue, and the rider's target has
+## The prompt (brief 2.4): ready, WORK with >= 30 s left, not AFK, and the rider's target has
 ## an enemy in range or a rush is on.
 static func prompt(state: SiegeState, rider: SiegeRiderState, phase: SiegePhaseInfo) -> bool:
 	return (
@@ -182,7 +178,7 @@ static func on_applied(state: SiegeState, peer: int, record: Dictionary) -> Arra
 	return out
 
 
-## Ends a running Overdrive early (phase change, rescue, AFK): the normal 90 s cooldown starts
+## Ends a running Overdrive early (phase change, AFK): the normal 90 s cooldown starts
 ## now. No directive is sent: the governor's SIM block expires on its own (every channel resets
 ## at a phase change anyway). A PENDING request is dropped without an event.
 static func cancel(state: SiegeState, rider: SiegeRiderState, why: String) -> Array[Dictionary]:

@@ -5,7 +5,9 @@ extends BleTransport
 ## Services: Fitness Machine 0x1826 (0x2ACC, 0x2AD2, 0x2AD3, 0x2AD6, 0x2AD8, 0x2AD9, 0x2ADA),
 ## Cycling Power 0x1818 (0x2A63, 0x2A65) and Device Information 0x180A. Reads answer from the
 ## golden vectors (tests/vectors/ftms.json: feature_kickr_core, power_range_kickr_core,
-## resistance_range_0_to_100). A control-point write is answered by an indication
+## resistance_range_0_to_100). The Supported Inclination Range (0x2AD5) is not offered by
+## default (add it with with_inclination_range()); a read of it answers
+## inclination_range_minus10_to_20. A control-point write is answered by an indication
 ## (0x80, op, result) only while 0x2AD9 is subscribed, with 0x05 until Request Control has
 ## been granted (or always, with other_app_has_control); successful commands also notify
 ## Machine Status like the trainer does. Every event is queued and delivered by flush() (or
@@ -57,6 +59,7 @@ func _init() -> void:
 		"2acc": vector_bytes("feature_kickr_core"),
 		"2ad8": vector_bytes("power_range_kickr_core"),
 		"2ad6": vector_bytes("resistance_range_0_to_100"),
+		"2ad5": vector_bytes("inclination_range_minus10_to_20"),
 		"2a29": "Wahoo Fitness".to_utf8_buffer(),
 		"2a24": "KICKR CORE".to_utf8_buffer(),
 		"2a26": "4.2.1".to_utf8_buffer(),
@@ -66,6 +69,17 @@ func _init() -> void:
 func _process(_delta: float) -> void:
 	if deliver_in_process:
 		flush()
+
+
+## Offer the Supported Inclination Range (0x2AD5) in the Fitness Machine service, answering
+## `hex` (default: the inclination_range_minus10_to_20 vector).
+func with_inclination_range(hex: String = "") -> void:
+	var ftms: Dictionary = services[0]
+	var chars: Array = ftms.get("characteristics", [])
+	chars.append_array(_chars([FtmsCodec.CHAR_INCLINATION_RANGE]))
+	ftms["characteristics"] = chars
+	if hex != "":
+		read_values[FtmsCodec.CHAR_INCLINATION_RANGE] = FtmsCodec.from_hex(hex)
 
 
 ## The hex of a "parse" case in the golden vectors, as bytes.

@@ -12,10 +12,10 @@ extends RefCounted
 ##     confirmation (no channel, no length or spacing rule, no expiry) and `mode: "ERG"` is
 ##     refused (Wl.REFUSE_ERG_IN_SIM). Use channels_for_phase(), not channels(), to route.
 ##   - mode grade: `mode_grade` (only inside a SIM block or a SIM phase)
-##   - haptic: `haptic` (grade %) or `haptic_wind` (m/s headwind), at most 8 s
-##   - haptic pull: `haptic_pull` (% FTP added on top of the ERG target for at most 3 s, an
-##     ERG "tug" a rider feels rather than rides; bounded by BRIEF 4.6.6)
-##   - factors: `crr` and `cw`, relative factors in [0.5, 1.0]
+##   - haptic: `haptic` (grade %) or `haptic_wind` (m/s headwind), on top of the SIM grade
+##   - haptic pull: `haptic_pull` (% FTP added on top of the ERG target, an ERG "tug" a rider
+##     feels rather than rides; > 0)
+##   - factors: `crr` and `cw`, relative factors (finite, > 0)
 ## `duration_s` applies to the channels this request sets; 0 means "until the phase
 ## ends". On expiry only those channels revert to the plan.
 ## Unset fields are NAN (floats) or "" (strings); `to_dict()` emits set fields only, so
@@ -46,9 +46,9 @@ var target_w: float = NAN
 var mode_grade: float = NAN
 ## Haptic grade in % (before the rider's intensity setting).
 var haptic: float = NAN
-## Haptic headwind in m/s (bounded to the force of +3% grade at the current speed).
+## Haptic headwind in m/s (before the rider's intensity setting).
 var haptic_wind: float = NAN
-## Haptic pull in % FTP on top of the ERG target (ERG only; at most 3 s; see BRIEF 4.6.6).
+## Haptic pull in % FTP on top of the ERG target (ERG only; before the rider's intensity).
 var haptic_pull: float = NAN
 var crr: float = NAN
 var cw: float = NAN

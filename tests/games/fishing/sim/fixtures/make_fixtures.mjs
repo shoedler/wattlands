@@ -40,7 +40,7 @@ export function e2eReport() {
     const requested = { mode: 'ERG', target_pct: target, duration_s: 0, reason: 'pull', source: 'fishing', id };
     return { peer_role: role, id, kind: 'request', requested, applied: { target_pct: target }, clamped_by: clamps, refused: false, reason: '', t: 50, game_t: 50, phase_index: 2 };
   };
-  const trace = [{ t: 2, mode: 'ERG', applied_pct: 50, clamped_by: ['warmup'] }, { t: 60, mode: 'ERG', applied_pct: 62, clamped_by: [] }];
+  const trace = [{ t: 2, mode: 'ERG', applied_pct: 50, clamped_by: ['floor'] }, { t: 60, mode: 'ERG', applied_pct: 62, clamped_by: [] }];
   const fitc = { ok: true, json: { files: [{ ok: true, laps: [{}, {}, {}, {}] }] } };
   const peer = (role, id, events, restarted = false) => ({ role, peer_id: id, exit_code: 0, exit_reason: 'complete', events, directives: [], trace, restarted });
   return {
@@ -53,7 +53,7 @@ export function e2eReport() {
     victim: 'client2',
     peers: { host: peer('host', 1, log(0, 1.5)), client1: peer('client1', 2, log(0, 1.6)), client2: peer('client2', 3, log(60, 0.4), true) },
     events_by_peer: {},
-    directives: [dir('host', 1, 62, ['warmup']), dir('client1', 1, 63.5, ['slew', 'warmup']), dir('client2', 1, 61, [])],
+    directives: [dir('host', 1, 62, ['floor']), dir('client1', 1, 63.5, ['switch_ramp']), dir('client2', 1, 61, [])],
     fit_paths: {},
     fit_check: { host: fitc, client1: fitc, client2: fitc },
     e2e_check: null,

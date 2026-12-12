@@ -71,6 +71,51 @@ func test_base_trolls_until_r_min_then_bites_by_the_forced_time() -> void:
 	assert_eq(h.violations, [] as Array[String])
 
 
+func test_the_strike_grows_with_the_fish() -> void:
+	var sim_small := {
+		"mode": "SIM", "haptic": 6.0, "duration_s": 1.0, "reason": "strike", "source": "fishing"
+	}
+	assert_eq(FishingFight.strike_directive(1.0, false), sim_small, "a mackerel in a SIM wait")
+	var sim_big := FishingFight.strike_directive(300.0, false)
+	assert_almost_eq(float(sim_big["haptic"]), 14.0, 1e-6)
+	assert_almost_eq(float(sim_big["duration_s"]), 1.5, 1e-6)
+	var tuna := FishingFight.strike_directive(60.0, false)
+	assert_almost_eq(float(tuna["haptic"]), 9.7, 1e-6, "a 60 kg tuna")
+	assert_almost_eq(float(tuna["duration_s"]), 1.25, 1e-6)
+	var erg_small := {
+		"haptic_pull": 60.0, "duration_s": 1.5, "reason": "strike", "source": "fishing"
+	}
+	assert_eq(FishingFight.strike_directive(1.0, true), erg_small, "a mackerel in an ERG Troll")
+	var erg_big := FishingFight.strike_directive(400.0, true)
+	assert_almost_eq(float(erg_big["haptic_pull"]), 120.0, 1e-6)
+	assert_almost_eq(float(erg_big["duration_s"]), 2.0, 1e-6)
+	for kg: float in [0.5, 13.0, 60.0, 200.0]:
+		for erg: bool in [false, true]:
+			var d := EffortDirective.from_dict(FishingFight.strike_directive(kg, erg))
+			assert_true(d.sets_haptic() != erg, "a grade in SIM, a pull in ERG")
+			assert_almost_eq(d.duration_s, FishingFight.strike_s(kg, erg), 1e-6)
+
+
+func test_a_workout_bite_strikes_with_a_haptic_pull_and_the_troll_ends_after_it() -> void:
+	var h := H.new()
+	h.setup("base_60", 1, 3)
+	h.follow_band[0] = true
+	assert_true(h.run_to_phase(0, Wl.RECOVERY, 400.0), "the first Troll")
+	var bit := func() -> bool: return h.events_of(FishingEvents.BITE).size() > 0
+	assert_true(h.run_until(bit, 400.0))
+	var bite_t := h.time_of(FishingEvents.BITE)
+	var slot := h.rider().slots[h.rider().next_slot]
+	var strikes := h.directives.filter(func(d: Array) -> bool: return d[2]["reason"] == "strike")
+	assert_eq(strikes.size(), 1)
+	assert_eq(strikes[0][2], FishingFight.strike_directive(slot.kg, true))
+	assert_false(strikes[0][2].has("mode"), "a pull on top of the Troll's ERG target")
+	var n := h.ended.size()
+	assert_true(h.run_to_phase(0, Wl.WORK, 5.0, Wl.ERG), "the fight follows")
+	var hit_s := FishingFight.strike_s(slot.kg, true)
+	assert_almost_eq(float(h.ended[n][0]) - bite_t, hit_s, 0.051, "after the hit")
+	assert_eq(h.violations, [] as Array[String])
+
+
 func test_the_trolled_lure_runs_behind_the_moving_boat() -> void:
 	var h := H.new()
 	h.setup("base_60", 1, 3)

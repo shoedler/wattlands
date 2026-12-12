@@ -27,7 +27,7 @@
 //                          the gun line entered straight after a sprint (S8 is the GUT test test_tank_s8.gd)
 //   s10_c3_clients_sprint  crew 3, every rider a scripted sprinter: the clients' Overpressure (`over` from a surge on the
 //                          steam engine) arrives as telemetry intents; a client's `aim` is GUT-tested (no actions in sims)
-//   s10_c3_dynamo_stop     crew 3, slot 1 stops pedaling for 60 s in the stage 1 gun line (rescue, AFK, reserve, back)
+//   s10_c3_dynamo_stop     crew 3, slot 1 stops pedaling for 60 s in the stage 1 gun line (AFK, reserve, back)
 //   s13_c3_seats           crew 3 on the fallback (--autopilot=none): automatic seating through replans, clients included
 //   s11_roam10_c1, s11_roam10_c4, s11_roam30_c3   free roam, compliant `erg` riders (brief 2.10): time up, the overtime
 //                          bound, no patrol after time up, FIT laps, the grade (roam_30 crew 3: B or A, the tuning target)
@@ -36,7 +36,7 @@
 //   s15_hard_c<crew>_seed<n>   ashfall_road on Hard, crews 1-4: 1-2 losses on most seeds, phases, laps and S4 hold
 //   s16_amb_<normal|hard>_c<crew>_seed<n>   ambush_15, crews 1, 3, 4: 780-1010 game seconds, 7 laps, S4
 //   s17_hard_c3_c85_seed<n>    Hard, compliance 0.85: more losses than s15_hard_c3 (nobody rescues, the crew falls behind)
-//   s17_hard_c3_c70_seed1      Hard, compliance 0.70: the riders sink into rescue, and rescue shields the crew (BRIEF 4.6.3)
+//   s17_hard_c3_c70_seed1      Hard, compliance 0.70: the crew falls further behind and the run still completes
 //   s18_bots_h1b3, s18_bots_h2b2   ambush_15 on Hard with bots: complete, nothing refused, bots act only through their seats
 //
 // Definitions (the numbers are brief 2.3, 2.4 and 4):
@@ -76,7 +76,7 @@
 //                 dodge event and no ram haptic (v2), and every SIM -> ERG entry (v3: a move to the Gun or the
 //                 Lights, a checkpoint) starts at its planned target, not at the sprint power.
 //   S10 (crew 3)  every rider a sprinter: a client's Overpressure (`over` over Telemetry.intents, owned by the steam
-//                 engine) latches an Overpressure shell; and a dynamo rider who stops in a gun line is rescued, goes AFK
+//                 engine) latches an Overpressure shell; and a dynamo rider who stops in a gun line, with no rescue, goes AFK
 //                 within 10 s, is announced as on reserve, comes back, with nobody else affected and the plan completing.
 //   S14-S18       difficulty, the short session and bots (the list of report names above); S4's rules read them too.
 //   S13 (crew 3)  seat switching (0.3.1, no seat lock): humans on the fallback (--autopilot=none) seated by the host's
@@ -153,13 +153,10 @@ export const SEGMENT_SLACK_S = 0.25;
  * the DirectiveSink's SIM-block spacing); v1-v3 held 60 s, the tank brief's figure that went with the seat lock.
  */
 export const SWITCH_SPACING_S = 30;
-export const FIRST_S = 300;
-/** BRIEF 4.6: the first 300 s are ERG at 65% FTP at most or SIM at -2..+3% grade; the stacked grade is -10..+16% in total (range clamp +10% before the haptic). */
-export const FIRST_ERG_MAX_PCT = 65;
-export const FIRST_GRADE_MIN_PCT = -2;
-export const FIRST_GRADE_MAX_PCT = 3;
-export const TOTAL_GRADE_MAX_PCT = 16;
+/** The rider's own grade range (the default settings, +10% at most) before the haptic adds on top. */
 export const RANGE_GRADE_MAX_PCT = 10;
+/** The governor's ERG floor (BRIEF 4.6): 50 W, whatever the FTP. */
+export const FLOOR_W = 50;
 export const MAX_SNAPSHOT_BYTES = 4096;
 export const PAUSE_AFTER_S = 10;
 export const TICK_S = 0.05;
@@ -690,7 +687,7 @@ export function t9Problems(name, r) {
   return probs;
 }
 
-/** Game time with `key` (rescue, afk) true in `peer`'s 1 Hz trace: [[first row, last row]] of each run of rows. */
+/** Game time with `key` (afk) true in `peer`'s 1 Hz trace: [[first row, last row]] of each run of rows. */
 export function flagSpans(r, peer, key) {
   const spans = [];
   let cur = null;
@@ -709,7 +706,7 @@ export function flagSpans(r, peer, key) {
 }
 
 /**
- * BRIEF 4.6.3: a rider in rescue or AFK shields the crew, so no tank is lost inside such a span. A client's state
+ * A rider who is AFK shields the crew, so no tank is lost inside such a span. A client's state
  * reaches the host's rules with its telemetry, so the shield starts up to one telemetry interval and a tick after the rider's own.
  */
 export function lossesInSpans(name, r, peer, key) {
@@ -889,7 +886,6 @@ function enteredTargetW(r, peer, index) {
   const slot = slotOf(r, peer);
   const ph = planOf(r, peer)[index];
   const span = spansOf(r, peer)[index];
-  const f = slot.ftp_verified === false ? 0.85 : 1;
   const ftp = num(slot.ftp, 200);
   let pct = num(ph?.target_pct);
   for (const d of r.directives ?? []) {
@@ -897,15 +893,20 @@ function enteredTargetW(r, peer, index) {
       if (num(d.t) >= num(span?.start) - EPS && num(d.t) <= num(span?.start) + 5) pct = Math.max(pct, num(d.requested.target_pct));
     }
   }
-  const floor = Math.max(0.3 * ftp, 50);
-  return Math.max((pct / 100) * ftp * f, floor);
+  return Math.max((pct / 100) * ftp, FLOOR_W);
 }
 
-/** What one `request` directive is, by brief 2.3 / 2.7: 'bank' | 'arc' | 'repair' | 'boiler' | 'haptic' | '' (unknown; v3 retired the hoist; v4 Repairs is the director's pattern 10). */
+/** True while a jolt's haptic pull lifts the trace row's applied ERG target. */
+export function isPulled(row) {
+  return (row.clamped_by ?? []).includes('haptic_pull');
+}
+
+/** What one `request` directive is, by brief 2.3 / 2.7: 'bank' | 'arc' | 'repair' | 'boiler' | 'haptic' | 'pull' | '' (unknown; v3 retired the hoist; v4 Repairs is the director's pattern 10; a jolt is a haptic to a SIM rider, a pull to an ERG one). */
 export function classify(d) {
   const q = d.requested ?? {};
   const reason = q.reason;
-  if (q.haptic !== undefined) return ['hit', 'boss_hit'].includes(reason) ? 'haptic' : '';
+  if (q.haptic !== undefined) return HAPTICS[reason] ? 'haptic' : '';
+  if (q.haptic_pull !== undefined) return PULLS[reason] && q.mode === undefined ? 'pull' : '';
   if (reason === 'bank' && q.mode === 'ERG' && q.target_pct !== undefined) return 'bank';
   if (reason === 'arc' && q.mode === 'ERG' && q.target_pct !== undefined) return 'arc';
   if (reason === 'repair' && q.mode === 'ERG' && q.target_pct !== undefined) return 'repair';
@@ -913,7 +914,9 @@ export function classify(d) {
   return '';
 }
 
-const HAPTICS = { hit: [2.0, 1.5], boss_hit: [3.0, 2.0] };
+/** The jolts (brief 2.7, stations.json haptics): a SIM rider's [haptic %, s] and an ERG rider's [pull % FTP, s] by kind; a graze pulls nobody. */
+export const HAPTICS = { graze: [3.0, 0.5], hit: [6.0, 0.5], heavy_hit: [9.0, 1.0], boss_hit: [12.0, 1.5] };
+export const PULLS = { hit: [25.0, 1.0], heavy_hit: [40.0, 1.5], boss_hit: [60.0, 2.0] };
 
 /** Problems with one directive entry against brief 2.3 and 2.7 (at most a few per run are reported). */
 export function directiveProblems(name, r, d) {
@@ -947,7 +950,7 @@ export function directiveProblems(name, r, d) {
         probs.push(`${at}: matches no pattern of brief 2.3 or 2.7 ${JSON.stringify(q)}`);
         break;
       }
-      if (num(q.duration_s) !== 0 && kind !== 'haptic') probs.push(`${at}: ${kind} with duration_s ${q.duration_s} (held until superseded)`);
+      if (num(q.duration_s) !== 0 && kind !== 'haptic' && kind !== 'pull') probs.push(`${at}: ${kind} with duration_s ${q.duration_s} (held until superseded)`);
       if (!isObj(d.applied) || !Array.isArray(d.applied.clamped_by)) probs.push(`${at}: no governor record with clamped_by (not clamped)`);
       probs.push(...appliedProblems(at, kind, q, d));
       const warm = isWarmupKind(ph);
@@ -980,10 +983,15 @@ export function directiveProblems(name, r, d) {
         if (!want || num(q.haptic) !== want[0] || num(q.duration_s) !== want[1]) probs.push(`${at}: haptic ${q.haptic} for ${q.duration_s} s as ${q.reason} (wanted ${want?.join(' for ')} s)`);
         if (ph.mode !== 'SIM') probs.push(`${at}: haptic to an ERG rider`);
         if (warm || ph.kind === 'RECOVERY') probs.push(`${at}: haptic in a ${ph.kind} phase`);
-        if (num(d.t) < FIRST_S - EPS) probs.push(`${at}: haptic in the first ${FIRST_S} s of the plan`);
         if (slotOf(r, peer).haptics_on === false && !(d.accepted === false || d.applied?.refused === true)) probs.push(`${at}: haptic applied to a rider who opted out`);
+      } else if (kind === 'pull') {
+        const want = PULLS[q.reason];
+        if (num(q.haptic_pull) !== want[0] || num(q.duration_s) !== want[1]) probs.push(`${at}: pull ${q.haptic_pull}% for ${q.duration_s} s as ${q.reason} (wanted ${want.join('% for ')} s)`);
+        if (ph.mode !== 'ERG') probs.push(`${at}: pull to a SIM rider`);
+        if (ph.kind !== 'WORK') probs.push(`${at}: pull in a ${ph.kind} phase`);
+        if (slotOf(r, peer).haptics_on === false && !(d.accepted === false || d.applied?.refused === true)) probs.push(`${at}: pull applied to a rider who opted out`);
       }
-      if (ph.mode === 'ERG' && kind !== 'bank' && kind !== 'arc') probs.push(`${at}: a ${kind} directive (SIM-mode) in an ERG phase`);
+      if (ph.mode === 'ERG' && kind !== 'bank' && kind !== 'arc' && kind !== 'pull') probs.push(`${at}: a ${kind} directive (SIM-mode) in an ERG phase`);
       break;
     }
     default:
@@ -1009,6 +1017,7 @@ export function appliedProblems(at, kind, q, d) {
   if (kind === 'bank' || kind === 'arc') over('ERG target %', got.target_pct, q.target_pct);
   else if (kind === 'boiler') over('mode grade %', got.mode_grade, q.mode_grade);
   else if (kind === 'haptic') over('haptic %', got.haptic_pct, q.haptic);
+  else if (kind === 'pull') over('pull % FTP', got.haptic_pull_pct, q.haptic_pull);
   return probs;
 }
 
@@ -1038,7 +1047,7 @@ export function planProblems(name, r) {
   return probs;
 }
 
-/** Trace rules: no applied ERG above 100% FTP, no SIM -> ERG entry above the target, no haptic early or to ERG, switches >= SWITCH_SPACING_S apart. */
+/** Trace rules: no applied ERG above 100% FTP (a jolt's pull, clamped_by haptic_pull, may lift it for its moment) or below the floor, the grade inside the rider's range before the haptic, no SIM -> ERG entry above the target, no haptic to ERG, switches >= SWITCH_SPACING_S apart. */
 export function traceProblems(name, r) {
   const probs = [];
   const add = (m) => {
@@ -1053,21 +1062,15 @@ export function traceProblems(name, r) {
     const switches = [];
     for (const row of rows) {
       const gt = num(row.game_t, num(row.t));
-      if (row.mode === 'ERG' && num(row.applied_pct) > 100 + oneW) add(`${name}: peer ${peer} applied ERG ${fmt(num(row.applied_pct))}% FTP at ${fmt(gt)} s (max 100%)`);
-      if (gt < FIRST_S - EPS) {
-        // BRIEF 4.6.8: the first 300 s are ERG at no more than 65% or SIM at -2..+3% grade.
-        if (row.mode === 'ERG' && num(row.applied_pct) > FIRST_ERG_MAX_PCT + oneW) add(`${name}: peer ${peer} applied ERG ${fmt(num(row.applied_pct))}% FTP at ${fmt(gt)} s (max ${FIRST_ERG_MAX_PCT}% in the first ${FIRST_S} s)`);
-        const g = num(row.applied_grade_pct);
-        if (row.mode === 'SIM' && (g > FIRST_GRADE_MAX_PCT + EPS || g < FIRST_GRADE_MIN_PCT - EPS)) add(`${name}: peer ${peer} applied grade ${fmt(g)}% at ${fmt(gt)} s (${FIRST_GRADE_MIN_PCT} to +${FIRST_GRADE_MAX_PCT}% in the first ${FIRST_S} s)`);
-      }
+      const pulled = (row.clamped_by ?? []).includes('haptic_pull');
+      if (row.mode === 'ERG' && !pulled && num(row.applied_pct) > 100 + oneW) add(`${name}: peer ${peer} applied ERG ${fmt(num(row.applied_pct))}% FTP at ${fmt(gt)} s (max 100%)`);
+      if (row.mode === 'ERG' && row.applied_target_w !== undefined && num(row.applied_target_w) < FLOOR_W - EPS) add(`${name}: peer ${peer} applied ERG ${fmt(num(row.applied_target_w))} W at ${fmt(gt)} s (below the ${FLOOR_W} W floor)`);
       if (row.mode === 'SIM') {
-        // BRIEF 4.6: the stacked grade is at most the range clamp (+10%) plus the haptic, never above +16% in total.
+        // The rider's grade range (+10% by default) clamps the base grade; the haptic adds on top.
         const g = num(row.applied_grade_pct);
-        if (g > TOTAL_GRADE_MAX_PCT + EPS) add(`${name}: peer ${peer} applied grade ${fmt(g)}% at ${fmt(gt)} s (max +${TOTAL_GRADE_MAX_PCT}% in total)`);
         if (g - num(row.haptic) > RANGE_GRADE_MAX_PCT + EPS) add(`${name}: peer ${peer} applied grade ${fmt(g)}% less haptic ${fmt(num(row.haptic))}% at ${fmt(gt)} s (max +${RANGE_GRADE_MAX_PCT}% before the haptic)`);
       }
       if (num(row.haptic) !== 0) {
-        if (gt < FIRST_S - EPS) add(`${name}: peer ${peer} haptic ${row.haptic} applied at ${fmt(gt)} s (none in the first ${FIRST_S} s)`);
         if (row.mode !== 'SIM') add(`${name}: peer ${peer} haptic applied in ${row.mode} at ${fmt(gt)} s`);
         if (row.kind === 'COOLDOWN') add(`${name}: peer ${peer} haptic applied in the cool-down at ${fmt(gt)} s`);
       }
@@ -1085,7 +1088,8 @@ export function traceProblems(name, r) {
       if (sw.from !== 'SIM' || sw.to !== 'ERG') continue;
       const span = spansOf(r, peer).find((s) => num(s.index) === sw.phase);
       const bound = enteredTargetW(r, peer, sw.phase) + 1;
-      const first = rows.filter((row) => num(row.phase) === sw.phase && row.mode === 'ERG' && num(row.game_t, num(row.t)) <= num(span?.start, sw.t) + 5);
+      // A jolt's pull in those first seconds is a hit, not the level the trainer entered at.
+      const first = rows.filter((row) => num(row.phase) === sw.phase && row.mode === 'ERG' && num(row.game_t, num(row.t)) <= num(span?.start, sw.t) + 5 && !isPulled(row));
       for (const row of first) {
         if (num(row.applied_target_w) > bound + EPS) {
           add(`${name}: peer ${peer} entered ERG at ${fmt(sw.t)} s with ${row.applied_target_w} W, above the target ${Math.round(bound - 1)} W (or the floor)`);
@@ -1172,16 +1176,41 @@ export function checkS4(reports, opts = {}) {
   return result('S4', title, probs, `${found.length} runs`);
 }
 
-// --- S5: rescue, stagger, the plan continues ---------------------------------------------------------------
+// --- S5: a cadence collapse changes no load, the plan continues ---------------------------------------------
 
-/** Seconds of rescue in the trace of `peer` and the applied % FTP while in rescue. */
-export function rescueStats(r, peer) {
-  const rows = traceOf(r, peer).filter((row) => row.rescue === true);
-  return { rows: rows.length, maxPct: Math.max(0, ...rows.map((row) => num(row.applied_pct))), first: rows[0] ?? null, last: rows[rows.length - 1] ?? null };
+/** Rows of `peer`'s trace with a rescue flag or a rescue clamp (the governor has no rescue: always none). */
+export function rescueRows(r, peer) {
+  return traceOf(r, peer).filter((row) => row.rescue === true || (row.clamped_by ?? []).includes('rescue'));
+}
+
+/** The lowest ERG % FTP a plan phase may ask for (its target, ramp end and range), NaN when it has none. */
+function planLowPct(ph) {
+  const vals = [ph?.target_pct, ph?.ramp_to_pct, ...(ph?.range_pct ?? [])].filter((v) => v !== undefined && v !== null && num(v) >= 0).map(Number);
+  return vals.length ? Math.min(...vals) : NaN;
+}
+
+/**
+ * ERG rows of `peer` below what its phase plans (less one watt), skipping the first 2 s of a phase (the write
+ * lands up to a row later) and rows in a ramped entry or a pause: a cadence collapse must not cut the load.
+ */
+export function loadCutRows(r, peer) {
+  const ftp = num(slotOf(r, peer).ftp, 200);
+  const spans = spansOf(r, peer);
+  return traceOf(r, peer).filter((row) => {
+    if (row.mode !== 'ERG') return false;
+    const clamps = row.clamped_by ?? [];
+    if (clamps.includes('switch_ramp') || clamps.includes('paused') || clamps.includes('panic')) return false;
+    const ph = planOf(r, peer)[num(row.phase)];
+    if (!ph || ph.mode !== 'ERG') return false;
+    const span = spans[num(row.phase)];
+    if (num(row.game_t, num(row.t)) < num(span?.start, 0) + 2 - EPS) return false;
+    const low = Math.max((planLowPct(ph) / 100) * ftp, FLOOR_W);
+    return Number.isFinite(low) && num(row.applied_target_w, NaN) < low - 1 - EPS;
+  });
 }
 
 export function checkS5(reports) {
-  const title = 'cadence collapse to 30 rpm in a Gun (dynamo) phase and a Lights (arc) phase: rescue, stagger, the plan continues';
+  const title = 'cadence collapse to 30 rpm in a Gun (dynamo) phase and a Lights (arc) phase: no rescue, the load stays on the plan, the plan continues';
   const cases = [
     { name: 's5_c3_dynamo_drop', peer: '2', players: 3 },
     { name: 's5_c4_arc_drop', peer: '4', players: 4 },
@@ -1197,26 +1226,16 @@ export function checkS5(reports) {
     probs.push(...argsProblems(n, r, { content: 'ashfall_road', players: c.players, bots: 0, role: 'HOST' }));
     probs.push(...completeProblems(n, r));
     probs.push(...cleanProblems(n, r));
-    probs.push(...lossesInSpans(n, r, c.peer, 'rescue'));
-    const st = rescueStats(r, c.peer);
-    if (st.rows === 0) probs.push(`${n}: peer ${c.peer} never entered rescue`);
-    else {
-      if (!(st.maxPct <= 50 + 100 / Math.max(num(slotOf(r, c.peer).ftp, 200), 1) + EPS)) probs.push(`${n}: rescue applied ${fmt(st.maxPct)}% FTP (wanted 50%)`);
-      // Rescue arms only in ERG at 60% FTP or more (BRIEF 4.6.3): the phase it began in is an ERG phase of the Gun or Lights.
-      const { ph } = phaseAt(r, c.peer, num(st.first.game_t));
-      if (ph?.mode !== 'ERG' || !['dynamo', 'arc'].includes(ph?.meta?.engine)) probs.push(`${n}: rescue began in a ${ph?.mode} phase of ${ph?.meta?.engine} (wanted the Gun or the Lights in ERG)`);
-      const afterRows = traceOf(r, c.peer).filter((row) => num(row.game_t) > num(st.last.game_t));
-      if (!afterRows.some((row) => row.rescue !== true)) probs.push(`${n}: rescue never ended`);
-      const clampedRescue = traceOf(r, c.peer).some((row) => row.rescue === true && (row.clamped_by ?? []).includes('rescue'));
-      if (!clampedRescue) probs.push(`${n}: no trace row clamped by rescue`);
-      notes.push(`${c.name} ${st.rows} s in rescue`);
+    if (eventsOf(r, 'rescue').length) probs.push(`${n}: a rescue event (the governor has no rescue)`);
+    for (const peer of humanPeers(r)) {
+      const resc = rescueRows(r, peer);
+      if (resc.length) probs.push(`${n}: peer ${peer} has ${resc.length} rescue rows from ${fmt(num(resc[0].game_t, num(resc[0].t)))} s (the governor has no rescue)`);
     }
+    const cut = loadCutRows(r, c.peer);
+    if (cut.length) probs.push(`${n}: peer ${c.peer} ERG at ${fmt(num(cut[0].applied_target_w))} W at ${fmt(num(cut[0].game_t, num(cut[0].t)))} s, below its plan (${cut.length} rows): the collapse cut the load`);
     const spans = phaseSpansOf(r, c.peer);
     if (spans.length !== planOf(r, c.peer).length) probs.push(`${n}: ${spans.length} of ${planOf(r, c.peer).length} plan phases ran (the plan must continue)`);
-    for (const peer of humanPeers(r)) {
-      if (peer === c.peer) continue;
-      if (traceOf(r, peer).some((row) => row.rescue === true)) probs.push(`${n}: peer ${peer} (not the collapsing rider) entered rescue`);
-    }
+    notes.push(`${c.name} ${traceOf(r, c.peer).filter((row) => row.mode === 'ERG').length} ERG rows on the plan`);
   }
   return result('S5', title, probs, notes.join(', '));
 }
@@ -1224,7 +1243,7 @@ export function checkS5(reports) {
 // --- S6: haptics off ----------------------------------------------------------------------------------------
 
 export function checkS6(reports) {
-  const title = 'crew 3 with haptics off for slot 0: no haptic applied to that rider';
+  const title = 'crew 3 with haptics off for slot 0: no jolt (haptic or pull) applied to that rider';
   const r = reports.s6_c3_haptics_off;
   if (!r) return skip('S6', title, 'no s6_c3_haptics_off report');
   const n = 's6_c3_haptics_off';
@@ -1234,11 +1253,15 @@ export function checkS6(reports) {
   for (const peer of off) {
     const rows = traceOf(r, peer).filter((row) => num(row.haptic) !== 0);
     if (rows.length) probs.push(`${n}: peer ${peer} had a haptic applied at ${fmt(num(rows[0].game_t))} s (${rows.length} rows)`);
+    const pulled = traceOf(r, peer).filter((row) => (row.clamped_by ?? []).includes('haptic_pull'));
+    if (pulled.length) probs.push(`${n}: peer ${peer} had a pull applied at ${fmt(num(pulled[0].game_t))} s (${pulled.length} rows)`);
     for (const d of r.directives ?? []) {
-      if (String(d.peer) !== peer || d.kind !== 'request' || d.requested?.haptic === undefined) continue;
+      if (String(d.peer) !== peer || d.kind !== 'request') continue;
+      if (d.requested?.haptic === undefined && d.requested?.haptic_pull === undefined) continue;
       const refused = d.accepted === false || d.applied?.refused === true;
-      const applied = num(d.applied?.applied?.haptic) !== 0;
-      if (!refused && applied) probs.push(`${n}: haptic directive ${d.id} applied to peer ${peer}`);
+      const got = d.applied?.applied ?? {};
+      const applied = num(got.haptic) !== 0 || num(got.haptic_pct) !== 0 || num(got.haptic_pull_w) !== 0;
+      if (!refused && applied) probs.push(`${n}: jolt directive ${d.id} applied to peer ${peer}`);
     }
   }
   const others = humanPeers(r).filter((p) => !off.includes(p));
@@ -1315,7 +1338,7 @@ export function checkS9(reports) {
   const entries = all.filter((sw) => sw.trailingW >= (S9_SPRINT_SIM_FTP_PCT / 100) * ftp - EPS);
   for (const sw of all) {
     const bound = enteredTargetW(r, host, sw.phase) + 1;
-    const first = traceOf(r, host).filter((row) => num(row.phase) === sw.phase && row.mode === 'ERG' && num(row.game_t, num(row.t)) <= sw.t + 5);
+    const first = traceOf(r, host).filter((row) => num(row.phase) === sw.phase && row.mode === 'ERG' && num(row.game_t, num(row.t)) <= sw.t + 5 && !isPulled(row));
     const worst = Math.max(0, ...first.map((row) => num(row.applied_target_w)));
     if (worst > bound + EPS) probs.push(`${n}: ERG phase ${sw.phase} at ${fmt(sw.t)} s entered after ${fmt(sw.trailingW)} W with a ${worst} W target (planned ${Math.round(bound - 1)} W)`);
   }
@@ -1355,7 +1378,7 @@ export function intentOwnershipProblems(name, r) {
 export const clientOverpressures = (r) => eventsOf(r, 'latch').filter((e) => num(e.sh) === SHELL_OVER && num(e.s) >= 1);
 
 export function checkS10(reports) {
-  const title = 'crew 3 where the clients send the intents and one stops: client Overpressure, a station on reserve through a rescue';
+  const title = 'crew 3 where the clients send the intents and one stops: client Overpressure, a station on reserve, no rescue';
   const cases = ['s10_c3_clients_sprint', 's10_c3_dynamo_stop'];
   const { found, missing } = pick(reports, cases);
   if (found.length === 0) return skip('S10', title, 'no s10_* reports');
@@ -1378,7 +1401,7 @@ export function checkS10(reports) {
     notes.push(`${n} ${overs.length} client Overpressure shells`);
   }
 
-  // Slot 1 stops pedaling on the Gun in stage 1's Advance (the dynamo, ERG 60% or more; v4's near threats can pull it off the Gun by plan phase 3): rescue, then AFK and a station on reserve, then back.
+  // Slot 1 stops pedaling on the Gun in stage 1's Advance (the dynamo, ERG 60% or more; v4's near threats can pull it off the Gun by plan phase 3): AFK and a station on reserve, then back, with no rescue.
   const stop = reports.s10_c3_dynamo_stop;
   if (stop) {
     const n = 's10_c3_dynamo_stop';
@@ -1397,15 +1420,12 @@ export function checkS10(reports) {
       if (!(stop.events ?? []).some((e) => e && e.type === 'hud' && /RESERVE/.test(String(e.key ?? '')))) probs.push(`${n}: no "on reserve" toast`);
     }
     probs.push(...lossesInSpans(n, stop, peer, 'afk'));
-    const st = rescueStats(stop, peer);
-    if (st.rows === 0) probs.push(`${n}: peer ${peer} never entered rescue`);
-    else if (!(st.maxPct <= 50 + 100 / Math.max(num(slotOf(stop, peer).ftp, 200), 1) + EPS)) probs.push(`${n}: rescue applied ${fmt(st.maxPct)}% FTP (wanted 50% or less)`);
-    for (const other of humanPeers(stop)) {
-      if (other === peer) continue;
-      if (traceOf(stop, other).some((row) => row.rescue === true || row.afk === true)) probs.push(`${n}: peer ${other} (not the rider who stopped) was in rescue or AFK`);
+    for (const p of humanPeers(stop)) {
+      if (rescueRows(stop, p).length) probs.push(`${n}: peer ${p} has rescue rows (the governor has no rescue)`);
+      if (p !== peer && traceOf(stop, p).some((row) => row.afk === true)) probs.push(`${n}: peer ${p} (not the rider who stopped) was AFK`);
     }
     if (phaseSpansOf(stop, peer).length !== planOf(stop, peer).length) probs.push(`${n}: the plan did not continue to its last phase`);
-    notes.push(`${n} ${afk.length} s AFK, ${st.rows} s in rescue`);
+    notes.push(`${n} ${afk.length} s AFK`);
   }
   return result('S10', title, probs, notes.join(', '));
 }
@@ -1752,7 +1772,7 @@ export function checkS16(reports, opts = {}) {
 
 export function checkS17(reports, opts = {}) {
   const seeds = opts.seeds ?? DEFAULT_SEEDS;
-  const title = 'crew 3 on Hard falling behind: more losses at 85% than at 100%; at 70% rescue shields the crew and it completes';
+  const title = 'crew 3 on Hard falling behind: more losses at 85% than at 100%; at 70% no rescue and it completes';
   const behind = seeds.map((s) => `s17_hard_c3_c85_seed${s}`);
   const stagger = 's17_hard_c3_c70_seed1';
   const { found, missing } = pick(reports, [...behind, stagger]);
@@ -1765,7 +1785,7 @@ export function checkS17(reports, opts = {}) {
   const meanFull = mean(base.found.map(([, r]) => lossesOf(r)));
   if (!(meanLow > meanFull)) probs.push(`mean losses at 85% (${fmt(meanLow)}) are not above 100% (${fmt(meanFull)})`);
   const r70 = reports[stagger];
-  if (r70) for (const peer of humanPeers(r70)) probs.push(...lossesInSpans(stagger, r70, peer, 'rescue'));
+  if (r70) for (const peer of humanPeers(r70)) if (rescueRows(r70, peer).length) probs.push(`${stagger}: peer ${peer} has rescue rows (the governor has no rescue)`);
   return result('S17', title, probs, `mean losses 100% ${fmt(meanFull)}, 85% ${fmt(meanLow)}${r70 ? `, 70% ${lossesOf(r70)}` : ''}`);
 }
 

@@ -25,7 +25,6 @@ func _profile(ftp: float = 200.0) -> RiderProfile:
 	p.ftp_w = ftp
 	p.cp_w = ftp
 	p.ftp_verified = true
-	p.skip_warmup = true
 	p.difficulty_pct = 100.0
 	p.grade_min_pct = -10.0
 	p.grade_max_pct = 16.0
@@ -36,7 +35,7 @@ func _profile(ftp: float = 200.0) -> RiderProfile:
 func _rider(device: TrainerDevice, opts: Dictionary = {}) -> LocalRider:
 	var r := LocalRider.new()
 	add_child_autofree(r)
-	var o := {"bus": _bus, "skip_warmup": true}
+	var o := {"bus": _bus}
 	o.merge(opts, true)
 	r.setup(2, _profile(), null, device, o)
 	return r

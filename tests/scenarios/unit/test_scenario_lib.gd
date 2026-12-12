@@ -43,58 +43,27 @@ func test_flags_defaults_and_overrides() -> void:
 
 
 func test_floor_and_not_pedaling() -> void:
-	assert_eq(S.floor_w(200.0), 60)
+	assert_eq(S.floor_w(200.0), 50, "50 W, whatever the FTP")
 	assert_eq(S.floor_w(120.0), 50)
-	assert_eq(S.floor_w(201.0), 61, "the floor rounds up")
+	assert_eq(S.floor_w(400.0), 50)
 	assert_true(S.is_not_pedaling(TrainerSample.make(1.0, 0.0, 0.0, 0.0)))
 	assert_true(S.is_not_pedaling(TrainerSample.make(1.0, 14.0)), "no cadence counts as 0 rpm")
 	assert_false(S.is_not_pedaling(TrainerSample.make(1.0, 14.0, 25.0)))
 	assert_false(S.is_not_pedaling(TrainerSample.make(1.0, 15.0, 0.0)))
 
 
-func test_warmup_problems() -> void:
+func test_limit_problems() -> void:
+	assert_eq(S.limit_problems({"mode": "ERG", "applied_target_w": 50}, 1.0), [] as Array[String])
+	assert_eq(S.limit_problems({"mode": "ERG", "applied_target_w": 49}, 1.0).size(), 1)
+	assert_eq(S.limit_problems({"mode": "ERG", "applied_target_w": 120.5}, 1.0).size(), 1)
 	assert_eq(
-		S.warmup_problems({"warmup_active": true, "mode": "ERG", "applied_pct": 65.0}, 1.0),
-		[] as Array[String]
+		S.limit_problems({"mode": "ERG", "applied_target_w": 900}, 1.0),
+		[] as Array[String],
+		"no FTP ceiling"
 	)
-	assert_eq(
-		S.warmup_problems({"warmup_active": true, "mode": "ERG", "applied_pct": 65.5}, 1.0).size(),
-		1
-	)
-	assert_eq(
-		(
-			S
-			. warmup_problems({"warmup_active": true, "mode": "SIM", "applied_grade_pct": 3.5}, 1.0)
-			. size()
-		),
-		1
-	)
-	assert_eq(
-		S.warmup_problems({"warmup_active": true, "mode": "SIM", "applied_grade_pct": -2.0}, 1.0),
-		[] as Array[String]
-	)
-	assert_eq(
-		(
-			S
-			. warmup_problems(
-				{
-					"warmup_active": true,
-					"mode": "SIM",
-					"applied_grade_pct": 0.0,
-					"haptic_active": true
-				},
-				1.0
-			)
-			. size()
-		),
-		1
-	)
-	assert_eq(
-		S.warmup_problems({"warmup_active": false, "mode": "ERG", "applied_pct": 110.0}, 1.0),
-		[] as Array[String]
-	)
-	assert_true(S.clamped({"clamped_by": ["warmup", "slew"]}, "slew"))
-	assert_false(S.clamped({}, "slew"))
+	assert_eq(S.limit_problems({"mode": "SIM", "applied_target_w": 0}, 1.0), [] as Array[String])
+	assert_true(S.clamped({"clamped_by": ["floor", "switch_ramp"]}, "switch_ramp"))
+	assert_false(S.clamped({}, "switch_ramp"))
 
 
 func _report_map() -> Dictionary:
@@ -212,29 +181,7 @@ func test_fit_problems_against_the_recorder() -> void:
 	assert_string_contains(text, "session elapsed")
 
 
-func test_cap_problems_and_phase_length() -> void:
-	assert_eq(
-		S.cap_problems({"mode": "ERG", "applied_pct": 150.0}, 60.0, 1.0),
-		[] as Array[String],
-		"150 % is the ceiling itself"
-	)
-	assert_eq(S.cap_problems({"mode": "ERG", "applied_pct": 150.5}, 60.0, 1.0).size(), 1)
-	assert_eq(
-		S.cap_problems({"mode": "ERG", "applied_pct": 110.0}, 300.0, 1.0),
-		[] as Array[String],
-		"a 300 s phase is not longer than 300 s"
-	)
-	assert_eq(
-		S.cap_problems({"mode": "ERG", "applied_pct": 105.0}, 600.0, 1.0), [] as Array[String]
-	)
-	assert_string_contains(
-		S.cap_problems({"mode": "ERG", "applied_pct": 106.0}, 301.0, 1.0)[0], "above 105%"
-	)
-	assert_eq(
-		S.cap_problems({"mode": "SIM", "applied_pct": 200.0}, 600.0, 1.0),
-		[] as Array[String],
-		"SIM has no ERG cap"
-	)
+func test_phase_length() -> void:
 	assert_eq(S.phase_length_s(PlanPhase.erg(Wl.WORK, 90, 720, "Block").to_dict()), 720.0)
 	assert_eq(
 		S.phase_length_s({"duration_s": 0.0, "open_ended": true, "min_s": 30.0, "max_s": 420.0}),

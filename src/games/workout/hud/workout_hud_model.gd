@@ -22,7 +22,6 @@ const CARD := Vector2i(102, 32)
 const CARD_GAP := 2
 const CARD_COLUMNS := 4
 const CREW_X0 := 1
-const FLAG_RESCUE := "WORKOUT_HUD_RESCUE"
 const FLAG_AFK := "WORKOUT_HUD_AFK"
 const FLAG_LINK := "WORKOUT_HUD_LINK"
 
@@ -123,8 +122,7 @@ static func power_band(
 	return Vector2(w * (1.0 - WorkoutRules.ERG_TOLERANCE), w * (1.0 + WorkoutRules.ERG_TOLERANCE))
 
 
-## The target line under the phase's name, {key, args}. A warm-up sprint is FREE RIDE, never SPRINT:
-## nothing asks for a hard effort in the warm-up (BRIEF 4.6.8; WorkoutHud.band_for has no band there).
+## The target line under the phase's name, {key, args}.
 static func target_text(
 	state: WorkoutState, index: int, r: WorkoutRiderState, t: Telemetry
 ) -> Dictionary:
@@ -142,13 +140,13 @@ static func target_text(
 	return _band_line(state, index, r)
 
 
-## The one instruction line on the mine plate, {key, args, urgent}. First match: rescue or the
-## low-cadence warning, then by phase.
+## The one instruction line on the mine plate, {key, args, urgent}. First match: the platform's
+## low-cadence warning (Workout's own coaching: spin up to its cadence), then by phase.
 static func instruction(
 	state: WorkoutState, index: int, r: WorkoutRiderState, t: Telemetry, low_cadence: bool
 ) -> Dictionary:
-	if low_cadence or (t != null and t.rescue):
-		var rpm := roundi(HudRiderNumbers.RESCUE_RECOVER_RPM)
+	if low_cadence:
+		var rpm := roundi(HudRiderNumbers.LOW_CADENCE_RPM)
 		return _line("WORKOUT_HUD_DO_SPIN", [rpm], true)
 	var p := state.phase(index)
 	if p == null or r == null:
@@ -175,7 +173,7 @@ static func _line(key: String, args: Array = [], urgent: bool = false) -> Dictio
 
 
 ## The NEXT line's text: the phase's banner text. The cool-down has no banner (the platform has its
-## own), so it has its own key; a warm-up sprint reads as what it is there, a free ride.
+## own), so it has its own key.
 static func next_text(game: WorkoutGame, index: int) -> String:
 	var state := game.state
 	if state.phases.is_empty():
@@ -196,10 +194,7 @@ static func next_text(game: WorkoutGame, index: int) -> String:
 	var b := WorkoutHud.interval_banner(state, index, strings)
 	if b.is_empty():
 		return ""
-	var key := str(b["key"])
-	if key == "WORKOUT_BANNER_SPRINT" and state.phase_start_s(index) < WorkoutHud.WARMUP_S:
-		key = "WORKOUT_BANNER_FREE"
-	return tx(game, key, b["args"])
+	return tx(game, str(b["key"]), b["args"])
 
 
 # --- timeline -----------------------------------------------------------------------
@@ -394,7 +389,6 @@ static func crew(game: WorkoutGame) -> Array[Dictionary]:
 		var r := state.rider(peer)
 		var row: Dictionary = roster.get(peer, {})
 		var connected := bool(row.get("connected", r.connected))
-		var rescue := bool(row.get("rescue", r.rescue))
 		var afk := bool(row.get("afk", r.afk))
 		var w := float(row.get("raw_w", r.power_w))
 		var pct := float(row.get("ftp_pct", w / maxf(r.ftp, 1.0) * 100.0))
@@ -402,8 +396,6 @@ static func crew(game: WorkoutGame) -> Array[Dictionary]:
 		var flag := ""
 		if not connected:
 			flag = FLAG_LINK
-		elif rescue:
-			flag = FLAG_RESCUE
 		elif afk:
 			flag = FLAG_AFK
 		var slot := game.ctx.player(peer) if game.ctx != null else null
@@ -424,7 +416,6 @@ static func crew(game: WorkoutGame) -> Array[Dictionary]:
 					"in_band": bool(status.get("in_band", r.in_band)) and connected,
 					"tib": WorkoutHud.pct_text(tib(game, r)),
 					"flag": tx(game, flag) if flag != "" else "",
-					"flag_over": flag == FLAG_RESCUE,
 				}
 			)
 		)
@@ -435,8 +426,12 @@ static func crew(game: WorkoutGame) -> Array[Dictionary]:
 
 
 ## The score plate. `peak_w` is the local rider's peak this phase (the Control tracks it from the
-## telemetry). A warm-up sprint shows no peak: nothing there asks for one.
-static func score(game: WorkoutGame, t: Telemetry, peak_w: float) -> Dictionary:
+## telemetry).
+## `totals` is the local rider's RideTotals (the platform's kcal and elapsed ride time; null: those
+## lines stay empty).
+static func score(
+	game: WorkoutGame, t: Telemetry, peak_w: float, totals: RideTotals = null
+) -> Dictionary:
 	var state := game.state
 	var r := state.rider(game.view_peer())
 	if r == null:
@@ -444,7 +439,7 @@ static func score(game: WorkoutGame, t: Telemetry, peak_w: float) -> Dictionary:
 	var i := phase_index(state, r)
 	var p := state.phase(i)
 	var f := tib(game, r)
-	var sprint := WorkoutSession.is_sprint(p) and not WorkoutHud.band_for(state, i, r).is_empty()
+	var sprint := WorkoutSession.is_sprint(p)
 	var graded := state.is_course_phase(i) and t != null
 	# the cool-down isn't scored (WorkoutRules): no block number to show there
 	var cooling := p != null and p.kind == Wl.COOLDOWN
@@ -467,4 +462,7 @@ static func score(game: WorkoutGame, t: Telemetry, peak_w: float) -> Dictionary:
 		"km": tx(game, "WORKOUT_HUD_KM", ["%.1f" % (r.distance_m() / 1000.0)]),
 		"grade_pct": "%+.1f%%" % t.applied_grade_pct if graded else "",
 		"peak": tx(game, "WORKOUT_HUD_PEAK", [roundi(peak_w)]) if sprint else "",
+		"kcal": tx(game, "WORKOUT_HUD_KCAL", [totals.kcal()]) if totals != null else "",
+		"elapsed":
+		tx(game, "WORKOUT_HUD_ELAPSED", [totals.elapsed_text()]) if totals != null else "",
 	}

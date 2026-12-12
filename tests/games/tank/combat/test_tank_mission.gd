@@ -147,12 +147,7 @@ func test_the_holding_action_tables() -> void:
 	var lines := _segments(c, "gun_line")
 	assert_eq(
 		_force(lines[0]["enemies"]),
-		[
-			["medium", 2, [1200, 1500], 1],
-			["medium", 1, [1350], 2],
-			["light", 1, [900], 2],
-			["light", 1, [1050], 3]
-		]
+		[["medium", 2, [1200, 1500], 1], ["medium", 1, [1350], 2], ["light", 1, [900], 2]]
 	)
 	assert_eq(_table(lines[0]["near"], "at_s"), [[15, "tankette", 3], [40, "recon", 3]])
 	assert_eq(
@@ -229,11 +224,11 @@ func test_hard_counts_spill_to_the_last_entries() -> void:
 	assert_eq(total.call(hard), 9, "crew 4: 7 x 1.3 rounded")
 	assert_eq(hard, [1, 1, 1, 1, 1, 2, 2] as Array[int], "the last two get the extra")
 	var hold1 := TankEncounters.crew_counts(rig.state, rig.content.segment(3)["enemies"])
-	assert_eq(hold1, [2, 1, 2, 2] as Array[int], "5 x 1.3 rounded: from the last entry back")
+	assert_eq(hold1, [2, 1, 2] as Array[int], "4 x 1.3 rounded: the extra to the last entry")
 	rig.enter(3, 0.0)
 	var spawned := rig.state.enemies.size()
 	row["count"] = tuned
-	assert_eq(spawned, 7)
+	assert_eq(spawned, 5)
 	var easy := TankRulesRig.new(4)
 	easy.state.difficulty = TankIds.DIFF_EASY
 	assert_eq(

@@ -88,7 +88,7 @@ func test_a_replan_swaps_in_at_the_next_phase_change() -> void:
 	var d := g.ctx.directives as F.Directives
 	c.run(306.0)
 	var slot := FishingPreroll.roam_slot(
-		g.content.species["snapper"], 0.5, 0, FishingRandom.derive(1, 0, 1), 0.0
+		g.content.species["snapper"], 0.5, 0, FishingRandom.derive(1, 0, 1)
 	)
 	var tail := FishingPlanBuilder.fight_tail(slot, 600.0)
 	assert_true(d.replan(1, tail))
@@ -107,7 +107,7 @@ func test_an_invalid_replan_is_refused_and_keeps_the_plan() -> void:
 	var c := F.clock_for(g)
 	var d := g.ctx.directives as F.Directives
 	c.run(306.0)
-	var bad := EffortPlan.of([PlanPhase.erg(Wl.WORK, 120, 400, "too long").with_open(30, 400)])
+	var bad := EffortPlan.of([PlanPhase.erg(Wl.WORK, 120, 400, "open").with_open(90, 30)])
 	assert_false(d.replan(1, bad))
 	assert_eq(d.refused_replans.size(), 1)
 	assert_eq(d.replans, [])

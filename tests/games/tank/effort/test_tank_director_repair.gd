@@ -101,7 +101,7 @@ func test_no_load_sends_nothing_and_a_falling_load_steps_down() -> void:
 
 
 ## Whatever the load does: <= 10/3 points a sub-step, sub-steps >= 1 s apart (<= 3.3% FTP/s, BRIEF
-## 4.6.1), every target inside 55..70.
+## Tank's range), every target inside 55..70.
 func test_the_slew_and_the_range() -> void:
 	var h := _h()
 	for i in roundi(300.0 / Wl.SIM_DT):

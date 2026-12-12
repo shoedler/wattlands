@@ -4,6 +4,7 @@ extends GutTest
 ## responses pass through, and the hardware lock holds at the device level too.
 
 const FakeKickr := preload("res://tests/trainer/fake_kickr_transport.gd")
+const GovRig := preload("res://tests/governor/gov_rig.gd")
 const UnlockedClient := preload("res://tests/trainer/unlocked_ftms_client.gd")
 const DT := 0.05
 const HW_ENV := "WATTLANDS_NO_HW_CONTROL"
@@ -264,6 +265,7 @@ func test_without_a_client() -> void:
 	assert_eq(t.status(), TrainerDevice.STATUS_DISCONNECTED)
 	assert_false(t.is_ready())
 	assert_eq(t.power_range()["max_w"], 1800)
+	assert_eq(t.inclination_range(), {})
 	t.set_target_power(100)
 	assert_push_warning("no client")
 	t.tick(1.0)
@@ -302,3 +304,85 @@ func test_only_ftms_trainer_calls_write_control() -> void:
 	assert_eq(calls["set_target_power"], [])
 	assert_eq(calls["set_simulation"], [])
 	assert_eq(calls["set_resistance"], [])
+
+
+# --- Supported Inclination Range (0x2AD5, BRIEF 4.6 rule 2) ---------------------------
+
+
+## A governor around this FtmsTrainer in a SIM phase, the rider's own range wide open.
+func _sim_rig() -> GovRig:
+	var params := {
+		"ftp_w": 200.0,
+		"ftp_verified": true,
+		"difficulty_pct": 100.0,
+		"grade_min_pct": -30.0,
+		"grade_max_pct": 30.0,
+	}
+	var rig := GovRig.new(_trainer, params)
+	autofree(rig.gov)
+	rig.start([PlanPhase.sim(Wl.WORK, Wl.GRADE_GAME, 600.0)])
+	return rig
+
+
+## Ride `seconds` through the rig, pedaling (one bike data record a second).
+func _ride(rig: GovRig, seconds: float) -> void:
+	for i in roundi(seconds / DT):
+		if i % 20 == 0:
+			_fake.send_bike_data({"speed_kmh": 30.0, "cadence_rpm": 90.0, "power_w": 200})
+		_fake.flush()
+		rig.step()
+		_fake.flush()
+
+
+## Grade % of the last Set Indoor Bike Simulation write (sint16 at byte 3, 0.01 %).
+func _last_sim_grade() -> float:
+	for i in range(_fake.cp_writes.size() - 1, -1, -1):
+		var w: PackedByteArray = _fake.cp_writes[i]
+		if w.size() >= 7 and int(w[0]) == FtmsCodec.OP_SET_SIMULATION:
+			return w.decode_s16(3) / 100.0
+	return NAN
+
+
+func test_inclination_range_comes_from_the_client() -> void:
+	_make()
+	_fake.with_inclination_range()
+	_client.begin()
+	_pump(1.0)
+	assert_true(_trainer.is_ready())
+	assert_eq(_trainer.inclination_range(), _client.inclination_range())
+	assert_almost_eq(float(_trainer.inclination_range()["min_pct"]), -10.0, 1e-9)
+	assert_almost_eq(float(_trainer.inclination_range()["max_pct"]), 20.0, 1e-9)
+
+
+func test_without_0x2ad5_the_trainer_reports_no_range() -> void:
+	_ready_trainer()
+	assert_eq(_trainer.inclination_range(), {})
+
+
+func test_the_governor_keeps_grade_inside_the_range_the_trainer_reports() -> void:
+	_make()
+	_fake.with_inclination_range("c9ff7d000100")
+	_client.begin()
+	_pump(1.0)
+	assert_true(_trainer.is_ready())
+	var rig := _sim_rig()
+	rig.gov.set_course_grade(10.0)
+	_ride(rig, 3.0)
+	assert_almost_eq(_last_sim_grade(), 10.0, 1e-9, "inside -5.5..12.5")
+	rig.gov.set_course_grade(20.0)
+	_ride(rig, 3.0)
+	assert_almost_eq(float(rig.s()["applied_grade_pct"]), 12.5, 1e-9)
+	assert_has(rig.s()["clamped_by"], Wl.CLAMP_GRADE_LIMIT)
+	assert_almost_eq(_last_sim_grade(), 12.5, 1e-9, "the trainer never gets more than it reports")
+	rig.gov.set_course_grade(-20.0)
+	_ride(rig, 3.0)
+	assert_almost_eq(_last_sim_grade(), -5.5, 1e-9, "nor less")
+
+
+func test_without_a_reported_range_the_governor_sends_the_full_grade() -> void:
+	_ready_trainer()
+	var rig := _sim_rig()
+	rig.gov.set_course_grade(20.0)
+	_ride(rig, 3.0)
+	assert_almost_eq(_last_sim_grade(), 20.0, 1e-9, "only the encoding range limits grade")
+	assert_does_not_have(rig.s()["clamped_by"], Wl.CLAMP_GRADE_LIMIT)

@@ -2,7 +2,7 @@ extends GutTest
 ## HudLayer (BRIEF 3.6, 3.9; docs/OWNERSHIP.md HUD1-HUD12, GM15, PL11): anchors and stacking,
 ## Rect2i art-pixel placement through a (fake) PixelViewport at scales 2 and 3 with a
 ## letterbox and on resize, the game's own Controls, the toast and banner areas, everything
-## the session bus drives (bands, roster, toasts, banners, readouts, rescue, pause, warm-up),
+## the session bus drives (bands, roster, toasts, banners, readouts, pause),
 ## the local feed, per-tick update(), and raw W / %FTP always visible.
 
 const FakePV := preload("res://tests/ui/fake_pixel_viewport.gd")
@@ -777,77 +777,35 @@ func test_bus_readout_and_late_readouts() -> void:
 	)
 
 
-func test_bus_rescue_pause_and_warmup_banners() -> void:
+func test_bus_pause_symbol() -> void:
 	_hud.build(_spec(), _ctx)
-	var b := _hud.banner()
-	_bus.governor_status.emit(LOCAL, {"warmup": true, "rescue": false})
-	assert_eq(b.safety_state(), HudBanner.SAFETY_WARMUP)
-	_bus.rescue_changed.emit(2, true)
-	assert_eq(b.safety_state(), HudBanner.SAFETY_WARMUP, "another rider's rescue")
-	_bus.rescue_changed.emit(LOCAL, true)
-	assert_eq(b.safety_state(), HudBanner.SAFETY_RESCUE)
 	_bus.paused_changed.emit(true, "coasting")
-	assert_eq(b.safety_state(), HudBanner.SAFETY_RESCUE, "pause has its own symbol")
 	assert_true(_hud.pause_badge().visible, "the pause symbol")
 	_bus.paused_changed.emit(false, "")
 	assert_false(_hud.pause_badge().visible)
-	_bus.rescue_changed.emit(LOCAL, false)
-	_bus.governor_status.emit(LOCAL, {"warmup": false})
-	assert_eq(b.safety_state(), HudBanner.SAFETY_NONE)
+	_bus.governor_status.emit(LOCAL, {"paused": true})
+	assert_true(_hud.pause_badge().visible, "the governor's own pause")
+	_bus.governor_status.emit(LOCAL, {"paused": false})
+	assert_false(_hud.pause_badge().visible)
 
 
-## BRIEF 4.6.3 says show "rescue": show_safety_banners = false hides only the warm-up banner;
-## the local rider's rescue banner and the pause symbol still show, from every source.
-func test_show_safety_banners_off_hides_only_warmup() -> void:
-	assert_true(HudSpec.new().show_safety_banners, "on by default")
+## The pause symbol shows whatever HudSpec.show_safety_banners says (it no longer drives anything).
+func test_pause_symbol_ignores_show_safety_banners() -> void:
 	var spec := _spec()
 	spec.show_safety_banners = false
 	_hud.build(spec, _ctx)
-	var b := _hud.banner()
-	assert_false(b.show_safety)
-	_hud.set_safety_state(true, false, false)
-	assert_eq(b.safety_state(), HudBanner.SAFETY_NONE, "warm-up hidden")
-	assert_eq(b.safety_text(), "")
-	_hud.set_safety_state(false, false, true)
-	assert_eq(b.safety_state(), HudBanner.SAFETY_NONE, "no pause banner")
-	assert_true(_hud.pause_badge().visible, "the pause symbol shows whatever the spec says")
-	_hud.set_safety_state(true, true, false)
-	assert_eq(b.safety_state(), HudBanner.SAFETY_RESCUE, "rescue still shows")
-	assert_eq(b.safety_text(), tr("UI_BANNER_RESCUE"))
-	assert_eq(HudWidget.font_px(b.safety_label()), WlTheme.BANNER_PX, "full size")
-	_hud.set_safety_state(true, true, true)
-	assert_eq(b.safety_state(), HudBanner.SAFETY_RESCUE, "rescue while paused")
-	_hud.set_safety_state(false, false, false)
-	assert_eq(b.safety_state(), HudBanner.SAFETY_NONE)
-	var t := _tele(Wl.ERG, 100.0, 125)
-	t.rescue = true
-	_hud.update(t, null, null)
-	assert_eq(b.safety_state(), HudBanner.SAFETY_RESCUE, "telemetry rescue")
-	t.rescue = false
-	_hud.update(t, null, null)
-	assert_eq(b.safety_state(), HudBanner.SAFETY_NONE)
-	_bus.rescue_changed.emit(LOCAL, true)
-	assert_eq(b.safety_state(), HudBanner.SAFETY_RESCUE, "bus rescue_changed")
-	_bus.governor_status.emit(LOCAL, {"rescue": false, "warmup": true})
-	assert_eq(b.safety_state(), HudBanner.SAFETY_NONE, "warm-up stays hidden")
-	_bus.governor_status.emit(LOCAL, {"rescue": true})
-	assert_eq(b.safety_state(), HudBanner.SAFETY_RESCUE, "bus governor_status rescue")
-	_bus.rescue_changed.emit(2, false)
-	assert_eq(b.safety_state(), HudBanner.SAFETY_RESCUE, "another rider's rescue changes nothing")
+	_hud.set_paused(true)
+	assert_true(_hud.pause_badge().visible)
+	_hud.set_paused(false)
+	assert_false(_hud.pause_badge().visible)
 
 
-## The default spec shows warm-up and rescue (rescue over warm-up) and the pause symbol.
-func test_default_spec_shows_warmup_rescue_and_pause() -> void:
+## The banner carries no safety notice any more: no warm-up or rescue text.
+func test_the_banner_has_no_safety_notice() -> void:
 	_hud.build(_spec(), _ctx)
 	var b := _hud.banner()
-	assert_true(b.show_safety)
-	_hud.set_safety_state(true, false, false)
-	assert_eq(b.safety_state(), HudBanner.SAFETY_WARMUP)
-	assert_eq(b.safety_text(), tr("UI_BANNER_WARMUP"))
-	_hud.set_safety_state(true, true, false)
-	assert_eq(b.safety_state(), HudBanner.SAFETY_RESCUE)
-	_hud.set_safety_state(true, true, true)
-	assert_eq(b.safety_state(), HudBanner.SAFETY_RESCUE)
+	_hud.set_paused(true)
+	assert_false(b.has_method("safety_state"), "no safety panel on the banner")
 	assert_true(_hud.pause_badge().visible)
 
 
@@ -865,19 +823,6 @@ func test_telemetry_paused_shows_pause_symbol() -> void:
 	t.paused = false
 	_hud.update(t, null, null)
 	assert_false(_hud.pause_badge().visible)
-
-
-func test_set_safety_state_and_telemetry_rescue() -> void:
-	_hud.build(_spec(), _ctx)
-	_hud.set_safety_state(true, false, false)
-	assert_eq(_hud.banner().safety_state(), HudBanner.SAFETY_WARMUP)
-	var t := _tele(Wl.ERG, 100.0, 125)
-	t.rescue = true
-	_hud.update(t, null, null)
-	assert_eq(_hud.banner().safety_state(), HudBanner.SAFETY_RESCUE)
-	t.rescue = false
-	_hud.update(t, null, null)
-	assert_eq(_hud.banner().safety_state(), HudBanner.SAFETY_WARMUP)
 
 
 # --- trainer control lost (BRIEF 4.4) ------------------------------------------------------------
@@ -989,18 +934,18 @@ func test_trainer_disconnect_survives_a_rebuild_and_is_not_seeded() -> void:
 	assert_eq(_hud.banner().trainer_text(), tr("TRAINER_DISCONNECTED_NOTICE"))
 
 
-## The notice is not a safety banner: it shows with show_safety_banners off, next to the
-## rescue banner, and stays up across a rebuild.
+## The notice shows with show_safety_banners off, next to the pause symbol, and stays up across
+## a rebuild.
 func test_trainer_notice_ignores_show_safety_banners_and_survives_a_rebuild() -> void:
 	var spec := _spec()
 	spec.show_safety_banners = false
 	spec.banners_at(HudSpec.TOP_RIGHT)
 	_hud.build(spec, _ctx)
-	_hud.set_safety_state(false, true, false)
+	_hud.set_paused(true)
 	_bus.trainer_control_lost.emit("held")
 	var b := _hud.banner()
 	assert_eq(b.trainer_text(), tr("TRAINER_ANOTHER_APP_CONTROL"))
-	assert_eq(b.safety_state(), HudBanner.SAFETY_RESCUE, "both show")
+	assert_true(_hud.pause_badge().visible, "both show")
 	assert_eq(_hud.anchor_of(b), HudSpec.TOP_RIGHT)
 	_hud.build(_spec(), _ctx)
 	assert_eq(b.trainer_text(), tr("TRAINER_ANOTHER_APP_CONTROL"), "kept across a rebuild")
@@ -1454,3 +1399,35 @@ func test_overflow_scale() -> void:
 		HudLayer.overflow_scale(Vector2(300, 106), Vector2(213, 42)), 42.0 / 106.0, 0.001
 	)
 	assert_eq(HudLayer.overflow_scale(Vector2(300, 106), Vector2.ZERO), 1.0)
+
+
+## GAME_SDK 10.5: set_ride_totals() reaches kit readouts with the source kcal or elapsed and every
+## game Control with set_ride_totals(), a HudArtControl among them.
+func test_ride_totals_reach_readouts_and_game_controls() -> void:
+	var art := HudArtControl.new()
+	var plain := Control.new()
+	var spec := (
+		HudSpec
+		. new()
+		. add(HudSpec.READOUT, HudSpec.TOP_RIGHT, {"source": "kcal"})
+		. add(HudSpec.READOUT, HudSpec.TOP_RIGHT, {"source": "elapsed"})
+		. add_control(art, HudSpec.TOP_LEFT)
+		. add_control(plain, HudSpec.TOP_LEFT)
+	)
+	_hud.build(spec, _ctx)
+	var readouts := _hud.widgets_of(HudSpec.READOUT)
+	assert_eq(readouts.size(), 2)
+	assert_eq((readouts[0] as HudReadout).value_text(), "0", "kcal before any totals")
+	assert_eq((readouts[1] as HudReadout).value_text(), "0:00", "elapsed before any totals")
+	var caption := readouts[0].find_child("Caption", true, false) as Label
+	assert_eq(caption.text, String(TranslationServer.translate("UI_HUD_KCAL")), "its caption")
+	var totals := RideTotals.new()
+	for i in 12100:
+		totals.add_tick(250.0)
+	_hud.set_ride_totals(totals)
+	assert_same(_hud.ride_totals(), totals)
+	assert_eq((readouts[0] as HudReadout).value_text(), "151", "151.25 kJ is 150.6 kcal")
+	assert_eq((readouts[1] as HudReadout).value_text(), "10:05")
+	assert_same(art.totals, totals, "a game's art Control holds them")
+	_hud.set_ride_totals(null)
+	assert_same(art.totals, totals, "null hands nothing on")

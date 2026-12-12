@@ -180,7 +180,7 @@ func test_a_stale_ack_for_another_directive_changes_nothing() -> void:
 	_free(g)
 
 
-func test_overdrive_is_refused_in_the_warm_up_breaks_late_waves_and_rescue() -> void:
+func test_overdrive_is_refused_in_the_warm_up_breaks_late_waves_and_while_afk() -> void:
 	var g := K.game()
 	_hook(g)
 	var overdrive := {1: [SiegeIntents.overdrive("action")]}
@@ -190,10 +190,10 @@ func test_overdrive_is_refused_in_the_warm_up_breaks_late_waves_and_rescue() -> 
 	K.step(g, tick, overdrive)
 	assert_eq(K.directives(g).requests.size(), 0, "warm-up wave and build break")
 	tick = K.run_to(g, tick + 1, 430.0)
-	g.on_rescue(1, true)
+	g.on_afk(1, true)
 	K.step(g, tick, overdrive)
-	assert_eq(K.directives(g).requests.size(), 0, "never in rescue")
-	g.on_rescue(1, false)
+	assert_eq(K.directives(g).requests.size(), 0, "never while AFK")
+	g.on_afk(1, false)
 	tick = K.run_to(g, tick + 1, 695.0)
 	K.step(g, tick, overdrive)
 	assert_eq(K.directives(g).requests.size(), 0, "25 s of wave left is under 30")

@@ -1,33 +1,33 @@
 extends "res://tests/scenarios/lib/scenario_test.gd"
-## BRIEF 7.4 and 3.7: an imported sample .zwo plays with its clamps shown. The fixture has no
-## warm-up of its own, a 10-minute block at 110 % FTP (above the 105 % cap for phases longer than
-## 300 s), intervals, a ramp, a free ride and a tag the importer does not support. ZwoImport
-## must insert a warm-up prefix, clamp to BRIEF 4.6 and the warm-up limits, list every clamp with
-## its reason (what the session preview shows) and skip the unknown tag with a warning; the
+## BRIEF 7.4 and 3.7: an imported sample .zwo plays as written. The fixture has no warm-up of its
+## own, a 10-minute block at 110 % FTP, intervals at 130 %, a ramp, a free ride and a tag the
+## importer does not support. ZwoImport keeps every target as the file says (only the 30 s spacing
+## between ERG and SIM switches is enforced) and skips the unknown tag with a warning; the
 ## PlanValidator then accepts the plan, and the rider's stack plays it with every applied ERG
-## target inside the clamped plan. Workout's own .zwo session is also played end to end through
-## GameSimRunner, with its clamps in the session preview. Owned by qa; a W2 gate.
+## target on the plan and inside the trainer limits. Workout's own .zwo session is also played end
+## to end through GameSimRunner. Owned by qa; a W2 gate.
 
 const FIXTURE := "res://tests/scenarios/workout/fixtures/qa_sample.zwo"
+
+
+func _has_near(values: Array[float], want: float) -> bool:
+	for v in values:
+		if absf(v - want) < 0.01:
+			return true
+	return false
 
 
 func _import() -> Dictionary:
 	return ZwoImport.parse_zwo_file(ProjectSettings.globalize_path(FIXTURE))
 
 
-func test_import_lists_clamps_and_skips_unknown_tags() -> void:
+func test_import_keeps_the_targets_and_skips_unknown_tags() -> void:
 	var r := _import()
 	assert_true(bool(r["ok"]), "the sample imports: %s" % str(r.get("error", "")))
 	assert_eq(r["name"], "QA sample")
-	var clamps: Array = r["clamps"]
-	assert_gt(clamps.size(), 0, "the clamps are listed for the preview")
-	var text := "\n".join(PackedStringArray(clamps))
-	assert_true(
-		text.contains("105") or text.contains("1.05"),
-		"the 110 %% block is capped at 105 %%:\n%s" % text
-	)
-	for c: Variant in clamps:
-		assert_true(str(c).strip_edges() != "", "each clamp names its block and reason")
+	var text := "\n".join(PackedStringArray(r["clamps"]))
+	assert_false(text.contains("105"), "no long-phase cap:\n%s" % text)
+	assert_false(text.contains("65"), "no warm-up cap:\n%s" % text)
 	assert_string_contains(
 		"\n".join(PackedStringArray(r["warnings"])),
 		"MaxEffort",
@@ -37,7 +37,7 @@ func test_import_lists_clamps_and_skips_unknown_tags() -> void:
 	assert_gte(blocks.size(), 6, "the raw blocks are kept for the preview")
 
 
-func test_imported_plan_respects_the_safety_limits() -> void:
+func test_imported_plan_keeps_the_files_targets() -> void:
 	var r := _import()
 	if not bool(r["ok"]):
 		fail_test("import failed: %s" % str(r.get("error", "")))
@@ -45,35 +45,24 @@ func test_imported_plan_respects_the_safety_limits() -> void:
 	var phases: Array = r["phases"]
 	assert_gt(phases.size(), 0)
 	var p0: PlanPhase = phases[0]
-	assert_eq(p0.kind, Wl.WARMUP, "a warm-up prefix is inserted")
-	var t := 0.0
+	assert_almost_eq(p0.target_pct, 80.0, S.EPS, "no warm-up prefix: the first block as written")
+	var peaks: Array[float] = []
 	var has_sim := false
 	for ph: PlanPhase in phases:
 		assert_ne(ph.kind, Wl.COOLDOWN, "the importer never writes the platform's cool-down")
 		if ph.mode == Wl.SIM:
 			has_sim = true
 		elif ph.mode == Wl.ERG:
-			assert_lte(ph.peak_pct(), 150.0 + S.EPS, "%s within 150 %%" % ph.label)
-			if ph.worst_case_length_s() > 300.0:
-				assert_lte(
-					ph.peak_pct(),
-					105.0 + S.EPS,
-					"%s (%.0f s) capped at 105 %%" % [ph.label, ph.worst_case_length_s()]
-				)
-			if t < S.WARMUP_S:
-				assert_lte(
-					ph.peak_pct(),
-					S.WARMUP_ERG_MAX_PCT + S.EPS,
-					"%s starts inside the first 300 s, so <= 65 %%" % ph.label
-				)
-		t += ph.best_case_length_s()
+			peaks.append(ph.peak_pct())
 	assert_true(has_sim, "FreeRide becomes a SIM phase")
+	assert_true(_has_near(peaks, 110.0), "the 10-minute block stays at 110 %%: %s" % str(peaks))
+	assert_true(_has_near(peaks, 130.0), "the intervals stay at 130 %%: %s" % str(peaks))
 	var plan := EffortPlan.of(phases)
 	var v := PlanValidator.validate(plan)
-	assert_true(bool(v["ok"]), "the PlanValidator accepts the clamped plan: %s" % str(v["errors"]))
+	assert_true(bool(v["ok"]), "the PlanValidator accepts the plan: %s" % str(v["errors"]))
 
 
-func test_imported_plan_plays_inside_its_clamps() -> void:
+func test_imported_plan_plays_as_written() -> void:
 	var r := _import()
 	if not bool(r["ok"]):
 		fail_test("import failed: %s" % str(r.get("error", "")))
@@ -123,25 +112,19 @@ func test_imported_plan_plays_inside_its_clamps() -> void:
 			if ph.mode == Wl.ERG and applied > maxf(planned, ph.peak_pct()) + 0.5:
 				problems.append(
 					(
-						"t=%.1f %s: applied %.1f %% above the clamped plan's %.1f %%"
+						"t=%.1f %s: applied %.1f %% above the plan's %.1f %%"
 						% [t, ph.label, applied, planned]
 					)
 				)
-			if ph.worst_case_length_s() > 300.0 and applied > 105.0 + S.EPS:
-				problems.append(
-					"t=%.1f %s: applied %.1f %% above the long-phase cap" % [t, ph.label, applied]
-				)
-			problems.append_array(S.warmup_problems(st, t))
+			problems.append_array(S.limit_problems(st, t))
 	assert_eq(problems, [] as Array[String], first(problems))
-	assert_false(rider.governor.is_rescue(), "a compliant rider ends the import without rescue")
 
 
 ## BRIEF 7.4 end to end: Workout plays its own .zwo session (content/workout/sessions/<id>.json
 ## with a "zwo" key) through GameSimRunner, a compliant verified-FTP rider finishes it, every
-## applied ERG target stays inside BRIEF 4.6.1 and the warm-up limits, no duration limit
-## latches, and the importer's clamps are shown (ZwoImport lists them, and Workout's
-## session preview, when it has one, shows each).
-func test_workout_plays_its_zwo_session_with_its_clamps_shown() -> void:
+## applied ERG target stays inside the trainer limits, and whatever the importer lists is shown
+## (Workout's session preview, when it has one, shows each).
+func test_workout_plays_its_zwo_session_as_written() -> void:
 	var sessions := S.zwo_sessions()
 	assert_gt(
 		sessions.size(), 0, "Workout lists a .zwo session in game.json (BRIEF 3.7 Workout Director)"
@@ -153,7 +136,6 @@ func test_workout_plays_its_zwo_session_with_its_clamps_shown() -> void:
 	var imported := ZwoImport.parse_zwo_file(ProjectSettings.globalize_path(zwo))
 	assert_true(bool(imported["ok"]), "%s imports: %s" % [zwo, str(imported.get("error", ""))])
 	var clamps: Array = imported["clamps"]
-	assert_gt(clamps.size(), 0, "%s needs clamps, so the preview has some to show" % zwo)
 
 	var runner := start_runner(S.flags(content, report_path(content), ["--bots=0"]))
 	if runner == null:
@@ -189,12 +171,7 @@ func test_workout_plays_its_zwo_session_with_its_clamps_shown() -> void:
 			continue
 		var st := rider.governor.status()
 		var t := S.platform_t(runner, rider)
-		var i := int(st.get("phase_index", -1))
-		var length := S.phase_length_s(plan[i]) if i >= 0 and i < plan.size() else 0.0
-		problems.append_array(S.cap_problems(st, length, t))
-		problems.append_array(S.warmup_problems(st, t))
-		if bool(st.get("latched_105", false)) or bool(st.get("latched_120", false)):
-			problems.append("t=%.2f: a 4.6.1 duration limit latched" % t)
+		problems.append_array(S.limit_problems(st, t))
 	assert_true(runner.host.is_finished(), "%s finished" % content)
 	assert_eq(problems, [] as Array[String], "%s:\n%s" % [content, first(problems)])
 	assert_eq(runner.run_to_end(), "complete", "%s ends after its cool-down" % content)

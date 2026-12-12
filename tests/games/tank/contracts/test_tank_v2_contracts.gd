@@ -78,11 +78,10 @@ func test_make_arc_returns_the_arc_state_and_it_round_trips() -> void:
 	var arc := s as TankArcState
 	arc.duty = 0.35
 	arc.lit = true
-	arc.stalled = true
 	arc.slot = 3
 	arc.note_fire(1, true)
 	var d := arc.to_dict()
-	for k: String in ["duty", "lit", "stalled", "engine", "slot"]:
+	for k: String in ["duty", "lit", "engine", "slot"]:
 		assert_has(d, k)
 	assert_false(d.has("_ring"), "the fire history is host-only")
 	var copy := TankStationState.make("arc").load_dict(JSON.parse_string(JSON.stringify(d)))
@@ -134,7 +133,7 @@ func test_target_pct_prefers_the_applied_then_the_planned_erg_target() -> void:
 	ri.planned_pct = 65.0
 	assert_almost_eq(TankRules.target_pct(s, ri, dyn), 75.0, 1e-9, "the applied target")
 	ri.applied_target_w = 100.0
-	assert_almost_eq(TankRules.target_pct(s, ri, dyn), 50.0, 1e-9, "rescue's 50% applies")
+	assert_almost_eq(TankRules.target_pct(s, ri, dyn), 50.0, 1e-9, "a lower applied target applies")
 	ri.applied_target_w = 0.0
 	assert_eq(TankRules.target_pct(s, ri, dyn), 65.0, "no telemetry target: the plan's")
 	ri.mode = Wl.OFF
@@ -170,7 +169,7 @@ func test_the_input_digest_carries_the_planned_target() -> void:
 	var players := TankFixtures.slots(3)
 	var plans := TankPlanBuilder.build_all(c, players)
 	var f := TankFixtures.frame(3)
-	var inp := TankInputs.from_frame(f, players, plans, {}, {}, {})
+	var inp := TankInputs.from_frame(f, players, plans, {}, {})
 	for ri in inp.riders:
 		assert_eq(ri.planned_pct, f.phase_of(ri.peer).planned_pct, "peer %d" % ri.peer)
 	assert_gt(inp.rider(2).planned_pct, 0.0, "slot 1 sits on the Gun (dynamo, ERG)")
@@ -216,8 +215,6 @@ func _fresh(crew: int) -> TankState:
 func test_the_new_fields_ride_the_snapshot_as_ints_and_round_trip() -> void:
 	var host := TankFixtures.state(4)
 	host.hull.dir = TankIds.DIR_LEFT
-	var arc := host.station(TankIds.ENGINE_ARC) as TankArcState
-	arc.stalled = true
 	host.rider_at(2).target_pct = 87.65
 	var snap := TankSnapshot.encode(host)
 	assert_eq(TankSnapshotSchema.check(snap), "")
@@ -232,7 +229,7 @@ func test_the_new_fields_ride_the_snapshot_as_ints_and_round_trip() -> void:
 	assert_eq(arc_row[TankSnapshotSchema.ST_A], 350, "duty in thousandths")
 	var flags: int = arc_row[TankSnapshotSchema.ST_FLAGS]
 	assert_ne(flags & TankSnapshotSchema.STF_LIT, 0)
-	assert_ne(flags & TankSnapshotSchema.STF_ARC_STALLED, 0)
+	assert_eq(flags & TankSnapshotSchema.STF_ARC_STALLED, 0, "reserved: never set")
 	var client := _fresh(4)
 	TankSnapshot.apply(client, JSON.parse_string(JSON.stringify(snap)))
 	assert_eq(client.hull.dir, -1)
@@ -240,8 +237,28 @@ func test_the_new_fields_ride_the_snapshot_as_ints_and_round_trip() -> void:
 	var carc := client.station(TankIds.ENGINE_ARC) as TankArcState
 	assert_almost_eq(carc.duty, 0.35, 1e-9)
 	assert_true(carc.lit)
-	assert_true(carc.stalled)
 	assert_eq(JSON.stringify(TankSnapshot.encode(client)), JSON.stringify(snap), "round trip")
+
+
+## The rescue hold and the stalls are gone: their snapshot bits stay reserved and are never set,
+## whatever the riders and rooms do.
+func test_the_reserved_rescue_and_stall_bits_are_never_set() -> void:
+	for f: Callable in [TankFixtures.state, TankFixtures.gun_line, TankFixtures.boss]:
+		var host: TankState = f.call(4)
+		for r in host.riders:
+			r.afk = true
+			r.in_band = false
+		host.riders[0].connected = false
+		var snap := TankSnapshot.encode(host)
+		for row: Array in snap["r"]:
+			assert_eq(int(row[TankSnapshotSchema.R_FLAGS]) & TankSnapshotSchema.RF_RESCUE, 0)
+		for st: Array in snap["st"]:
+			var flags := int(st[TankSnapshotSchema.ST_FLAGS])
+			var engine := int(st[TankSnapshotSchema.ST_ENGINE])
+			if engine == TankIds.engine_code(TankIds.ENGINE_DYNAMO):
+				assert_eq(flags & TankSnapshotSchema.STF_STALLED, 0, "the dynamo")
+			if engine == TankIds.engine_code(TankIds.ENGINE_ARC):
+				assert_eq(flags & TankSnapshotSchema.STF_ARC_STALLED, 0, "the arc generator")
 
 
 func test_every_crew_round_trips_through_json() -> void:

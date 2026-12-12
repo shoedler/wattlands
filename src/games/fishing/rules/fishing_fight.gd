@@ -9,19 +9,20 @@ extends RefCounted
 ## slack throws the hook: a same-species replacement hooks itself 5 s later (x 0.75 kg, never a
 ## trophy). In band the fish tires: dS/dt = -min(1.2, P / applied target) / T_nom; out of band
 ## it recovers at 0.25 / T_nom. Run k of n fires at S = 1 - (k + 1) / (n + 1); the pull scheduler
-## sends every ERG change. Rescue, AFK, pause and stale telemetry stagger the fight: meters frozen,
-## the fish swims out at 1 m/s, no requests, play resumes 10 s after the cause ends. The phase
-## ends (end_phase) once S is 0 and the fish is within 10 m.
+## sends every ERG change. AFK, pause and stale telemetry stagger the fight: meters frozen, the
+## fish swims out at 1 m/s, no requests, play resumes 10 s after the cause ends. The phase ends
+## (end_phase) once S is 0 and the fish is within 10 m.
 ## Landing: the gaff meter fills while P >= 1.2 x FTP during the first 15 s: max(0, P - FTP) /
-## (0.4 x FTP x 15 s); full = Trophy (x1.5 points). A last-run haptic (+3 % for 5 s, 3-6 s in)
-## when allowed. Points = FishingConst.base_points(kg) x grade x hookup.
-## Big-fish surges: when a fish of SURGE_KG or more starts a run (or a jump), the rider who
-## allows haptics gets an ERG haptic_pull of +SURGE_PULL_PCT % FTP for SURGE_S (at most one per
-## SURGE_GAP_S; the governor bounds it), and F_SURGE is on for SURGE_S either way.
+## (0.4 x FTP x 15 s); full = Trophy (x1.5 points). The fish's last lunge, a haptic grade of 3-7 %
+## by size for 5 s, 3-6 s in, when allowed. Points = FishingConst.base_points(kg) x grade x hookup.
+## The feel (haptics, only when haptic_allowed(); the rider's governor scales them by the rider's
+## haptic intensity): the strike at the bite (strike(), one short hard hit by size) and each run's
+## haptic pull (run_pull_pct(), on and off with the run's ERG step). Every run or jump also snaps
+## the line taut for SURGE_S (F_SURGE), haptics or not.
 ## Line tension (tension(), FishingBoat tows the boat with it): TOW_MAX_N x size x pull, size =
-## clamp(sqrt(kg / 200), 0.15, 1); pull = 0.35 + 0.35 S + 0.3 strain (+ 0.3 on a run), x (1 -
-## 0.8 slack); 0.5 while staggered (the fish swims out); 1 in a surge; in the Landing 0.4 easing
-## to 0 as the fish comes aboard; 0 with no fish on the line.
+## FishingConst.fish_size(kg); pull = 0.35 + 0.35 S + 0.3 strain (+ 0.3 on a run), x (1 - 0.8
+## slack); 0.5 while staggered (the fish swims out); 1 in a surge; in the Landing 0.4 easing to 0
+## as the fish comes aboard; 0 with no fish on the line.
 
 const EPS := 1e-6
 ## The gaff meter counts as full from here.
@@ -218,7 +219,8 @@ static func _runs(
 	var k := f.runs_fired
 	var n := slot.run_count()
 	f.runs_fired += 1
-	if not FishingPullScheduler.start_run(r.pull, slot, k, st.t, r.ftp):
+	var pull := run_pull_pct(f.kg) if haptic_allowed(r, inp) else 0.0
+	if not FishingPullScheduler.start_run(r.pull, slot, k, st.t, r.ftp, pull):
 		return
 	var dur := slot.run_dur_s(k)
 	f.run_active = true
@@ -226,7 +228,8 @@ static func _runs(
 	f.run_end_t = st.t + dur
 	if r.pull.run_active and r.pull.run_end_t > st.t:
 		f.run_end_t = r.pull.run_end_t
-	_surge(st, r, inp, out)
+	r.surge_end_t = st.t + FishingConst.SURGE_S
+	r.surging = true
 	if jump:
 		f.last_jump_t = st.t
 		var leaps := slot.leaps[k] if k < slot.leaps.size() else 2
@@ -235,30 +238,56 @@ static func _runs(
 		out.events.append(FishingEvents.run(r.slot, k + 1, n, dur))
 
 
-## A big fish turns and runs: the surge cue (one per SURGE_GAP_S), and the haptic pull when
-## haptic_allowed() (runs never start while staggered).
-static func _surge(
-	st: FishingState, r: FishingRiderState, inp: FishingRiderInput, out: FishingStepOut
-) -> void:
-	if r.fish.kg + EPS < FishingConst.SURGE_KG:
-		return
-	var last_t := r.surge_end_t - FishingConst.SURGE_S
-	if r.surge_end_t >= 0.0 and st.t + EPS < last_t + FishingConst.SURGE_GAP_S:
-		return
-	r.surge_end_t = st.t + FishingConst.SURGE_S
-	r.surging = true
+## The fraction 0..1 of the way from the smallest fish to size 1 (FishingConst.fish_size).
+static func size_t(kg: float) -> float:
+	return (FishingConst.fish_size(kg) - FishingConst.SIZE_MIN) / (1.0 - FishingConst.SIZE_MIN)
+
+
+## `x` rounded to a tenth (exact for whole tenths, so directives compare as written).
+static func tenth(x: float) -> float:
+	return roundf(x * 10.0) / 10.0
+
+
+## A run's haptic pull (% FTP, before the rider's intensity): 20 % for the smallest fish up to
+## 50 % at size 1, held for the run's whole length on top of its ERG step.
+static func run_pull_pct(kg: float) -> float:
+	var t := size_t(kg)
+	return tenth(lerpf(FishingConst.RUN_PULL_MIN_PCT, FishingConst.RUN_PULL_MAX_PCT, t))
+
+
+## The strike's length (s): 1 s for the smallest fish up to 1.5 s at size 1; 0.5 s more in ERG.
+static func strike_s(kg: float, erg: bool) -> float:
+	var t := size_t(kg)
+	var s := lerpf(FishingConst.STRIKE_MIN_S, FishingConst.STRIKE_MAX_S, t)
+	if erg:
+		s += FishingConst.STRIKE_ERG_EXTRA_S
+	return roundf(s / Wl.SIM_DT) / roundf(1.0 / Wl.SIM_DT)
+
+
+## The strike for a fish of `kg` in a phase of mode ERG (`erg`) or SIM: a haptic pull of 60-120 %
+## FTP, or a haptic grade of 6-14 %, by size, for strike_s().
+static func strike_directive(kg: float, erg: bool) -> Dictionary:
+	var t := size_t(kg)
+	var d := {"duration_s": strike_s(kg, erg), "reason": "strike", "source": "fishing"}
+	if erg:
+		var pull := lerpf(FishingConst.STRIKE_PULL_MIN_PCT, FishingConst.STRIKE_PULL_MAX_PCT, t)
+		d["haptic_pull"] = tenth(pull)
+	else:
+		var g := lerpf(FishingConst.STRIKE_GRADE_MIN_PCT, FishingConst.STRIKE_GRADE_MAX_PCT, t)
+		d["mode"] = Wl.SIM
+		d["haptic"] = tenth(g)
+	return d
+
+
+## The fish takes the lure: the strike goes out (when haptic_allowed()) in the rider's phase mode.
+## Returns the game time the hit is over: the waiting phase ends then, so the fight comes after.
+static func strike(
+	st: FishingState, r: FishingRiderState, inp: FishingRiderInput, kg: float, out: FishingStepOut
+) -> float:
+	var erg := inp.phase_mode == Wl.ERG
 	if haptic_allowed(r, inp):
-		out.directives.append([r.peer, surge_directive()])
-
-
-## The surge's ERG haptic pull (% FTP on top of the ERG target, SURGE_S long).
-static func surge_directive() -> Dictionary:
-	return {
-		"haptic_pull": FishingConst.SURGE_PULL_PCT,
-		"duration_s": FishingConst.SURGE_S,
-		"reason": "surge",
-		"source": "fishing"
-	}
+		out.directives.append([r.peer, strike_directive(kg, erg)])
+	return st.t + strike_s(kg, erg)
 
 
 ## The line tension (N) on rider r's line now.
@@ -266,7 +295,7 @@ static func tension(st: FishingState, r: FishingRiderState) -> float:
 	var f := r.fish
 	if not r.in_fight() or f.sp < 0 or r.fight_slot < 0 or f.off_line:
 		return 0.0
-	var size := clampf(sqrt(maxf(f.kg, 0.0) / 200.0), 0.15, 1.0)
+	var size := FishingConst.fish_size(f.kg)
 	var pull := 0.0
 	if r.action == FishingConst.A_LAND:
 		if f.d <= 0.0:
@@ -348,7 +377,7 @@ static func tick_landing(
 	if not r.haptic_sent and r.landing_t + EPS >= r.haptic_at_s:
 		r.haptic_sent = true
 		if haptic_allowed(r, inp):
-			out.directives.append([r.peer, haptic_directive()])
+			out.directives.append([r.peer, haptic_directive(r.fish.kg)])
 	if not r.resolved and r.landing_t + EPS >= FishingConst.GAFF_S:
 		land(st, r, out)
 
@@ -361,23 +390,18 @@ static func gaff_rate(p_w: float, ftp: float) -> float:
 	return maxf(0.0, p_w - ftp) / (FishingConst.GAFF_CP_FRAC * ftp * FishingConst.GAFF_S)
 
 
-## The last-run haptic and the surge pull: never in the plan's first 300 s, to a rider who opted
-## out, or in a stagger cause (rescue, AFK, pause, stale telemetry).
+## Every haptic (the strike, a run's pull, the last lunge) goes only to a rider who allows them
+## and is riding: never while AFK (telemetry or on_afk), stale or paused.
 static func haptic_allowed(r: FishingRiderState, inp: FishingRiderInput) -> bool:
-	return (
-		r.haptics_on
-		and not r.rescue_now
-		and not r.is_afk()
-		and not inp.afk
-		and not r.paused
-		and inp.plan_elapsed_s + EPS >= FishingConst.HAPTIC_PLAN_MIN_S
-	)
+	return r.haptics_on and not r.is_afk() and not inp.afk and not r.paused
 
 
-static func haptic_directive() -> Dictionary:
+## The fish's last lunge at the gaff: a haptic grade of 3 % (small) to 7 % (size 1) for 5 s.
+static func haptic_directive(kg: float) -> Dictionary:
+	var g := lerpf(FishingConst.HAPTIC_MIN_PCT, FishingConst.HAPTIC_MAX_PCT, size_t(kg))
 	return {
 		"mode": Wl.SIM,
-		"haptic": FishingConst.HAPTIC_PCT,
+		"haptic": tenth(g),
 		"duration_s": FishingConst.HAPTIC_S,
 		"reason": "last_run",
 		"source": "fishing"

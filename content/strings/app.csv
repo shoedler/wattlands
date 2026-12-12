@@ -132,7 +132,7 @@ APP_SESSION_ERROR_TITLE,Can't start
 APP_SESSION_SETUP_FAILED,The session could not start: {0}
 APP_RESULTS_TITLE,{0}: results
 APP_RESULTS_XP,+{0} XP
-APP_RESULTS_ME,{0} kJ · {1} W · {2}% in band
+APP_RESULTS_ME,{3} kcal · {0} kJ · {1} W · {2}% in band
 APP_RESULTS_UNLOCKS,New: {0}
 APP_RESULTS_TEAM,Team: {0}
 APP_RESULTS_SAVED,Ride saved: {0}
@@ -143,6 +143,7 @@ APP_RESULTS_STRAVA_OFF,"Strava isn't connected (Settings, Strava)."
 APP_RESULTS_AUTO,Auto-upload is on.
 APP_COL_RIDER,Rider
 APP_COL_KJ,kJ
+APP_COL_KCAL,kcal
 APP_COL_AVG_W,Avg W
 APP_COL_FTP,% FTP
 APP_COL_NP,NP
@@ -170,7 +171,6 @@ APP_FIELD_DRIVETRAIN,Drivetrain
 APP_FIELD_DIFFICULTY,Trainer difficulty
 APP_FIELD_GRADE_MIN,Lowest grade
 APP_FIELD_GRADE_MAX,Steepest grade
-APP_FIELD_SKIP_WARMUP,Skip the warm-up
 APP_FIELD_AUTOPILOT,Autopilot by default
 APP_UNITS_METRIC,Metric
 APP_UNITS_IMPERIAL,Imperial
@@ -186,7 +186,7 @@ APP_COLOR_6,Orange
 APP_COLOR_7,White
 APP_FIRST_RUN_TITLE,Welcome to WATTLANDS
 APP_RIDE_AT_OWN_RISK,"Wattlands makes your trainer push back, sometimes hard. Ride at your own risk, ask a doctor if you're not sure hard exercise is right for you, and stop pedaling if something feels wrong."
-APP_FIRST_RUN_INTRO,Set up your rider. Don't know your FTP? Keep 200 W: it stays unverified and ERG targets are eased by 15% until you set it or take the FTP test.
+APP_FIRST_RUN_INTRO,Set up your rider. Don't know your FTP? Keep 200 W and set it later or take the FTP test.
 APP_FIRST_RUN_DONE,Start riding
 APP_SETTINGS_TITLE,Settings
 APP_SET_TRAINER,Trainer

@@ -5,12 +5,12 @@ extends GameModule
 ## assert the GameHost's behaviour. Snapshots use floats and strings only, so their JSON
 ## round trip needs no int_fields (W1: Protocol is still a stub).
 ##
-## Contents (plans per rider; every plan opens inside the warm-up limits):
+## Contents (plans per rider):
 ##   "tiny":  WARMUP ERG 50% 2 s (lap), WORK ERG 60% 3 s range [55, 65],
 ##            FREE SIM game 30 s, WORK ERG 60% open-ended min 2 s max 6 s range [55, 65].
 ##   "short": WARMUP ERG 50 -> 65% 300 s (lap), WORK ERG 75% 120 s (lap).
 ##   "split": per rider: slot 0 gets "tiny"; other slots get WARMUP 50% 4 s, WORK 60% 3 s.
-##   "bad":   WORK ERG 90% 60 s at the start (breaks the warm-up rule).
+##   "bad":   a phase of an unknown kind (PlanValidator rejects it).
 
 ## Test hook: called at the end of every sim_step(dt, frame) with (self, frame).
 var on_step: Callable = Callable()
@@ -86,7 +86,7 @@ func _plan_for(p: PlayerSlot) -> EffortPlan:
 				)
 			return _tiny()
 		"bad":
-			return EffortPlan.of([PlanPhase.erg(Wl.WORK, 90, 60, "Too hard")])
+			return EffortPlan.of([PlanPhase.erg("SPRINT", 90, 60, "Bad kind")])
 	return _tiny()
 
 

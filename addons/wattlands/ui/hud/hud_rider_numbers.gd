@@ -10,9 +10,9 @@ extends RefCounted
 ##    the band by a margin, so a 5% band does not flicker on 1 Hz data.
 ##  - Heart rate as three states: live, a dropout (a sensor was seen this session or is known, so
 ##    0 bpm must not claim "no sensor"), and none.
-##  - Low cadence: true while rescue is armed (BRIEF 4.6.3: ERG, target >= 60% FTP) and the cadence
-##    has stayed under the recover cadence (70) for LOW_CADENCE_DWELL_S, half of the 3 s rescue
-##    needs under 45 rpm, so the warning comes first and one low 1 Hz sample raises nothing.
+##  - Low cadence: true in ERG at a target >= LOW_CADENCE_ARM_PCT of FTP (not paused, not
+##    coasting) while the cadence has stayed under LOW_CADENCE_RPM (70) for LOW_CADENCE_DWELL_S,
+##    so one low 1 Hz sample raises nothing. A hint to spin up; nothing changes the load.
 ##  - W/kg opt-in and W' come from the rider's profile, the same way HudLayer reads them.
 ## Pure of the scene tree except for the two profile and sensor lookups, which fall back when no
 ## autoload is there. Kit widgets keep their own rules; nothing here changes a default.
@@ -29,17 +29,20 @@ const BAND_MARGIN_MIN_W := 3.0
 const HR_NONE := 0
 const HR_LIVE := 1
 const HR_DROPOUT := 2
-## The cadence rescue fires under (for 3 s) and the one it must see again to end (BRIEF 4.6.3), so a
-## game can name them without reaching into the trainer stack.
-const RESCUE_LOW_RPM := SafetyGovernor.RESCUE_CADENCE_LOW_RPM
-const RESCUE_RECOVER_RPM := SafetyGovernor.RESCUE_RECOVER_RPM
-const LOW_CADENCE_RPM := RESCUE_RECOVER_RPM
+## The low-cadence hint starts under LOW_CADENCE_RPM in ERG at a target of at least
+## LOW_CADENCE_ARM_PCT of FTP.
+const LOW_CADENCE_RPM := 70.0
+const LOW_CADENCE_ARM_PCT := 60.0
+## The cadences the old rescue rule used (45 rpm to start it, 70 to end it). The governor has no
+## rescue any more; these stay only because game HUD texts still name them.
+const RESCUE_LOW_RPM := 45.0
+const RESCUE_RECOVER_RPM := LOW_CADENCE_RPM
 ## The low-cadence warning clears at this cadence (a little above where it starts).
 const LOW_CADENCE_CLEAR_RPM := LOW_CADENCE_RPM + 2.0
 const LOW_CADENCE_DWELL_S := 1.5
 const DEFAULT_WPRIME_J := 20000.0
 
-## The rider's FTP in watts (for rescue's arming).
+## The rider's FTP in watts (for the low-cadence hint's arming).
 var ftp_w: float = 200.0
 ## Stands in for the TrainerService's hr_status() when set (tests; a game with its own sensor).
 var sensor_status_override: String = ""
@@ -156,11 +159,12 @@ func cadence_stale() -> bool:
 	return _tm != null and _tm.cadence_age_s > STALE_S
 
 
-## BRIEF 4.6.3's arming as telemetry shows it: ERG at >= 60% FTP in whole watts, not paused.
-func rescue_armed() -> bool:
+## The low-cadence hint is armed: ERG at >= LOW_CADENCE_ARM_PCT of FTP in whole watts, not
+## paused.
+func low_cadence_armed() -> bool:
 	if _tm == null or _tm.mode != Wl.ERG or _tm.paused:
 		return false
-	return _tm.applied_target_w >= floori(ftp_w * SafetyGovernor.RESCUE_ARM_PCT / 100.0 + 1e-9)
+	return _tm.applied_target_w >= floori(ftp_w * LOW_CADENCE_ARM_PCT / 100.0 + 1e-9)
 
 
 ## True while the low-cadence warning should show (see the class doc).
@@ -229,7 +233,7 @@ func _update_state() -> void:
 
 
 func _track_cadence(t: Telemetry) -> void:
-	var usable := rescue_armed() and not t.rescue and not t.coasting and not cadence_stale()
+	var usable := low_cadence_armed() and not t.coasting and not cadence_stale()
 	if not usable or t.cadence_rpm >= LOW_CADENCE_CLEAR_RPM:
 		_low_since = -1.0
 		_low = false

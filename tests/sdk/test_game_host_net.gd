@@ -619,7 +619,7 @@ func test_client_rejects_an_invalid_plan() -> void:
 	var b := _multi(2)
 	Kit.start(b)
 	Kit.step(b, 2)
-	var bad := EffortPlan.of([PlanPhase.erg(Wl.WORK, 95, 60)])
+	var bad := EffortPlan.of([PlanPhase.erg("SPRINT", 95, 60)])
 	bad.add(PlanValidator.cooldown_phase())
 	bad.cooldown_appended = true
 	(b["nets"][0] as WlNetSession).send_to(

@@ -13,11 +13,11 @@ extends RefCounted
 ## snapshot past the relay's 16 KB limit (W3 NET-3), so it travels in parts on consecutive
 ## snapshots: "tl"/"tll" hold a slice, "tlo" its first phase index and "tln" the whole count;
 ## a client sets its timeline once it holds every part.
-## flags: 1 in band, 2 rescue, 4 AFK, 8 disconnected. Kind indexes Wl.PHASE_KINDS, mode is
-## 0 ERG / 1 SIM, grade_source 0 flat / 1 course / 2 game.
+## flags: 1 in band, 4 AFK, 8 disconnected (2 was rescue, which the governor no longer has;
+## the bit stays unused). Kind indexes Wl.PHASE_KINDS, mode is 0 ERG / 1 SIM, grade_source
+## 0 flat / 1 course / 2 game.
 
 const F_IN_BAND := 1
-const F_RESCUE := 2
 const F_AFK := 4
 const F_DISCONNECTED := 8
 const MODES: Array[String] = [Wl.ERG, Wl.SIM]
@@ -43,8 +43,6 @@ static func encode(state: WorkoutState, with_timeline: bool, timeline_part: int 
 		var flags := 0
 		if r.in_band:
 			flags |= F_IN_BAND
-		if r.rescue:
-			flags |= F_RESCUE
 		if r.afk:
 			flags |= F_AFK
 		if not r.connected:
@@ -206,7 +204,6 @@ static func apply(state: WorkoutState, snap: Dictionary) -> void:
 		r.speed.v_mps = float(row[3]) / 100.0
 		var flags := int(row[4])
 		r.in_band = (flags & F_IN_BAND) != 0
-		r.rescue = (flags & F_RESCUE) != 0
 		r.afk = (flags & F_AFK) != 0
 		r.connected = (flags & F_DISCONNECTED) == 0
 		r.snap_tib_permille = int(row[5])

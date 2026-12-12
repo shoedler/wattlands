@@ -244,6 +244,19 @@ func test_session_and_activity() -> void:
 	)
 
 
+## total_calories (field 11, uint16 kcal) in laps and the session; absent (0xFFFF) when not given.
+func test_total_calories_in_laps_and_the_session() -> void:
+	var enc := FitEncoder.new()
+	enc.lap({"work_j": 44928.0, "total_calories": 45})
+	enc.lap({"work_j": 1000.0})
+	enc.session({"work_j": 45928.0, "total_calories": 46, "num_laps": 2})
+	var d := _decode(enc.finish())
+	var laps := Reader.of(d, 19)
+	assert_eq(laps[0]["fields"][11], 45, "lap total_calories")
+	assert_eq(laps[1]["fields"][11], 0xFFFF, "not given: invalid")
+	assert_eq(Reader.of(d, 18)[0]["fields"][11], 46, "session total_calories")
+
+
 func test_each_definition_is_written_once() -> void:
 	var enc := FitEncoder.new()
 	for i in 10:

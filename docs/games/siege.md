@@ -14,7 +14,7 @@ Background reading: `CONTRIBUTING.md`, `docs/GAME_SDK.md`, `docs/ARCHITECTURE.md
    - It runs at 60 fps at 1080p on integrated graphics (BRIEF 3.9).
 3. Co-op for 1–4 riders, one great treadwheel each, with bots in empty wheels. It is host-authoritative, with room codes (BRIEF 5).
 4. Pedaling first: every phase, the shop and the results work with zero input (BRIEF 3.5).
-5. Waves run in ERG and the Overdrive sprint in SIM. Every plan and directive obeys BRIEF 4.6 (2.3). Change the design to fit the governor, never the reverse.
+5. Waves run in ERG and the Overdrive sprint in SIM. Every plan and directive obeys the trainer limits of BRIEF 4.6 (2.3). Change the design to fit them, never the reverse.
 6. The platform saves and uploads rides (BRIEF 3.8), with a lap at every wave and break.
 7. Every section 4 gate is green, headless, with MockTrainer riders, bots and Autopilot.
 
@@ -81,20 +81,20 @@ An alternate-history Roman frontier fort runs on spinning power.
 
 Every phase has `lap: true` and no `range_pct`. The PlanValidator appends the cool-down (180 s at 50%).
 
-- **Wave offset:** −10 … +5 points (bots 0), added to WORK targets only. It is clamped to at least 50%, and to ≤ 105% in waves over 240 s and ≤ 117% in waves of 240 s or less.
+- **Wave offset:** −10 … +5 points (bots 0), added to WORK targets only. It is clamped to at least 50%; there is no upper clamp beyond the content's 200% typo guard.
 
-| Content | Waves (ERG, offset 0) | Breaks (ERG) | Total | BRIEF 4.6 check, at every offset |
+| Content | Waves (ERG, offset 0) | Breaks (ERG) | Total | Effort bound, at every offset (the game's own) |
 | --- | --- | --- | --- | --- |
 | `short` | 3 × 300 s at 95% | 2 × 180 s at 50% | 31 min | ≤ 100%; no phase longer than 300 s |
-| `vo2` | 6 × 120 s at 112% | 5 × 180 s at 50% | 37 min | ≤ 117%, above 105% for at most 120 s per wave; each break 180 s at ≤ 90% |
+| `vo2` | 6 × 120 s at 112% | 5 × 180 s at 50% | 37 min | 112% + offset per wave; each break 180 s at ≤ 90% |
 | `sweetspot` | 2 × 900 s at 90% | 1 × 300 s at 55% | 45 min | Phases over 300 s stay ≤ 95% |
 | `endurance` | 1 × 2700 s at 70%, a rush every 480 s | None | 55 min | ≤ 75% |
 | `drill` (e2e) | A 20 s build break at 50%, then a 100 s wave at 60%, both WARMUP | None | 2 min plus cool-down | ≤ 65%; no WORK phase, no offset |
 
 The first four contents start with the warm-up wave and the build break, and their totals include them and the cool-down.
 
-Every row also passes 4.6.8 (the first 300 s ERG ≤ 65%), 4.6.1, 4.6.2, 4.6.3 (rescue is a stagger) and 4.5. Siege sends exactly one load directive pattern, Overdrive: `{mode: SIM, duration_s: 30, reason: "overdrive", source: "siege"}`, and publishes one cadence band (80–100 rpm) once at the start, which changes no load (3, HUD).
-- It is sent only in a WORK phase with ≥ 30 s left, never in rescue, never for a rider who is not pedaling, and never for bots or from Autopilot.
+Every row keeps its first 300 s at ERG ≤ 65% (the warm-up wave, kept as gameplay) and passes the switch spacing of BRIEF 4.5; the trainer limits of BRIEF 4.6 apply at run time. Siege sends exactly one load directive pattern, Overdrive: `{mode: SIM, duration_s: 30, reason: "overdrive", source: "siege"}`, and publishes one cadence band (80–100 rpm) once at the start, which changes no load (3, HUD).
+- It is sent only in a WORK phase with ≥ 30 s left, never for a rider who is not pedaling, and never for bots or from Autopilot.
 - It carries no `mode_grade`, `haptic` or target.
 - It reverts on expiry; Siege sends no restore.
 
@@ -200,11 +200,10 @@ Units are m, s and P_eff W. Every number below lives in `content/siege/*.json`, 
 
 **Waves**
 - Groups spawn every 6–12 s (seeded), from 3 s into the wave until 60 s before it ends. Each group adds its share of the threat left (× 0.8–1.2) to an account, and formations spawn while the account covers the next one. The mix and the total stay exact over the wave.
-- Total threat: B = `c_budget` (50) × `budget_factor`[shift] × `slot_factor`[slots] × Σ over slots (planned P_eff / 250 W) × (wave_s − 60) / 60. The planned P_eff is the slot's planned target (% FTP) × FTP × u × r, where:
-  - u is 0.85 for an unverified FTP;
+- Total threat: B = `c_budget` (50) × `budget_factor`[shift] × `slot_factor`[slots] × Σ over slots (planned P_eff / 250 W) × (wave_s − 60) / 60. The planned P_eff is the slot's planned target (% FTP) × FTP × r, where:
   - r is 250 / FTP in FAIR_FTP, 1 in RAW, and in WKG the latest p_eff_w / power_w ratio.
-- `slot_factor` by slot count 1–4, bots included, is 0.62, 0.58, 0.8, 1.0. One rider mans one station, so a small team covers fewer range bands, while total B still grows with every slot.
-- `budget_factor` by shift: `short` 0.92, `vo2` 1.0, `sweetspot` 0.85, `endurance` 0.72. A long wave saturates the defence, while short waves end and reset. Both factors are in `waves.json`.
+- `slot_factor` by slot count 1–4, bots included, is 0.62, 0.54, 0.8, 1.0. One rider mans one station, so a small team covers fewer range bands, while total B still grows with every slot.
+- `budget_factor` by shift: `short` 0.92, `vo2` 1.2, `sweetspot` 0.9, `endurance` 0.76 (raised when waves began to land at once instead of ramping). A long wave saturates the defence, while short waves end and reset. Both factors are in `waves.json`.
 - Mix by third of the shift (spear / shield / chariot threat fractions): standard 0.7/0.1/0.2, 0.5/0.25/0.25, 0.4/0.3/0.3. The `raiders_horsemen` mix (warm-up, drill, rushes) has spearmen and chariots only: 0.8/0/0.2, 0.7/0/0.3, 0.6/0/0.4.
 - **Staging:** a formation enters at the furthest staging ground from which it can still reach the gate 21 s before the wave ends at its speed. If it can't from any, it doesn't spawn and its threat is dropped.
 - **Siege engines:**
@@ -223,10 +222,10 @@ Units are m, s and P_eff W. Every number below lives in `content/siege/*.json`, 
 - Every rider loses 30% of their unspent gold (rounded down) when the Breach starts, so buying first can't dodge it. Afterwards the gate is back at 30 HP, or at its current HP if that is higher. The wave and its ERG target run on.
 
 **Overdrive**
-- Triggered by ability_1, or by `surge` while its prompt shows. The prompt shows when Overdrive is ready, the phase is WORK with ≥ 30 s left, the rider isn't in rescue, isn't coasting, and their station has an enemy in range (the tar works: a ram or tower within 60 m of the gate) or a rush is on.
+- Triggered by ability_1, or by `surge` while its prompt shows. The prompt shows when Overdrive is ready, the phase is WORK with ≥ 30 s left, the rider isn't coasting, and their station has an enemy in range (the tar works: a ram or tower within 60 m of the gate) or a rush is on.
 - It lasts 30 s. The sprint band is 1.2–1.4 × FTP on the rider's own peer. Output counts double while raw ≥ CP. The cooldown is 90 s.
 - It is scored if ≥ 1.2 × FTP held for ≥ 10 s.
-- A refusal (by the host or the governor) sets a 30 s retry instead of the 90 s cooldown and toasts only on that rider's peer. A phase change, rescue or going AFK ends a running Overdrive, with the 90 s cooldown from that moment.
+- A refusal (by the host or the governor) sets a 30 s retry instead of the 90 s cooldown and toasts only on that rider's peer. A phase change or going AFK ends a running Overdrive, with the 90 s cooldown from that moment.
 
 **Shop** (every break, including the build break, with a 10 s countdown)
 
@@ -253,7 +252,7 @@ Units are m, s and P_eff W. Every number below lives in `content/siege/*.json`, 
   - The lit row of an item on the receipt says what a surge does: TAKE BACK on your own, VOTE NO on someone else's, UNDO NO on one you voted no on. A voted-off item toasts everyone ("Voted off: <item>") and sounds (the refusal cue) for its picker and everyone who voted no; your own no or yes clicks the lever cue. No new sound files.
 - The host resolves picks in arrival order (slot order, then each rider's intents in order). A pick the shop would refuse goes out as a `buy` event with `ok` 0, and only the buyer's peer toasts it; each purchase at the break's end is a `buy` event too. Receipt changes are `receipt` events, and the break's purchase ends with one summary `receipt` event.
 
-**Rescue and AFK:** `on_rescue` is a stagger: the walkers stumble, and Overdrive is unavailable. `on_afk` stops the wheel, keeping the routing, the gold and the slot's share of B.
+**AFK:** `on_afk` stops the wheel, keeping the routing, the gold and the slot's share of B.
 
 **Tuning targets** (the sims meet these)
 - T1: a compliant Autopilot team scores 64–89 in `short` (mean of seeds 1–3).
@@ -393,7 +392,7 @@ Materials: dark wax panels in a limestone frame with a brick course; tabula ansa
 | Position (art px) | Contents |
 | --- | --- |
 | Top left (150, 8, 258 wide) | Session plate: title plaque, ENDS IN with the cool-down (nominal length minus elapsed), the profile strip with block height as effort and rushes as ticks, enemy icons with counts, a plain cream warning |
-| Top centre (470, 8) | Teammate cards, teammates only: vexillum in the slot colour, shape, name, raw W, %FTP, station icon, a lamp for in band (with hysteresis) or a mark: OD with its clock, a RESCUE chip, AFK |
+| Top centre (470, 8) | Teammate cards, teammates only: vexillum in the slot colour, shape, name, raw W, %FTP, station icon, a lamp for in band (with hysteresis) or a mark: OD with its clock, AFK |
 | Under the cards (464, 69, 286 wide, 27 high) | The platform's banners, in the kit's colours and font; the toasts below them in the mock's palette |
 | Right column (804, 8, 148 wide, ending on the base's middle row) | Gate plate (a filled chip behind the number and an alarm frame when low) with the tar row; gold; stations card (your row in bronze, the hot station as a thin red bar on the left edge, slot shapes and hollow pegs, the coupling bar); Overdrive plate (ready, prompt, active, recharging, closed with its honest reason; a press sends the same intent as `ability_1`) |
 | Bottom centre (479, 420, 112 high) | Cockpit: interval clock, watts and cadence at 72 px (KEY36), one source for each value; the heart rate cell; the band gauge with a needle; the instruction line; the next line; W′ or, in SIM, the gear |
@@ -401,10 +400,10 @@ Materials: dark wax panels in a limestone frame with a brick course; tabula ansa
 | Left, breaks only (8, 270, 364 wide, up to 202 high, growing up from just above the shop) | The shared receipt: "RECEIPT  EVERYONE SEES THIS", "BOUGHT WHEN THE BREAK ENDS (m:ss)", each item (a level shows its own name) with its cost, its picker and YES n / NO n (your own no says YOUR NO, in a lighter terracotta), up to three rows (more fold into "+N more on the receipt"), the total and the two rules "A MAJORITY NO (OR A TIE) TAKES IT OFF AT ONCE." and "PICK YOURS AGAIN TO TAKE IT BACK." |
 | On the world | A red tag on the nearest live tower and ram within 200 m ("TOWER 110 M"); while the gate is failing in a wave, the oxblood banner with a leader to the gate |
 
-- **Cockpit rules.** The target caption is the applied target from telemetry (`applied_target_w`), never the plan, so rescue and caps are true. Displayed watts are a 3 s mean with in-band hysteresis; stale power shows `--`, not 0 (`HudRiderNumbers`, GAME_SDK 10.4). W/kg shows only if the rider opted in. The reserve is a thin bar with a number only below 50%. The gear shows only in SIM.
+- **Cockpit rules.** The target caption is the applied target from telemetry (`applied_target_w`), never the plan, so the floor and the trainer's maximum are true. Displayed watts are a 3 s mean with in-band hysteresis; stale power shows `--`, not 0 (`HudRiderNumbers`, GAME_SDK 10.4). W/kg shows only if the rider opted in. The reserve is a thin bar with a number only below 50%. The gear shows only in SIM.
 - **Heart rate.** Sensor present: the cell, a muted heart and cream digits. Dropout (a sensor seen this session or known to the platform): `--`. No sensor: no cell, and the plate is 344 px wide instead of 404.
-- **The instruction line**, one line by state, first match wins: no data "NO TRAINER DATA: KEEP PEDALLING" (a silent stream also reads as coasting; a rider who is pedalling must not be told to pedal, and the target caption shows none); coasting "PEDAL: LOAD DROPPED" (its floor wins over rescue, BRIEF 4.6.12); rescue "RESCUE: SPIN 70+" with the caption RPM 70+; Overdrive by where the 3 s power sits in the real band: under "SPRINT 240-280 W, SHIFT UP", in "HOLD 240-280 W", over "EASE TO 240-280 W"; low cadence "SPIN UP: RESCUE AT 45", only while rescue is armed (ERG at 60% FTP or more), after 1.5 s under 70 rpm, half of rescue's 3 s under 45; cool-down "SPIN IT OUT"; the last 30 s before a step up "LOAD UP IN 0:30, SPIN UP" with the clock in gold; warm-up "SETTLE IN, SPIN 80-100"; else "SPIN 80-100". No data, coasting, rescue and low cadence sit on the red chip. A cadence of 70-79 in a wave gets a small up arrow and no chip.
-- **The next line.** "NEXT: BREAK, 3:00 AT 100 W", in applied-style watts: the plan's percent, this rider's FTP, the unverified factor, whole watts, floor and ceiling. In rescue "THEN: RAMP BACK TO 190 W", in Overdrive "THEN: ERG AT 190 W", at the end "NEXT: RESULTS".
+- **The instruction line**, one line by state, first match wins: no data "NO TRAINER DATA: KEEP PEDALLING" (a silent stream also reads as coasting; a rider who is pedalling must not be told to pedal, and the target caption shows none); Overdrive by where the 3 s power sits in the real band: under "SPRINT 240-280 W, SHIFT UP", in "HOLD 240-280 W", over "EASE TO 240-280 W"; cool-down "SPIN IT OUT"; the last 30 s before a step up "LOAD UP IN 0:30, SPIN UP" with the clock in gold; warm-up "SETTLE IN, SPIN 80-100"; else "SPIN 80-100". No data sits on the red chip. A cadence of 70-79 in a wave gets a small up arrow and no chip.
+- **The next line.** "NEXT: BREAK, 3:00 AT 100 W", in applied-style watts: the plan's percent, this rider's FTP, whole watts, the 50 W floor and the trainer's maximum. In Overdrive "THEN: ERG AT 190 W", at the end "NEXT: RESULTS".
 - **Gold's size.** NUM (28 px) in waves, where it can't be spent; KEY (48 px) while the shop is open, where it is the number that decides. The plate grows with it and the cards under it move down. The number is the gold the rider has free; while their items hold gold on the receipt, "N YOURS HELD" (their share, not the team's total) sits under GOLD.
 - **Shop.** The platform's PedalScanList does the picking (2.4), with its ERG auto-confirm off; the plate draws its rows in the BODY face (24 px cap height), five to a page, with the coin in a fixed column and BEST and "N MORE" notes.
 - **Cadence band.** The host publishes 80-100 rpm once at the session's start with `ctx.directives.cadence_band`. It changes no load: the metronome, bots and a MockTrainer `band` rider follow it.
@@ -429,7 +428,7 @@ Materials: dark wax panels in a limestone frame with a brick course; tabula ansa
 ## 4. Testing and gates
 
 Unit tests (GUT, `tests/games/siege/`) cover every rule and table number in 2.3–2.8, and in particular:
-- **Plans:** every content at FTP 80, 200 and 400, verified or not, and at offsets −10, 0 and +5, passes the PlanValidator with exactly the phases and 4.6 checks of 2.3. The offset clamps, and the first run never picks Siege.
+- **Plans:** every content at FTP 80, 200 and 400, verified or not, and at offsets −10, 0 and +5, passes the PlanValidator with exactly the phases and effort bounds of 2.3. The offset clamps, and the first run never picks Siege.
 - **Projectiles:**
   - with k = 0, `SiegeBallistics` matches closed-form ballistics within 1% of range;
   - with drag, aim then fly lands within 0.5 m of a stationary aim point across each station's range;
@@ -438,7 +437,7 @@ Unit tests (GUT, `tests/games/siege/`) cover every rule and table number in 2.3�
 - **Stations:** linear output (0.5 at 125 W, 2.0 for two riders at 250 W) and the cap of 4.0; caps per station; winding and slew times; ballista pierce falloff; onager splash falloff and the engine multiplier; arrow hits and testudo; the tar flow, the curtain absorbing gate damage, the coat slowing the bridge, cauldron refill; the mine's 1 gold per kJ ±0.1%.
 - **Enemies and waves:** ranks and lateral offsets; chariot speed changes; staging-ground choice; engine entry so they reach the moat 60 s before the end; one or two rams by slot count; the siege tower in the last long wave, docking and boarders; the cap and queue; retreat; the warm-up gate floor; rushes; the drill.
 - B and par in FAIR_FTP, WKG and RAW, verified or not, without reading any weight.
-- Overdrive preconditions and the exact directive fields (no `mode_grade`, `haptic`, `target_*`, `crr` or `cw`), including refusal in warm-up, breaks, rescue, while coasting and with < 30 s left.
+- Overdrive preconditions and the exact directive fields (no `mode_grade`, `haptic`, `target_*`, `crr` or `cw`), including refusal in warm-up, breaks, while coasting and with < 30 s left.
 - Grade edges, XP once per session (host, client, a restarted client), each unlock once.
 - Autopilot scores, hysteresis, shop order, never Overdrive, and the zero-input fallback with no double purchase (an auto-confirm never reaches the receipt).
 - The receipt: a pick holds the picker's gold, picking your own item again takes it back, someone else's votes no and again yes, a majority no or a tie (two riders) takes the item off at once with its gold, a solo rider's own pick never rejects, bots vote yes, an item is never on it twice or past its limit, level N+1 stacks on level N and leaves with it, a pick while the shop is closed is ignored, a dropped rider changes nothing, a vote does not end the shop fallback, the break's end buys what is left in the order it was added (and an empty receipt buys nothing), gold never goes negative, and a replay gives the same events and state.
@@ -454,17 +453,17 @@ Static tests:
 
 Rules-level sims: `tests/games/siege/sim/test_siege_rules_sim.gd` drives `siege_headless_sim.gd`.
 
-Simulation matrix: `bash tests/games/siege/sim/run_sims.sh` and `node tests/games/siege/sim/check_sims.mjs build/siege/sims` assert S1–S10. The matrix holds the BRIEF 4.6 sim assertions, so it must pass with no check weakened.
+Simulation matrix: `bash tests/games/siege/sim/run_sims.sh` and `node tests/games/siege/sim/check_sims.mjs build/siege/sims` assert S1–S10. The matrix holds the BRIEF 4.6 sim assertions (the 50 W floor and the trainer's maximum), so it must pass with no check weakened.
 - S1: `short` with 4 compliant Autopilot riders, seeds 1–3: the session completes, at most 1 Breach per run, and T1 holds.
 - S2: `short` with 1 human, 2 humans, and 1 human + 3 bots: the same checks.
 - S3: a team that barely pedals (one rider at 30% of the ERG target, three at 0 W) is breached in the first full wave of every shift.
 - S4: `short` at 100%, 90% and 80% compliance: the mean score falls strictly.
-- S5: in every run, only the Overdrive and cadence-band directives, the warm-up limits (BRIEF 4.6.8), the plans, the laps and the snapshots. The drill at offset 0 is its own run.
-- S6: `sweetspot` with a cadence collapse to 40 rpm: rescue is a stagger and the plan runs on.
+- S5: in every run, only the Overdrive and cadence-band directives, the plans, the laps and the snapshots. The drill at offset 0 is its own run.
+- S6: `sweetspot` with a cadence collapse to 40 rpm: the plan runs on.
 - S7: `vo2` seed 1 twice: identical hash and game events.
 - S8: the rules sim at `c_budget` × 3 (≤ 150 alive, snapshots ≤ 8 KB).
 - S9: T3 and T4 as defined above.
-- S10: surgers on `vo2` and `endurance`, and `vo2` at offsets +5, −10, 0, +5: exact directives, 30 s SIM spans, a return to ERG that never goes above the plan, and the governor's switch spacing.
+- S10: surgers on `vo2` and `endurance`, and `vo2` at offsets +5, −10, 0, +5: exact directives, 30 s SIM spans, a return to ERG that never goes above the plan, and the switch spacing of BRIEF 4.5.
 
 **Gates** (all must pass):
 1. The Siege unit and static tests.

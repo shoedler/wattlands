@@ -1,8 +1,8 @@
 // tools/e2e/lib/checks.mjs: the BRIEF 7.7 assertions as pure functions over peer reports and logs.
 // Game sessions' tests/games/<id>/e2e_check.mjs may import these too.
 
-/** BRIEF 4.6.8 warm-up limits the e2e content must stay inside. */
-export const WARMUP_LIMITS = Object.freeze({ ergMaxPct: 65, gradeMinPct: -2, gradeMaxPct: 3 });
+/** BRIEF 4.6 trainer limits every applied value stays inside: the ERG floor and the FTMS grade range. */
+export const TRAINER_LIMITS = Object.freeze({ floorW: 50, gradeMinPct: -327.68, gradeMaxPct: 327.67 });
 const EPS = 1e-6;
 
 /**
@@ -229,45 +229,59 @@ export function checkFinalState(byRole, { reference = 'host', relTol = 0.02, abs
 }
 
 /**
- * BRIEF 4.6.8 warm-up limits over a peer's 1 Hz trace and applied directive records: every ERG
- * entry's applied %FTP <= 65 and every SIM entry's applied grade within -2..+3.
+ * BRIEF 4.6 trainer limits over a peer's 1 Hz trace and applied directive records (BRIEF 7.7:
+ * every applied ERG target within [50 W, the trainer's maximum]): every ERG entry's applied
+ * target (haptic pull included) is a whole number of watts inside [floor, maxW], every applied
+ * record's target_w and target_with_pull_w are each inside it too, and every SIM grade lies
+ * inside what FTMS can carry (-327.68..+327.67 %). `maxW` is the peer's trainer maximum, the
+ * report's trainer_max_w (the device's Supported Power Range max, MockTrainer's max_power_w); a
+ * report without one fails, since the upper bound could not be checked.
  */
-export function checkWarmup(trace, directives = [], limits = WARMUP_LIMITS) {
+export function checkTrainerLimits(trace, directives = [], maxW = undefined, limits = TRAINER_LIMITS) {
   const violations = [];
   let erg = 0;
   let sim = 0;
   if (!Array.isArray(trace) || trace.length === 0) {
     return { ok: false, erg, sim, violations: ['no trace entries (the report must hold the local rider\'s 1 Hz trace)'] };
   }
+  const top = num(maxW);
+  const hasTop = top !== null && top > 0;
+  if (!hasTop) violations.push(`no trainer_max_w in the report (got ${JSON.stringify(maxW)}): the trainer maximum could not be checked`);
+  const gradeOk = (g) => g >= limits.gradeMinPct - EPS && g <= limits.gradeMaxPct + EPS;
+  /** The reason `w` is outside [floor, trainer maximum], or null. */
+  const outside = (w) => {
+    if (w < limits.floorW) return `below the ${limits.floorW} W floor`;
+    if (hasTop && w > top + EPS) return `above the ${top} W trainer maximum`;
+    return null;
+  };
   trace.forEach((e, i) => {
     if (!isObj(e)) return;
     const mode = String(e.mode ?? '').toUpperCase();
     const where = `trace[${i}] t=${e.t ?? '?'}`;
     if (mode === 'ERG') {
       erg++;
-      const pct = num(e.applied_pct ?? e.applied_ftp_pct);
-      if (pct === null) violations.push(`${where}: ERG entry without applied_pct`);
-      else if (pct > limits.ergMaxPct + EPS) violations.push(`${where}: ERG target ${pct}% FTP above ${limits.ergMaxPct}%`);
+      const w = num(e.applied_target_w);
+      if (w === null) violations.push(`${where}: ERG entry without applied_target_w`);
+      else if (!Number.isInteger(w)) violations.push(`${where}: ERG target ${w} W is not whole watts`);
+      else if (outside(w)) violations.push(`${where}: ERG target ${w} W ${outside(w)}`);
     } else if (mode === 'SIM') {
       sim++;
       const g = num(e.applied_grade_pct ?? e.applied_grade);
       if (g === null) violations.push(`${where}: SIM entry without applied_grade_pct`);
-      else if (g < limits.gradeMinPct - EPS || g > limits.gradeMaxPct + EPS) {
-        violations.push(`${where}: SIM grade ${g}% outside ${limits.gradeMinPct}..+${limits.gradeMaxPct}%`);
-      }
+      else if (!gradeOk(g)) violations.push(`${where}: SIM grade ${g}% outside ${limits.gradeMinPct}..+${limits.gradeMaxPct}%`);
     }
   });
   (Array.isArray(directives) ? directives : []).forEach((r, i) => {
     if (!isObj(r) || r.refused === true || !isObj(r.applied)) return;
     const a = r.applied;
     const where = `directives[${i}] id=${r.id ?? '?'}`;
-    const pct = num(a.target_pct ?? a.applied_pct);
-    if (pct !== null && pct > limits.ergMaxPct + EPS) violations.push(`${where}: applied ERG ${pct}% FTP above ${limits.ergMaxPct}%`);
-    for (const key of ['grade_pct', 'applied_grade_pct', 'mode_grade', 'course_grade']) {
+    for (const key of ['target_w', 'target_with_pull_w']) {
+      const w = num(a[key]);
+      if (w !== null && outside(w)) violations.push(`${where}: applied ${key} ${w} W ${outside(w)}`);
+    }
+    for (const key of ['grade_pct', 'applied_grade_pct']) {
       const g = num(a[key]);
-      if (g !== null && (g < limits.gradeMinPct - EPS || g > limits.gradeMaxPct + EPS)) {
-        violations.push(`${where}: applied ${key} ${g}% outside ${limits.gradeMinPct}..+${limits.gradeMaxPct}%`);
-      }
+      if (g !== null && !gradeOk(g)) violations.push(`${where}: applied ${key} ${g}% outside ${limits.gradeMinPct}..+${limits.gradeMaxPct}%`);
     }
   });
   return { ok: violations.length === 0, erg, sim, violations };

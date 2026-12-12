@@ -5,11 +5,8 @@ extends RefCounted
 ##
 ## Free Roam, roam_slot(def, w, ...): the hooked hint's size w in [0, 1] sets base pull =
 ## lo + w (hi - lo), T_nom = lo + 0.8 w (hi - lo), kg = lerp(kg lo, kg hi, w); runs are rolled
-## from the rider's stream. Caps: every peak <= 110 %; a phase whose max_s passes 300 s keeps
-## everything <= 105 % (BRIEF 4.6.1); and when the rider's plan has accrued acc105_s above 105 %
-## (PlanValidator: open-ended phases at max_s) and this fight's max_s would pass 300 s in total,
-## the fight caps at 105 % too. A base pull still above 105 % after the caps holds there
-## (hold_above_105: the giant grouper, 105-110 % for its whole fight, max_s <= 300 s).
+## from the rider's stream. Every target and peak stays <= 110 %, and <= 105 % in a fight that
+## may run past 300 s (the game's own caps, FishingConst.SELF_CAP_PCT and LONG_PHASE_CAP_PCT).
 ## Base workouts: per rider, one FishingRandom stream from (ctx.seed, slot index, STREAM_PREROLL),
 ## so riders differ and every peer rolls the same slots. The fight budget is fight_cap_frac x
 ## fishing_s. For each fight slot in turn the species is drawn by the trip's weights among those
@@ -35,17 +32,12 @@ static func roll(
 	return base_slots(trip, species, seed, slot_index)
 
 
-## One Free Roam fight for a hooked fish of size `w`, slot number `index`, drawn from `rng`, after
-## `acc105_s` seconds accrued above 105 % in the rider's plan.
+## One Free Roam fight for a hooked fish of size `w`, slot number `index`, drawn from `rng`.
 static func roam_slot(
-	def: FishingSpeciesDef, w: float, index: int, rng: FishingRandom, acc105_s: float
+	def: FishingSpeciesDef, w: float, index: int, rng: FishingRandom
 ) -> FishingPlanSlot:
-	var top := _top(def, 0.0)
-	if top > FishingConst.LONG_PHASE_CAP_PCT and acc105_s + def.max_s > PlanValidator.LIMIT_105_S:
-		top = FishingConst.LONG_PHASE_CAP_PCT
-	var s := _build(def, index, clampf(w, 0.0, 1.0), rng, top)
+	var s := _build(def, index, clampf(w, 0.0, 1.0), rng, _top(def, 0.0))
 	s.kg = def.kg_at(s.w)
-	s.hold_above_105 = s.base_pct > FishingConst.LONG_PHASE_CAP_PCT
 	return s
 
 
@@ -112,11 +104,11 @@ static func _build(
 	return s
 
 
-## Every peak's ceiling for this species and trip: 110 %, 105 % in a phase longer than 300 s,
+## Every peak's ceiling for this species and trip: 110 %, 105 % in a fight longer than 300 s,
 ## and the trip's top_pct (Base 100).
 static func _top(def: FishingSpeciesDef, top_pct: float) -> float:
 	var top := FishingConst.SELF_CAP_PCT
-	if def.max_s > PlanValidator.LONG_PHASE_S:
+	if def.max_s > FishingConst.LONG_PHASE_S:
 		top = FishingConst.LONG_PHASE_CAP_PCT
 	if top_pct > 0.0:
 		top = minf(top, top_pct)

@@ -15,6 +15,8 @@ var round_power: bool = true
 var sample_period_s: float = 1.0
 var first_sample_s: float = 1.0
 var max_power_w: int = 1800
+## Supported Inclination Range to report ({min_pct, max_pct}); {} reports none.
+var incline: Dictionary = {}
 ## Every setter call: {t, op ("erg", "sim", "resistance", "stop"), ...values}.
 var writes: Array[Dictionary] = []
 var mode: String = Wl.OFF
@@ -49,6 +51,10 @@ func status() -> String:
 
 func power_range() -> Dictionary:
 	return {"min_w": 0, "max_w": max_power_w, "step_w": 1}
+
+
+func inclination_range() -> Dictionary:
+	return incline
 
 
 func set_target_power(watts: int) -> void:

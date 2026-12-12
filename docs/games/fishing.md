@@ -33,7 +33,7 @@ Every rider has a boat on the same map. Each screen's camera follows the local b
 
 **Heave and pitch** are buoyancy spring-dampers driven by the forces: the thrust line sits below the drag, so a surge lifts the bow and drag with no thrust (braking) digs it in (down to -6 degrees, with the stern up); the hump squats the stern (bow up to about 8 degrees); on the plane the hull rides 6 cm higher and flattens to 2-3 degrees with the transom at the waterline. The prop sits 1.6 m behind the hull's centre, 0.35 m deep at rest, and never leaves the water (always at least 0.2 m down: the stern squats, the bow rises). A hooked fish pulls the boat along the line: the horizontal part tows it back toward the fish (at most about 0.5 m/s), the vertical part pulls the stern down. The view also gets a brake intensity (deceleration / 10 m/s^2) and the wake (speed and throttle).
 
-While driving the trainer is in SIM with a gentle water drag: course grade 0.5 % + 2 (v' / 15 m/s)^2, at most 3 % (inside the governor's warm-up range), where v' is the speed without the planing gain (the same feel at the same power share; planing never makes pedaling heavier); sent when it moved 0.1 % and at most twice a second, 0 % while stopped, casting or waiting.
+While driving the trainer is in SIM with a gentle water drag: course grade 0.5 % + 2 (v' / 15 m/s)^2, at most 3 %, where v' is the speed without the planing gain (the same feel at the same power share; planing never makes pedaling heavier); sent when it moved 0.1 % and at most twice a second, 0 % while stopped, casting or waiting.
 
 ## 4. Free Roam flow (per rider)
 
@@ -83,12 +83,14 @@ Rules are pure `step(state, inputs, dt)` at 0.05 s with seeded streams (`Fishing
 - **Meters:** strain fills at 1/6 per s below the band, slack above it; the other drains at 1/12 per s. Full strain snaps the line; full slack throws the hook.
 - **Tiring:** in band dS/dt = -min(1.2, power / applied target) / T_nom; out of band +0.25 / T_nom. Run k of n fires at S = 1 - k / (n + 1).
 - **A loss costs the fish, never the work.** After a snap or a thrown hook a same-species replacement hooks itself 5 s later in the same phase, 25 % lighter and never a trophy.
-- **Staggers:** rescue, AFK and pause freeze S, the meters and the band and let the fish swim out; play resumes 10 s after the cause ends.
-- **Landing:** the fight ends at S = 0 with d <= 10 m (`end_phase`), or at `max_s`. The 30 s Landing is SIM flat with virtual gears: a 15 s gaff sprint (the meter fills by the integral of max(0, P - CP) / (0.4 CP 15 s), counted only at P >= 1.2 FTP; full is a Trophy), then easy spin as the fish comes aboard. Autopilot never sprints. One last-run haptic (+3 % for 5 s, 3-6 s in) goes only to riders with haptics on and never in the plan's first 300 s.
+- **Staggers:** AFK and pause freeze S, the meters and the band and let the fish swim out; play resumes 10 s after the cause ends.
+- **Landing:** the fight ends at S = 0 with d <= 10 m (`end_phase`), or at `max_s`. The 30 s Landing is SIM flat with virtual gears: a 15 s gaff sprint (the meter fills by the integral of max(0, P - CP) / (0.4 CP 15 s), counted only at P >= 1.2 FTP; full is a Trophy), then easy spin as the fish comes aboard. Autopilot never sprints. One last lunge (a haptic of 3-7 % by size for 5 s, 3-6 s in) goes only to riders with haptics on.
 - **Line tension** tows the boat (section 3): up to 500 N x size, size = sqrt(kg / 200) between 0.15 and 1; the pull is 0.35 + 0.35 S + 0.3 strain, + 0.3 on a run, reduced by slack; half while staggered; easing off in the Landing; full in a surge.
-- **Surges:** when a fish of 30 kg or more (tuna, big wahoo, swordfish, marlin, oarfish; groupers do not run) starts a run or jump, the line snaps taut for 2 s (`F_SURGE`: the rod jerks) and riders with haptics on get an ERG `haptic_pull` of +50 % FTP for 2 s, never in the plan's first 300 s or a stagger, at most one per 15 s. It is a feel on top of the ERG target, not a target; the governor bounds it (BRIEF 4.6.6) and may refuse it.
+- **The strike:** a bite hits at once, sized by the fish (size as below). In a SIM wait it is a haptic grade of 6-14 % for 1.0-1.5 s; in a workout Troll (ERG) a `haptic_pull` of 60-120 % FTP for 1.5-2.0 s. The wait ends only after the strike, so the fight's ERG starts after the hit.
+- **Runs and jumps:** the ERG target steps straight to the run's peak for the whole run (10-30 s), and the same request carries a `haptic_pull` of 20-50 % FTP by size, so both start and stop together. The line snaps taut for 2 s (`F_SURGE`: the rod jerks) on every run and jump. A strike is short and sharp, a run is long and heavy, so a rider can tell them apart by feel.
+- Haptics scale with the rider's haptic strength and are never sent to a rider who opted out, is AFK or is paused; for them a run still steps to its peak.
 - **Reel-in:** progress = 1 - line / (hypot(d_max, hook depth)), the line being the distance number hypot(d, depth); runs pull it back, the Landing ends it at 1. The fight panel's bar shows it (stamina stays a secondary readout).
-- **Pull changes:** a new multiplier every 8-16 s inside the phase's `range_pct`, ramped over 3 s in six steps 0.5 s apart (at most 25 W/s); a run or jump holds its peak until its scheduled end.
+- **Pull changes:** a new multiplier every 8-16 s inside the phase's `range_pct`, glided over 3 s in six steps 0.5 s apart (Fishing's own design, so only strikes and runs hit at once); a run or jump holds its peak until its scheduled end.
 
 ## 7. Points, results, progression
 
@@ -106,13 +108,14 @@ They keep a plan: a ride out (ERG 50-65 %, 300 s), then Trolls (ERG at `reel_pct
 
 Bots are platform riders at their slot FTP. Each draws one strategy per session from `ctx.rng` (`FishingAutopilot.STRATEGY_TABLE`: target zone, drive effort, pick rule, how often it moves on): **vibe** (low effort, the shallows), **small** (many small fish near the dock), **mixed** (shallows and reef, the biggest fish on offer), **big** (hard to the deep or the abyss, only deep fish). Autopilot humans play `mixed`. Autopilot never changes effort targets: a human's power is their own and a bot's follows the published band. Every session plays to the end with no input (BRIEF 2.5).
 
-## 10. Safety (BRIEF 4.6)
+## 10. Trainer limits (BRIEF 4.6)
 
-- Each fight and the driving phases pass the PlanValidator; nothing exceeds 110 %, and ramps stay under the governor's slew.
-- The warm-up is the fixed 300 s drive-out: SIM, no ERG, no haptics (4.6.8).
-- Phases longer than 300 s stay <= 105 %. The over-105 % budget is one fight per session: the giant grouper (105-110 % for 3-4.5 min, `max_s` 300) or the oarfish's runs; a later giant caps at 105 %. A run or jump is at most 30 s above 105 %.
-- A fight's `min_s` is at least 30 s and every Roam follows a 30 s Landing, so ERG and SIM switches stay 30 s apart.
-- The band's low edge is at least 65 rpm, above the 45 rpm rescue trigger. The pause on not pedaling (BRIEF 3.5) pauses a rider's ride timer; the governor's own rules are unchanged.
+- Each fight and the driving phases pass the PlanValidator, and the governor keeps every applied target inside BRIEF 4.6: the 50 W floor and the trainer's own maximum.
+- The rest is the game's own effort design, not a platform limit: nothing exceeds 110 %, and pull changes move in small steps (section 6).
+- The session opens with the fixed 300 s drive-out: SIM, no ERG, no haptics. It is the game's warm-up, kept as gameplay.
+- Fishing's own limits, as design: no ERG target above 110 %, a fight that may run past 300 s stays at or below 105 %, and a run lasts at most 30 s.
+- A fight's `min_s` is at least 30 s and every Roam follows a 30 s Landing, so ERG and SIM switches stay 30 s apart (BRIEF 4.5).
+- The band's low edge is at least 65 rpm. The pause on not pedaling (BRIEF 3.5) pauses a rider's ride timer.
 
 ## 11. Multiplayer
 

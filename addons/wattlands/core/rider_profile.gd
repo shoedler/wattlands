@@ -23,15 +23,15 @@ var wprime_j: float = 20000.0
 var preferred_cadence_rpm: float = 90.0
 ## "cassette" or "single_speed".
 var drivetrain: String = "cassette"
-## Trainer difficulty in % (scales SIM grade, BRIEF 4.6.6).
+## Trainer difficulty in % (scales SIM grade).
 var difficulty_pct: float = 50.0
 var haptics_on: bool = true
 ## 0..100 %.
 var haptic_intensity_pct: float = 70.0
-## Safety caps (BRIEF 4.6 defaults): user SIM grade range and the skip-warm-up opt-out.
+## The rider's SIM grade range (a preference: course and mode grade stay inside it, haptics
+## add on top). A profile saved with the old skip_warmup key still loads; the key is dropped.
 var grade_min_pct: float = -5.0
 var grade_max_pct: float = 10.0
-var skip_warmup: bool = false
 var autopilot_default: bool = false
 ## Pedal navigation (BRIEF 3.5, opt-in): menus and pick lists scan, a surge picks and a coast
 ## backs out. Off: keyboard and controller only.
@@ -90,7 +90,6 @@ func to_dict() -> Dictionary:
 		"haptic_intensity_pct": haptic_intensity_pct,
 		"grade_min_pct": grade_min_pct,
 		"grade_max_pct": grade_max_pct,
-		"skip_warmup": skip_warmup,
 		"autopilot_default": autopilot_default,
 		"pedal_nav": pedal_nav,
 		"scan_interval_s": scan_interval_s,
@@ -120,7 +119,6 @@ static func from_dict(d: Dictionary) -> RiderProfile:
 	p.haptic_intensity_pct = float(d.get("haptic_intensity_pct", p.haptic_intensity_pct))
 	p.grade_min_pct = float(d.get("grade_min_pct", p.grade_min_pct))
 	p.grade_max_pct = float(d.get("grade_max_pct", p.grade_max_pct))
-	p.skip_warmup = bool(d.get("skip_warmup", p.skip_warmup))
 	p.autopilot_default = bool(d.get("autopilot_default", p.autopilot_default))
 	p.pedal_nav = bool(d.get("pedal_nav", p.pedal_nav))
 	p.scan_interval_s = float(d.get("scan_interval_s", p.scan_interval_s))

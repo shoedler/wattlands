@@ -107,7 +107,7 @@ func test_a_fixed_phase_splits_into_a_fixed_rest() -> void:
 
 
 ## A depot split to a seat with a range_pct: the platform's own model (the phase closed at the elapsed
-## time) reaches the warm-up's edge, so the split goes, and real time reaches it too (BRIEF 4.6.8).
+## time) reaches the warm-up's edge, so the split goes, and real time reaches it too (Tank's warm-up).
 func test_a_depot_split_reaches_the_warm_ups_edge_for_every_seat() -> void:
 	for mission: String in ["ashfall_road", "ambush_15"]:
 		var c := _content(mission)
@@ -144,7 +144,7 @@ func _depot_split(c: TankContent, plan: EffortPlan, seat: String, at_s: float, a
 ## The same split through the platform's own PhaseTracker and DirectiveRouter, not a model of them: every
 ## seat is accepted, the rest's end stays in the warm-up segment it was split in (the hangar or the
 ## roll-out), and the next segment (the first that can ask more than the warm-up's limit) starts at
-## 300 s or later (BRIEF 4.6.8).
+## 300 s or later (Tank's warm-up).
 func test_the_real_router_takes_a_warm_up_split_and_the_warm_up_holds() -> void:
 	var c := _content()
 	var plan := _plan(c, 0)

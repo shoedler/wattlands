@@ -9,8 +9,10 @@ extends RefCounted
 ##  "gate": [hp (ceil), max, breach_ms], "nb": breaches, "ib": iron bands, "ml": mine level,
 ##  "pk": [perk codes], "w": team raw watts (1 s mean),
 ##  "r": [[slot, target, reconnect_ms, od_ms, od_cd_ms, gold (floor), p_eff_w, raw_w,
-##         cadence_rpm, rescue 0/1, afk 0/1, connected 0/1, shop_fallback 0/1], ...]   one row
-##         per slot, slot order (the last two are additive: ADR "snapshot rider flags")
+##         cadence_rpm, 0, afk 0/1, connected 0/1, shop_fallback 0/1], ...]   one row
+##         per slot, slot order (the last two are additive: ADR "snapshot rider flags"; the 0 was
+##         the rescue flag, always 0 since the trainer has no rescue, kept so the columns and
+##         older peers line up)
 ##  "st": [[station, level, wind_pm, yaw_cdeg, m_x100, arm_pm], ...]   all five, id order
 ##  "pd": [[pad, type, level, cd_ms, yaw_cdeg], ...]   built pads only, pad order
 ##  "tar": [cauldron_dl, curtain_dhp, coat_pm, boarded 0/1]
@@ -79,6 +81,7 @@ const R_GOLD := 5
 const R_P_EFF_W := 6
 const R_RAW_W := 7
 const R_CADENCE := 8
+## Always 0 (it was the rescue flag): written so the columns after it keep their index, never read.
 const R_RESCUE := 9
 const R_AFK := 10
 const R_CONNECTED := 11

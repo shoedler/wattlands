@@ -31,7 +31,6 @@ func _profile(ftp: float = 200.0) -> RiderProfile:
 	p.difficulty_pct = 60.0
 	p.grade_min_pct = -4.0
 	p.grade_max_pct = 9.0
-	p.skip_warmup = false
 	p.created = true
 	return p
 
@@ -86,7 +85,7 @@ func _run(r: LocalRider, seconds: float) -> void:
 
 func test_setup_composes_the_stack() -> void:
 	var m := _mock()
-	var r := _rider(m, {"multiplayer": false, "skip_warmup": true})
+	var r := _rider(m, {"multiplayer": false})
 	var g := _gov(r)
 	assert_eq(r.process_mode, Node.PROCESS_MODE_ALWAYS)
 	assert_eq(r.peer_id, 3)
@@ -101,11 +100,11 @@ func test_setup_composes_the_stack() -> void:
 	assert_eq(c.get("grade_max_pct"), 9.0)
 	assert_eq(c.get("haptics_on"), true)
 	assert_almost_eq(float(c.get("haptic_intensity")), 0.7, 1e-6)
-	assert_eq(c.get("skip_warmup"), true, "options win over the profile")
+	assert_false(c.has("skip_warmup"), "no warm-up any more")
 	assert_eq(c.get("multiplayer"), false)
 	assert_eq(c.get("weight_kg"), 80.0)
 	assert_eq(c.get("trainer_max_w"), MockTrainer.DEFAULT_MAX_POWER_W)
-	assert_eq(c.get("profile"), "normal")
+	assert_false(c.has("profile"), "no governor profile any more")
 	assert_eq(_ges(r).configured, [200.0, true], "gestures: FTP and solo")
 	assert_eq(r.wbal.cp_w, 200.0)
 	assert_eq(r.wbal.wprime_j, 20000.0)
@@ -459,7 +458,7 @@ func test_telemetry_fields() -> void:
 		"applied_target_w": 150,
 		"applied_grade_pct": 4.0,
 		"gear": 14,
-		"clamped_by": [Wl.CLAMP_SLEW, Wl.CLAMP_WARMUP],
+		"clamped_by": [Wl.CLAMP_FLOOR, Wl.CLAMP_SWITCH],
 		"rescue": true,
 		"coasting": false,
 		"afk": false,
@@ -487,13 +486,13 @@ func test_telemetry_fields() -> void:
 	assert_eq(tel.applied_target_w, 150)
 	assert_eq(tel.applied_grade_pct, 0.0, "no grade outside SIM")
 	assert_eq(tel.gear, 14)
-	assert_eq(tel.clamped_by, [Wl.CLAMP_SLEW, Wl.CLAMP_WARMUP] as Array[String])
-	assert_true(tel.rescue)
+	assert_eq(tel.clamped_by, [Wl.CLAMP_FLOOR, Wl.CLAMP_SWITCH] as Array[String])
+	assert_false(tel.rescue, "no rescue: a stray status key never reaches the telemetry")
 	assert_false(tel.coasting)
 	assert_false(tel.afk)
 	assert_false(tel.paused)
-	assert_eq(tel.s_left_105, 250.0)
-	assert_eq(tel.s_left_120, 50.0)
+	assert_eq(tel.s_left_105, Telemetry.new().s_left_105, "no duration limits: the default")
+	assert_eq(tel.s_left_120, Telemetry.new().s_left_120)
 	assert_eq(tel.phase_index, 2)
 	assert_true(tel.connected)
 	assert_eq(tel.age_s, 0.0)
@@ -848,10 +847,9 @@ func test_governor_signals_are_forwarded() -> void:
 	var r := _rider(_mock())
 	watch_signals(r)
 	var g := _gov(r)
-	g.rescue_changed.emit(true)
 	g.afk_changed.emit(true)
 	g.pause_requested.emit("coasting")
-	assert_signal_emitted_with_parameters(r, "rescue_changed", [true])
+	assert_false(r.has_signal("rescue_changed"), "the governor has no rescue")
 	assert_signal_emitted_with_parameters(r, "afk_changed", [true])
 	assert_signal_emitted_with_parameters(r, "pause_requested", ["coasting"])
 
@@ -1117,13 +1115,11 @@ func test_shift_panic_resume_and_course_grade() -> void:
 
 func test_configure_governor_merges() -> void:
 	var r := _rider(_mock())
-	r.configure_governor({"profile": "ramp_test"})
+	r.configure_governor({"difficulty_pct": 80.0})
 	var c := _gov(r).configured
-	assert_eq(c.get("profile"), "ramp_test")
+	assert_eq(c.get("difficulty_pct"), 80.0)
 	assert_eq(c.get("ftp_w"), 200.0, "the rest stays")
-	assert_eq(r.governor_params().get("profile"), "ramp_test")
-	var ramp := _rider(_mock(), {"governor_profile": "ramp_test"})
-	assert_eq(_gov(ramp).configured.get("profile"), "ramp_test")
+	assert_eq(r.governor_params().get("difficulty_pct"), 80.0)
 
 
 # --- shutdown and the registry ----------------------------------------------------------------

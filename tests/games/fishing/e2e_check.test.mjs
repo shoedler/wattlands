@@ -80,18 +80,21 @@ test('a trip that reaches the cool-down after 135 s fails', () => {
 
 test('forbidden clamps, refusals and malformed requests fail; allowed clamps pass', () => {
   const r = e2eReport();
-  r.directives[0].clamped_by = ['long_phase'];
+  r.directives[0].clamped_by = ['ceiling'];
   r.directives[1].refused = true;
   r.directives[2].requested.reason = 'sprint';
   r.peers.client1.trace.push({ t: 70, clamped_by: ['ceiling'] });
   const msgs = errs(r);
-  assert.match(msgs, /host: directive 1: clamped_by long_phase \(forbidden/);
+  assert.match(msgs, /host: directive 1: clamped_by ceiling \(forbidden/);
   assert.match(msgs, /client1: directive 1: refused/);
   assert.match(msgs, /client2: directive 1: reason "sprint"/);
   assert.match(msgs, /client1: trace at 70 s: clamped_by ceiling/);
   const ok = e2eReport();
-  ok.directives[0].clamped_by = ['slew', 'floor', 'unverified', 'rescue', 'coasting', 'warmup', 'switch_ramp'];
+  ok.directives[0].clamped_by = ['floor', 'haptic_intensity', 'switch_ramp', 'paused'];
   assert.equal(ec.checkReport(ok).ok, true, errs(ok));
+  const gone = e2eReport();
+  gone.directives[0].clamped_by = ['slew'];
+  assert.match(errs(gone), /host: directive 1: clamped_by slew \(not an allowed rule\)/);
 });
 
 test('the per-peer directive lists are read when the top-level list is empty', () => {
@@ -127,15 +130,18 @@ test('the CLI exits 1 on a failing report and 2 on usage or I/O errors', () => {
   assert.equal(ec.checkReport({}).ok, false);
 });
 
-test("a surge's haptic pull is applied or dropped only for a 4.6.6 reason", () => {
-  const pull = { haptic_pull: 50, duration_s: 2, reason: 'surge', source: 'fishing' };
-  const applied = { haptic_pull_s: 2, haptic_pull_pct: 35, haptic_pull_w: 70 };
+test("a strike's haptic pull is applied or dropped only for haptics off or an unsafe rider", () => {
+  const pull = { haptic_pull: 60, duration_s: 1.5, reason: 'strike', source: 'fishing' };
+  const applied = { haptic_pull_s: 1.5, haptic_pull_pct: 42, haptic_pull_w: 84 };
   const ok = e2eReport();
   ok.directives[0] = { ...ok.directives[0], requested: { ...pull, id: 1 }, clamped_by: ['haptic_intensity'], applied };
-  ok.directives[1] = { ...ok.directives[1], requested: { ...pull, id: 1 }, refused: true, reason: 'haptic_cooldown', clamped_by: [], applied: {} };
+  ok.directives[1] = { ...ok.directives[1], requested: { ...pull, id: 1 }, refused: true, reason: 'haptics_off', clamped_by: [], applied: {} };
   ok.peers.client1.trace.push({ t: 70, clamped_by: ['haptic_intensity', 'haptic_pull'] });
   assert.equal(ec.checkReport(ok).ok, true, errs(ok));
   const bad = e2eReport();
   bad.directives[0] = { ...bad.directives[0], requested: { ...pull, id: 1 }, refused: true, reason: 'haptic_pull_in_sim', clamped_by: [], applied: {} };
-  assert.match(errs(bad), /host: directive 1: surge pull refused \(haptic_pull_in_sim\)/);
+  assert.match(errs(bad), /host: directive 1: strike pull refused \(haptic_pull_in_sim\)/);
+  const long = e2eReport();
+  long.directives[0] = { ...long.directives[0], requested: { ...pull, id: 1 }, clamped_by: [], applied: { ...applied, haptic_pull_s: 3 } };
+  assert.match(errs(long), /strike pull haptic_pull_s 3/);
 });

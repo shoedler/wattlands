@@ -32,11 +32,13 @@ var applied_grade_pct: float = 0.0
 var gear: int = 12
 ## Rules that changed the latest applied value (Wl.CLAMP_*).
 var clamped_by: Array[String] = []
+## Always false: the governor has no rescue any more (kept for the wire format).
 var rescue: bool = false
 var coasting: bool = false
 var afk: bool = false
 var paused: bool = false
-## Seconds the rider may still spend above 105% / 120% FTP before the duration limit latches.
+## No longer set: the governor has no duration limits (kept at their defaults for the wire
+## format).
 var s_left_105: float = 300.0
 var s_left_120: float = 60.0
 ## Gestures recognised since the previous telemetry (Wl.G_*).

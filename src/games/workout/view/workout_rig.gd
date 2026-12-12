@@ -50,14 +50,13 @@ static func wheel_frame(distance_m: float) -> int:
 	return floori(fposmod(wheel_revs(distance_m), 1.0) * WHEEL_FRAMES)
 
 
-## The pose a rider shows. `f`: {rescue, afk, disconnected, v_mps, cadence_rpm, power_w, ftp,
-## sprint_phase: bool, grade_pct}. It shows what the rider is doing, so a warm-up sprint is not
-## excluded here.
+## The pose a rider shows. `f`: {afk, disconnected, v_mps, cadence_rpm, power_w, ftp,
+## sprint_phase: bool, grade_pct}. It shows what the rider is doing.
 static func pose_of(prev: int, f: Dictionary) -> int:
 	var gone := bool(f["afk"]) or bool(f["disconnected"])
 	if gone and float(f["v_mps"]) < STOPPED_MPS:
 		return POSE_STOP
-	if bool(f["rescue"]) or gone:
+	if gone:
 		return POSE_SITUP
 	var share := float(f["power_w"]) / maxf(float(f["ftp"]), 1.0)
 	var sprint := bool(f["sprint_phase"])

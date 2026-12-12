@@ -5,8 +5,6 @@ extends "res://tests/app/app_test_base.gd"
 ## from a stretch that was already running.
 
 const DT := Wl.SIM_DT
-## Steps for a rescue to begin: the plan reaches the mock's cadence drop within two minutes.
-const MAX_RESCUE_STEPS := 2400
 
 var _extra: Array[AppFixture] = []
 
@@ -62,7 +60,6 @@ func _trainer_state(svc: WlTrainerService, f: AppFixture) -> Dictionary:
 		"multiplayer": r.is_multiplayer,
 		"peer": r.peer_id,
 		"panic": r.governor.is_panic(),
-		"rescue": r.governor.is_rescue(),
 		"mode": d.commanded_mode,
 		"target_w": d.commanded_target_w,
 		"grade": d.commanded_grade_pct,
@@ -88,8 +85,6 @@ const STEPS_TO_SURGE := 800
 
 func _spec_for(state: String) -> String:
 	match state:
-		"rescue":
-			return "erg+cadence_drop:rpm=35,at_target_pct=60,for_s=30"
 		"surge":
 			return "erg+surge:every_s=30,for_s=4,lift=0.3"
 		"auto_pause", "shared_pause":
@@ -115,8 +110,6 @@ func _reach(s: AppSessionScreen, state: String, step: Callable) -> void:
 			s.panic()
 		"auto_pause", "shared_pause":
 			_step_until(step, STEPS_TO_PAUSE, func() -> bool: return s.host.is_paused())
-		"rescue":
-			_step_until(step, MAX_RESCUE_STEPS, func() -> bool: return r.governor.is_rescue())
 		"surge":
 			_step_until(step, STEPS_TO_SURGE, func() -> bool: return _speed(s) > base * 1.1)
 	for _i in 5:
@@ -136,8 +129,6 @@ func _reach(s: AppSessionScreen, state: String, step: Callable) -> void:
 			assert_true(r.is_ride_paused(), "this rider stopped")
 		"panic":
 			assert_true(r.governor.is_panic(), "the row is in a panic")
-		"rescue":
-			assert_true(r.governor.is_rescue(), "the row is in a rescue")
 		"surge":
 			assert_gt(_speed(s), base * 1.1, "the row is in a surge")
 
@@ -190,7 +181,7 @@ func _solo_run(way: String, state: String) -> Dictionary:
 
 
 func test_solo_a_discard_leaves_the_trainer_as_end_does() -> void:
-	for state: String in ["riding", "pause", "auto_pause", "panic", "rescue", "surge"]:
+	for state: String in ["riding", "pause", "auto_pause", "panic", "surge"]:
 		var ended := _solo_run("end", state)
 		var discarded := _solo_run("discard", state)
 		assert_eq(ended["app"], "results", state)
@@ -333,14 +324,14 @@ func _room_case(who: String, state: String) -> void:
 
 
 func test_host_a_discard_leaves_the_trainers_as_end_does() -> void:
-	for state: String in ["riding", "shared_pause", "panic", "rescue", "surge"]:
+	for state: String in ["riding", "shared_pause", "panic", "surge"]:
 		_room_case("host", state)
 
 
 ## In a room no rider pauses by choice (GameHost.pause() is SOLO only). The session pauses when
 ## every human rider has stopped (_update_shared_pause), and a client follows it from the roster.
 func test_client_a_discard_leaves_the_trainer_as_leave_does() -> void:
-	for state: String in ["riding", "shared_pause", "panic", "rescue", "surge"]:
+	for state: String in ["riding", "shared_pause", "panic", "surge"]:
 		_room_case("client", state)
 
 
@@ -438,43 +429,6 @@ func test_the_real_list_takes_the_keyboards_yes() -> void:
 	s.feed_action(&"confirm")
 	assert_eq((s.host as FakeHost).discards, 1)
 	assert_eq(fx.app.state, "title")
-
-
-## The whole chain through the main scene: the rider sits in the open confirm, the governor rescues
-## them, and recovering fires a real surge from the real rider. The ride goes on, and the keys
-## still work afterwards.
-func test_a_rescue_recovery_surge_in_the_confirm_discards_nothing() -> void:
-	fx.give_profile(200.0)
-	var svc := _real(fx, "erg+cadence_drop:rpm=35,at_target_pct=60,for_s=6")
-	var main := open_main()
-	fx.services.goto("session", {"role": Wl.SOLO, "game_id": "workout", "content_id": "e2e"})
-	var s := current_screen(main) as AppSessionScreen
-	var r := svc.local_rider()
-	var surges := [0]
-	r.gesture_detected.connect(
-		func(g: StringName) -> void:
-			if g == Wl.G_SURGE and s.discard_confirm_showing():
-				surges[0] += 1
-	)
-	var rescued := false
-	var opened := false
-	for _i in MAX_RESCUE_STEPS:
-		s.host.step()
-		s.tick(DT)
-		rescued = rescued or r.governor.is_rescue()
-		if not opened and r.platform_time() >= 60.3:
-			opened = true
-			s.open_menu()
-			s.pick_id("discard")
-	assert_true(rescued, "the rescue happened")
-	assert_gt(surges[0], 0, "its recovery fired a surge in the confirm")
-	assert_false(s.discarded, "which discards nothing")
-	assert_true(current_screen(main) == s, "the session goes on")
-	assert_true(r.recorder != null and r.recorder.is_recording(), "the ride records")
-	s.feed_action(&"down")
-	s.feed_action(&"confirm")
-	assert_true(s.discarded, "the keyboard does")
-	assert_true(current_screen(main) is AppTitleScreen)
 
 
 # --- the title after a discard --------------------------------------------------------------------

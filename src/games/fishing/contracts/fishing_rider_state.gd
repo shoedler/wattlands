@@ -111,19 +111,18 @@ var overlap_s: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
 ## Workouts: fight seconds used (the fight budget) and the previous fight's length.
 var fight_budget_used_s: float = 0.0
 var last_fight_len_s: float = 0.0
-## Free Roam: seconds above 105 % the plan has accrued since its last reset (PlanValidator's
-## rule: open-ended phases at max_s); a fight that would pass 300 s caps at 105 %.
-var acc105_s: float = 0.0
-## The hook is set: the Fight starts with the next phase (end_phase sent, or scheduled).
+## The hook is set: the Fight starts with the next phase (end_phase sent once the strike is
+## over, at strike_end_t, or the scheduled Troll's own end).
 var hook_set: bool = false
+var strike_end_t: float = 0.0
 var end_sent: bool = false
 var sched_bit: bool = false
 var landing_t: float = 0.0
 var gaff: float = 0.0
 var haptic_at_s: float = 0.0
 var haptic_sent: bool = false
-## A big fish's surge cue (F_SURGE) is on until this time (s; -1 none); `surging` is the flag
-## (clients get it from the snapshot).
+## A run's surge cue (F_SURGE: the line snaps taut) is on until this time (s; -1 none);
+## `surging` is the flag (clients get it from the snapshot).
 var surge_end_t: float = -1.0
 var surging: bool = false
 ## Reel-in progress 0..1 (reel_progress(), R_REEL).
@@ -138,16 +137,14 @@ var cadence_ema: float = 0.0
 var ema_ready: bool = false
 var cadence_stale: bool = false
 var applied_target_w: float = 0.0
-var rescue: bool = false
 var afk: bool = false
 var paused: bool = false
 ## The telemetry's own AFK flag this tick (afk is the module's on_afk).
 var afk_tm: bool = false
 ## Telemetry older than 3 s (a dropped client): AFK whether or not on_afk fired.
 var stale: bool = false
-var rescue_now: bool = false
-## A rescue, AFK, pause or stale telemetry is on (stagger_on); staggered also covers the 10 s
-## after it ends (resume_t).
+## AFK, a pause or stale telemetry is on (stagger_on); staggered also covers the 10 s after it
+## ends (resume_t).
 var stagger_on: bool = false
 var staggered: bool = false
 var resume_t: float = 0.0

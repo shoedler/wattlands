@@ -39,13 +39,14 @@ func test_wkg_uses_the_latest_p_eff_over_power_ratio() -> void:
 	assert_almost_eq(SiegeRules.planned_p_eff_w(s, s.riders[0], 100.0), 200.0 * 1.3, 1e-6)
 
 
-func test_an_unverified_ftp_counts_85_percent() -> void:
+## The trainer applies an unverified FTP's plan unchanged, so Siege plans it as given too.
+func test_an_unverified_ftp_counts_as_given() -> void:
 	for mode: String in [Wl.FAIR_FTP, Wl.RAW, Wl.WKG]:
 		var v := _state(mode, 200.0, true)
 		var u := _state(mode, 200.0, false)
 		var a := SiegeRules.planned_p_eff_w(v, v.riders[0], 90.0)
 		var b := SiegeRules.planned_p_eff_w(u, u.riders[0], 90.0)
-		assert_almost_eq(b, a * 0.85, 1e-6, mode)
+		assert_almost_eq(b, a, 1e-6, mode)
 
 
 func test_no_weight_is_ever_read() -> void:
@@ -138,13 +139,14 @@ func test_par_in_raw_follows_the_ftp() -> void:
 	assert_almost_eq(hi.state.planned_kj, 3.0 * lo.state.planned_kj, 0.01)
 
 
-func test_par_unverified_is_85_percent() -> void:
+func test_par_unverified_is_the_same_as_verified() -> void:
 	var v := SiegeRig.new("drill", 1)
 	v.run(120.0)
 	var u := SiegeRig.new("drill", 1)
 	u.state.rider(1).ftp_verified = false
 	u.run(120.0)
-	assert_almost_eq(u.state.planned_kj, 0.85 * v.state.planned_kj, 0.01)
+	assert_gt(v.state.planned_kj, 0.0)
+	assert_almost_eq(u.state.planned_kj, v.state.planned_kj, 0.01)
 
 
 func test_a_shift_s_budget_factor_scales_b() -> void:

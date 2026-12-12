@@ -29,8 +29,7 @@ var cadence_rpm: float = 0.0
 ## WKG's r = p_eff_w / power_w from the latest telemetry with power >= 50 W (before that the
 ## slot's p_eff_per_w).
 var r_wkg: float = 1.0
-## [snap] Safety states from on_rescue / on_afk (a dropped client is AFK).
-var rescue: bool = false
+## [snap] From on_afk (a dropped client is AFK).
 var afk: bool = false
 var connected: bool = true
 

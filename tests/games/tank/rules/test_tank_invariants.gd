@@ -1,5 +1,5 @@
 extends GutTest
-## A fuzz of whole sessions: random intents from every rider, random power, cadence, rescue and AFK
+## A fuzz of whole sessions: random intents from every rider, random power, cadence and AFK
 ## flips, every tick checked against the state's invariants (no NaN, bounds, caps, unique ids,
 ## the Loader's rack and Overpressure, seats). Seeded, so a failure repeats.
 
@@ -111,7 +111,7 @@ func _fuzz(crew: int, rng_seed: int) -> TankRulesRig:
 						rig.power_w[p.peer_id] = 1.6 * p.ftp
 					elif roll == 2:
 						rig.power_w[p.peer_id] = 0.5 * p.ftp
-					rig.rescue[p.peer_id] = rng.randi() % 12 == 0
+					rng.randi()  # the retired rescue roll: the seeds keep their streams
 					rig.afk[p.peer_id] = rng.randi() % 15 == 0
 					rig.cadence[p.peer_id] = [90.0, 55.0, 30.0][rng.randi() % 3]
 			for p in rig.slots:

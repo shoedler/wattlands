@@ -1,7 +1,7 @@
 extends GutTest
-## ZwoImport.parse_zwo (BRIEF 3.7, 4.6.1, 4.6.8): every supported tag, IntervalsT
-## expansion, FreeRide as SIM, unsupported tags skipped with warnings, the warm-up prefix,
-## and every clamp kind reported, from the fixtures in tests/fixtures/zwo/.
+## ZwoImport.parse_zwo (BRIEF 3.7): every supported tag, IntervalsT expansion, FreeRide as SIM,
+## unsupported tags skipped with warnings, blocks kept as the file has them (no warm-up prefix,
+## no power caps), and the 30 s switch spacing reported, from the fixtures in tests/fixtures/zwo/.
 
 const DIR := "res://tests/fixtures/zwo/"
 const EPS := 1e-6
@@ -38,13 +38,10 @@ func _assert_erg(
 	assert_false(p.label.is_empty(), what + " has a label")
 
 
-## Independent check of what the PlanValidator enforces (BRIEF 3.6, 4.6.1, 4.6.8), with the
-## conservative per-phase reading: a phase counts by its peak for its whole length.
-func _assert_plan_safe(phases: Array, what: String) -> void:
+## Independent check of what the PlanValidator enforces (BRIEF 3.6): known kinds, positive
+## lengths, SIM phases flat, and mode switches at least 30 s apart.
+func _assert_plan_valid(phases: Array, what: String) -> void:
 	var t := 0.0
-	var acc_105 := 0.0
-	var acc_120 := 0.0
-	var reset_run := 0.0
 	var switches: Array[float] = []
 	var prev_mode := ""
 	for i in phases.size():
@@ -56,29 +53,9 @@ func _assert_plan_safe(phases: Array, what: String) -> void:
 			switches.append(t)
 		prev_mode = p.mode
 		if p.mode == Wl.ERG:
-			var peak := p.peak_pct()
-			assert_true(peak <= 150.0 + EPS, tag + ": <= 150%")
 			assert_true(p.target_pct >= 0.0, tag + ": >= 0%")
-			if t < 300.0 - EPS:
-				assert_true(peak <= 65.0 + EPS, tag + (": warm-up <= 65%% (peak %.2f)" % peak))
-			if p.duration_s > 300.0 + EPS:
-				assert_true(peak <= 105.0 + EPS, tag + ": long phase <= 105%")
-			if peak > 120.0 + EPS:
-				acc_120 += p.duration_s
-			if peak > 105.0 + EPS:
-				acc_105 += p.duration_s
-			assert_true(acc_120 <= 60.0 + EPS, tag + ": <= 60 s above 120%")
-			assert_true(acc_105 <= 300.0 + EPS, tag + ": <= 300 s above 105%")
-			if peak <= 90.0 + EPS:
-				reset_run += p.duration_s
-				if reset_run >= 120.0 - EPS:
-					acc_105 = 0.0
-					acc_120 = 0.0
-			else:
-				reset_run = 0.0
 		else:
 			assert_eq(p.grade_source, Wl.GRADE_FLAT, tag + ": SIM flat")
-			reset_run = 0.0
 		t += p.duration_s
 	if prev_mode == Wl.SIM:
 		switches.append(t)  # the appended ERG cool-down
@@ -95,7 +72,7 @@ func test_all_tags_fixture() -> void:
 	assert_eq(r["error"], "")
 	assert_eq(r["name"], "All tags")
 	assert_eq(r["description"], "Every supported tag & two unsupported ones")
-	assert_false(r["prefix_inserted"], "opens with its own Warmup within limits")
+	assert_false(r["prefix_inserted"], "never a prefix")
 	assert_eq((r["clamps"] as Array).size(), 0, "nothing to clamp: %s" % [r["clamps"]])
 	var ph := _phases(r)
 	assert_eq(ph.size(), 12)
@@ -122,7 +99,7 @@ func test_all_tags_fixture() -> void:
 	assert_eq(ph[2].meta.get("cadence_rpm"), 100.0, "IntervalsT on cadence")
 	assert_eq(ph[3].meta.get("cadence_rpm"), 85.0, "IntervalsT CadenceResting")
 	assert_eq(ph[8].meta.get("zwo_block"), 5, "phases point back to their element number")
-	_assert_plan_safe(ph, "all_tags")
+	_assert_plan_valid(ph, "all_tags")
 
 
 func test_all_tags_labels() -> void:
@@ -201,23 +178,20 @@ func test_raw_blocks() -> void:
 	assert_almost_eq(float(cool["power_hi"]), 0.40, EPS)
 
 
-func test_prefix_inserted_when_missing() -> void:
+func test_a_file_without_a_warmup_starts_as_written() -> void:
 	var r := _load("no_warmup.zwo")
 	assert_true(r["ok"])
-	assert_true(r["prefix_inserted"])
+	assert_false(r["prefix_inserted"], "no warm-up prefix any more")
 	var ph := _phases(r)
-	assert_eq(ph.size(), 3)
-	_assert_erg(ph[0], Wl.WARMUP, 50.0, 65.0, 300.0, true, "prefix")
-	assert_eq(ph[0].label, "Warm-up")
-	assert_eq(ph[0].meta.get("zwo_block"), 0, "the prefix has no block")
-	_assert_erg(ph[1], Wl.WORK, 90.0, 90.0, 600.0, true, "main set untouched")
-	_assert_erg(ph[2], Wl.RECOVERY, 55.0, 55.0, 300.0, true, "SteadyState 0.55")
+	assert_eq(ph.size(), 2)
+	_assert_erg(ph[0], Wl.WORK, 90.0, 90.0, 600.0, true, "the main set from the first second")
+	_assert_erg(ph[1], Wl.RECOVERY, 55.0, 55.0, 300.0, true, "SteadyState 0.55")
 	assert_eq((r["clamps"] as Array).size(), 0)
-	assert_almost_eq(float(r["total_s"]), 1200.0, EPS)
-	_assert_plan_safe(ph, "no_warmup")
+	assert_almost_eq(float(r["total_s"]), 900.0, EPS)
+	_assert_plan_valid(ph, "no_warmup")
 
 
-func test_no_prefix_when_first_300_s_are_easy() -> void:
+func test_an_easy_start_is_kept() -> void:
 	var r := _load("easy_start.zwo")
 	assert_true(r["ok"])
 	assert_false(r["prefix_inserted"])
@@ -225,116 +199,71 @@ func test_no_prefix_when_first_300_s_are_easy() -> void:
 	assert_eq(ph.size(), 3)
 	_assert_erg(ph[0], Wl.RECOVERY, 55.0, 55.0, 200.0, true, "easy start")
 	_assert_erg(ph[1], Wl.RECOVERY, 55.0, 65.0, 100.0, true, "Ramp below 76% is RECOVERY")
-	_assert_erg(ph[2], Wl.WORK, 95.0, 95.0, 300.0, true, "starts at 300 s, outside the warm-up")
+	_assert_erg(ph[2], Wl.WORK, 95.0, 95.0, 300.0, true, "starts at 300 s")
 	assert_eq((r["clamps"] as Array).size(), 0)
-	_assert_plan_safe(ph, "easy_start")
+	_assert_plan_valid(ph, "easy_start")
 
 
-func test_own_warmup_is_split_at_300_s() -> void:
+func test_a_long_warmup_is_kept_whole() -> void:
 	var r := _load("warmup_split.zwo")
 	assert_true(r["ok"])
-	assert_false(r["prefix_inserted"], "the file's own Warmup is kept")
+	assert_false(r["prefix_inserted"])
 	var ph := _phases(r)
-	assert_eq(ph.size(), 3)
-	_assert_erg(ph[0], Wl.WARMUP, 25.0, 50.0, 300.0, true, "first 300 s of the ramp")
-	_assert_erg(ph[1], Wl.WARMUP, 50.0, 75.0, 300.0, false, "the rest continues the lap")
-	_assert_erg(ph[2], Wl.WORK, 85.0, 85.0, 300.0, true, "main set")
-	assert_eq(_rules(r), [ZwoImport.RULE_WARMUP_SPLIT])
-	var rec: Dictionary = (r["clamp_records"] as Array)[0]
-	assert_eq(rec["block"], 1)
-	assert_eq(rec["phase"], 0)
-	assert_eq(rec["from_pct"], [25.0, 75.0])
-	assert_eq(rec["to_pct"], [25.0, 50.0])
-	assert_string_contains(str(r["clamps"][0]), "Block 1")
-	assert_string_contains(str(r["clamps"][0]), "split at 5:00")
-	_assert_plan_safe(ph, "warmup_split")
+	assert_eq(ph.size(), 2)
+	_assert_erg(ph[0], Wl.WARMUP, 25.0, 75.0, 600.0, true, "the whole 600 s ramp")
+	_assert_erg(ph[1], Wl.WORK, 85.0, 85.0, 300.0, true, "main set")
+	assert_eq((r["clamps"] as Array).size(), 0, "no split")
+	_assert_plan_valid(ph, "warmup_split")
 
 
-func test_warmup_clamps_inside_the_first_300_s() -> void:
+func test_a_hard_start_is_kept() -> void:
 	var r := _load("warmup_clamp.zwo")
 	assert_true(r["ok"])
 	assert_false(r["prefix_inserted"])
 	var ph := _phases(r)
-	assert_eq(ph.size(), 4)
-	_assert_erg(ph[0], Wl.WARMUP, 50.0, 65.0, 120.0, true, "Warmup end clamped 80 -> 65")
-	_assert_erg(ph[1], Wl.WORK, 65.0, 65.0, 180.0, true, "SteadyState part inside the warm-up")
-	_assert_erg(ph[2], Wl.WORK, 95.0, 95.0, 420.0, false, "SteadyState part after 300 s")
-	_assert_erg(ph[3], Wl.RECOVERY, 50.0, 50.0, 240.0, true, "recovery")
-	assert_eq(
-		_rules(r), [ZwoImport.RULE_WARMUP, ZwoImport.RULE_WARMUP_SPLIT, ZwoImport.RULE_WARMUP]
-	)
-	var recs: Array = r["clamp_records"]
-	assert_eq(recs[0]["phase"], 0)
-	assert_eq(recs[0]["from_pct"], [50.0, 80.0])
-	assert_eq(recs[0]["to_pct"], [50.0, 65.0])
-	assert_eq(recs[1]["block"], 2)
-	assert_eq(recs[1]["phase"], 1)
-	assert_eq(recs[2]["phase"], 1)
-	assert_eq(recs[2]["from_pct"], [95.0, 95.0])
-	assert_eq(recs[2]["to_pct"], [65.0, 65.0])
-	assert_string_contains(str(r["clamps"][0]), "Block 1 (Warm-up 50-80%): 50-80% to 50-65%")
-	assert_string_contains(str(r["clamps"][0]), "first 5 minutes")
-	assert_string_contains(str(r["clamps"][2]), "Block 2 (Steady 95%): 95% to 65%")
-	_assert_plan_safe(ph, "warmup_clamp")
+	assert_eq(ph.size(), 3)
+	_assert_erg(ph[0], Wl.WARMUP, 50.0, 80.0, 120.0, true, "the Warmup as written")
+	_assert_erg(ph[1], Wl.WORK, 95.0, 95.0, 600.0, true, "95% from 2:00 on, unsplit")
+	_assert_erg(ph[2], Wl.RECOVERY, 50.0, 50.0, 240.0, true, "recovery")
+	assert_eq((r["clamps"] as Array).size(), 0)
+	_assert_plan_valid(ph, "warmup_clamp")
 
 
-func test_ceiling_and_long_phase_caps() -> void:
+func test_high_and_long_blocks_are_kept() -> void:
 	var r := _load("caps.zwo")
 	assert_true(r["ok"])
-	assert_true(r["prefix_inserted"])
+	assert_false(r["prefix_inserted"])
 	var ph := _phases(r)
-	assert_eq(ph.size(), 5)
-	_assert_erg(ph[1], Wl.WORK, 150.0, 150.0, 30.0, true, "160% capped at 150%")
-	_assert_erg(ph[3], Wl.WORK, 105.0, 105.0, 600.0, true, "a 600 s block at 110% capped at 105%")
-	assert_eq(_rules(r), [ZwoImport.RULE_CEILING, ZwoImport.RULE_LONG_PHASE])
-	var recs: Array = r["clamp_records"]
-	assert_eq(recs[0]["phase"], 1)
-	assert_eq(recs[0]["block"], 1)
-	assert_eq(recs[0]["from_pct"], [160.0, 160.0])
-	assert_eq(recs[0]["to_pct"], [150.0, 150.0])
-	assert_eq(recs[1]["phase"], 3)
-	assert_eq(recs[1]["block"], 3)
-	assert_eq(recs[1]["to_pct"], [105.0, 105.0])
-	assert_string_contains(str(r["clamps"][0]), "150% FTP")
-	assert_string_contains(str(r["clamps"][1]), "longer than 5 minutes")
+	assert_eq(ph.size(), 4)
+	_assert_erg(ph[0], Wl.WORK, 160.0, 160.0, 30.0, true, "160% stays 160%")
+	_assert_erg(ph[2], Wl.WORK, 110.0, 110.0, 600.0, true, "a 600 s block at 110% stays 110%")
+	assert_eq((r["clamps"] as Array).size(), 0)
 	assert_eq(r["blocks"][0]["power_hi"], 1.6, "raw blocks keep the file's values")
-	_assert_plan_safe(ph, "caps")
+	_assert_plan_valid(ph, "caps")
 
 
-func test_limit_120_clamps_the_offending_intervals() -> void:
+func test_intervals_above_120_are_kept() -> void:
 	var r := _load("limits_120.zwo")
 	assert_true(r["ok"])
 	var ph := _phases(r)
 	assert_eq(ph.size(), 10)
-	# 30 s on at 130%: the first two reach exactly 60 s above 120% (allowed); 30 s off at 50%
-	# is no reset, so the third and fourth are clamped to 120%.
-	_assert_erg(ph[1], Wl.WORK, 130.0, 130.0, 30.0, true, "on 1")
-	_assert_erg(ph[3], Wl.WORK, 130.0, 130.0, 30.0, true, "on 2")
-	_assert_erg(ph[5], Wl.WORK, 120.0, 120.0, 30.0, true, "on 3 clamped")
-	_assert_erg(ph[7], Wl.WORK, 120.0, 120.0, 30.0, true, "on 4 clamped")
-	assert_eq(_rules(r), [ZwoImport.RULE_LIMIT_120, ZwoImport.RULE_LIMIT_120])
-	assert_eq(r["clamp_records"][0]["phase"], 5)
-	assert_eq(r["clamp_records"][1]["phase"], 7)
-	assert_eq(r["clamp_records"][0]["block"], 2)
-	assert_string_contains(str(r["clamps"][0]), "Interval 3/4 130%")
-	assert_string_contains(str(r["clamps"][0]), "60 s above 120%")
-	_assert_plan_safe(ph, "limits_120")
+	for k in 4:
+		_assert_erg(ph[1 + 2 * k], Wl.WORK, 130.0, 130.0, 30.0, true, "on %d at 130%%" % (k + 1))
+	assert_eq((r["clamps"] as Array).size(), 0)
+	_assert_plan_valid(ph, "limits_120")
 
 
-func test_limit_105_and_the_reset() -> void:
+func test_time_above_105_is_kept() -> void:
 	var r := _load("limits_105.zwo")
 	assert_true(r["ok"])
 	var ph := _phases(r)
 	assert_eq(ph.size(), 8)
-	_assert_erg(ph[1], Wl.WORK, 110.0, 110.0, 200.0, true, "200 s above 105%")
-	_assert_erg(ph[3], Wl.WORK, 105.0, 105.0, 200.0, true, "would make 400 s: clamped")
-	_assert_erg(ph[5], Wl.WORK, 110.0, 110.0, 100.0, true, "makes exactly 300 s: allowed")
-	_assert_erg(ph[7], Wl.WORK, 110.0, 110.0, 200.0, true, "after exactly 120 s at 50%: reset")
-	assert_eq(_rules(r), [ZwoImport.RULE_LIMIT_105])
-	assert_eq(r["clamp_records"][0]["phase"], 3)
-	assert_eq(r["clamp_records"][0]["block"], 4)
-	assert_string_contains(str(r["clamps"][0]), "5 minutes above 105%")
-	_assert_plan_safe(ph, "limits_105")
+	_assert_erg(ph[1], Wl.WORK, 110.0, 110.0, 200.0, true, "block 2")
+	_assert_erg(ph[3], Wl.WORK, 110.0, 110.0, 200.0, true, "block 4: 400 s above 105%, kept")
+	_assert_erg(ph[5], Wl.WORK, 110.0, 110.0, 100.0, true, "block 6")
+	_assert_erg(ph[7], Wl.WORK, 110.0, 110.0, 200.0, true, "block 8")
+	assert_eq((r["clamps"] as Array).size(), 0)
+	_assert_plan_valid(ph, "limits_105")
 
 
 func test_short_sim_and_erg_runs_are_extended_to_30_s() -> void:
@@ -372,31 +301,31 @@ func test_short_sim_and_erg_runs_are_extended_to_30_s() -> void:
 	assert_string_contains(str(r["clamps"][0]), "Block 2 (Free ride): 20 s to 30 s")
 	assert_string_contains(str(r["clamps"][0]), "30 s apart")
 	assert_almost_eq(float(r["total_s"]), 675.0, EPS)
-	_assert_plan_safe(ph, "spacing")
+	_assert_plan_valid(ph, "spacing")
 
 
-func test_free_ride_first_then_prefix() -> void:
+func test_free_ride_first_needs_no_prefix() -> void:
 	var r := (
 		ZwoImport
 		. parse_zwo(
 			"""<workout_file><workout>
-		<FreeRide Duration="20"/>
+		<FreeRide Duration="30"/>
 		<SteadyState Duration="300" Power="0.9"/>
 		</workout></workout_file>"""
 		)
 	)
 	assert_true(r["ok"])
-	assert_true(r["prefix_inserted"], "the 90% block starts inside the first 300 s")
+	assert_false(r["prefix_inserted"], "the 90% block may start at 0:30")
 	var ph := _phases(r)
-	assert_eq(ph.size(), 3)
-	assert_eq(ph[0].label, "Warm-up")
-	assert_eq(ph[1].mode, Wl.SIM)
-	assert_eq(ph[1].duration_s, 30.0, "the free ride now sits between two switches")
-	assert_eq(_rules(r), [ZwoImport.RULE_SWITCH_SPACING])
-	_assert_plan_safe(ph, "free_first")
+	assert_eq(ph.size(), 2)
+	assert_eq(ph[0].mode, Wl.SIM)
+	assert_eq(ph[0].duration_s, 30.0)
+	_assert_erg(ph[1], Wl.WORK, 90.0, 90.0, 300.0, true, "as written")
+	assert_eq((r["clamps"] as Array).size(), 0)
+	_assert_plan_valid(ph, "free_first")
 
 
-func test_sim_first_is_a_warmup_within_limits() -> void:
+func test_sim_first_is_kept() -> void:
 	var r := (
 		ZwoImport
 		. parse_zwo(
@@ -407,44 +336,27 @@ func test_sim_first_is_a_warmup_within_limits() -> void:
 		)
 	)
 	assert_true(r["ok"])
-	assert_false(
-		r["prefix_inserted"], "SIM is allowed in the first 300 s (the governor clamps its grade)"
-	)
+	assert_false(r["prefix_inserted"])
 	assert_eq(_phases(r).size(), 2)
 	assert_eq((r["clamps"] as Array).size(), 0)
-	_assert_plan_safe(_phases(r), "sim_first")
+	_assert_plan_valid(_phases(r), "sim_first")
 
 
-func test_every_clamp_kind_is_reported() -> void:
-	var seen := {}
+func test_every_adjustment_is_reported() -> void:
 	for f in ["warmup_clamp.zwo", "caps.zwo", "limits_120.zwo", "limits_105.zwo", "spacing.zwo"]:
 		var r := _load(f)
 		var recs: Array = r["clamp_records"]
 		var texts: Array = r["clamps"]
 		assert_eq(texts.size(), recs.size(), f)
 		for i in recs.size():
-			seen[recs[i]["rule"]] = true
+			assert_eq(recs[i]["rule"], ZwoImport.RULE_SWITCH_SPACING, "%s: the only rule left" % f)
 			assert_eq(texts[i], recs[i]["text"], "%s: clamps[] mirrors clamp_records[].text" % f)
 			assert_false(str(texts[i]).contains("SIM_ZWO_"), "%s: text translated" % f)
 			assert_true(
 				int(recs[i]["phase"]) >= 0 and int(recs[i]["phase"]) < _phases(r).size(),
 				"%s: phase index" % f
 			)
-	for rule in [
-		ZwoImport.RULE_WARMUP,
-		ZwoImport.RULE_WARMUP_SPLIT,
-		ZwoImport.RULE_CEILING,
-		ZwoImport.RULE_LONG_PHASE,
-		ZwoImport.RULE_LIMIT_105,
-		ZwoImport.RULE_LIMIT_120,
-		ZwoImport.RULE_SWITCH_SPACING
-	]:
-		assert_true(seen.has(rule), "clamp rule %s reported by some fixture" % rule)
-	assert_eq(ZwoImport.RULE_WARMUP, Wl.CLAMP_WARMUP)
-	assert_eq(ZwoImport.RULE_CEILING, Wl.CLAMP_CEILING)
-	assert_eq(ZwoImport.RULE_LONG_PHASE, Wl.CLAMP_LONG_PHASE)
-	assert_eq(ZwoImport.RULE_LIMIT_105, Wl.CLAMP_LIMIT_105)
-	assert_eq(ZwoImport.RULE_LIMIT_120, Wl.CLAMP_LIMIT_120)
+	assert_eq(ZwoImport.RULE_SWITCH_SPACING, Wl.REFUSE_SWITCH_SPACING)
 
 
 func test_real_world_quirks() -> void:
@@ -464,16 +376,15 @@ func test_real_world_quirks() -> void:
 		idx.append(b["index"])
 	assert_eq(idx, [1, 2, 5, 7], "lower-case tags accepted, bad blocks skipped")
 	var ph := _phases(r)
-	assert_eq(ph.size(), 8)
-	_assert_erg(ph[0], Wl.WARMUP, 45.0, 62.86, 300.0, true, "lower-case warmup split at 300 s")
-	_assert_erg(ph[1], Wl.WARMUP, 62.86, 70.0, 120.0, false, "rest of the warm-up")
-	_assert_erg(ph[2], Wl.WORK, 88.0, 88.0, 300.0, true, "88 read as 88%")
-	_assert_erg(ph[3], Wl.WORK, 100.0, 100.0, 120.0, true, "mean of PowerOnLow and PowerOnHigh")
-	_assert_erg(ph[4], Wl.RECOVERY, 80.0, 80.0, 60.0, true, "IntervalsT off")
-	_assert_erg(ph[7], Wl.RECOVERY, 60.0, 40.0, 300.0, true, "lower-case cooldown")
-	assert_eq(ph[0].label, "Warm-up 45-62.9%")
-	assert_eq(_rules(r), [ZwoImport.RULE_WARMUP_SPLIT])
-	_assert_plan_safe(ph, "real_world")
+	assert_eq(ph.size(), 7)
+	_assert_erg(ph[0], Wl.WARMUP, 45.0, 70.0, 420.0, true, "lower-case warmup, whole")
+	_assert_erg(ph[1], Wl.WORK, 88.0, 88.0, 300.0, true, "88 read as 88%")
+	_assert_erg(ph[2], Wl.WORK, 100.0, 100.0, 120.0, true, "mean of PowerOnLow and PowerOnHigh")
+	_assert_erg(ph[3], Wl.RECOVERY, 80.0, 80.0, 60.0, true, "IntervalsT off")
+	_assert_erg(ph[6], Wl.RECOVERY, 60.0, 40.0, 300.0, true, "lower-case cooldown")
+	assert_eq(ph[0].label, "Warm-up 45-70%")
+	assert_eq(_rules(r), [])
+	_assert_plan_valid(ph, "real_world")
 
 
 func test_entities_are_decoded_once() -> void:
@@ -600,15 +511,15 @@ func test_result_shape() -> void:
 func test_to_plan_copies_the_phases() -> void:
 	var r := _load("no_warmup.zwo")
 	var plan := ZwoImport.to_plan(r)
-	assert_eq(plan.size(), 3)
+	assert_eq(plan.size(), 2)
 	assert_false(plan.cooldown_appended, "the PlanValidator appends the cool-down")
-	assert_eq(plan.phase(1).to_dict(), (r["phases"][1] as PlanPhase).to_dict())
-	plan.phase(1).target_pct = 10.0
-	assert_eq((r["phases"][1] as PlanPhase).target_pct, 90.0, "copies, not the result's objects")
+	assert_eq(plan.phase(0).to_dict(), (r["phases"][0] as PlanPhase).to_dict())
+	plan.phase(0).target_pct = 10.0
+	assert_eq((r["phases"][0] as PlanPhase).target_pct, 90.0, "copies, not the result's objects")
 	assert_eq(ZwoImport.to_plan(ZwoImport.parse_zwo("nope")).size(), 0)
 
 
-func test_every_phase_has_a_lap_except_split_tails() -> void:
+func test_every_phase_has_a_lap() -> void:
 	for f in ["all_tags.zwo", "no_warmup.zwo", "caps.zwo", "limits_120.zwo", "spacing.zwo"]:
 		for p: PlanPhase in _phases(_load(f)):
 			assert_true(p.lap, "%s: %s laps" % [f, p.label])
@@ -712,9 +623,8 @@ func test_workouts_longer_than_a_day_are_rejected() -> void:
 	assert_almost_eq(float(day["total_s"]), ZwoImport.MAX_TOTAL_S, EPS)
 
 
-func test_split_block_keeps_the_long_phase_cap() -> void:
-	# A 600 s Warmup ramp 30 -> 120%: split at 300 s (75%), the first part clamped to 65%; the
-	# second part is only 300 s long, but its block is 600 s, so it caps at 105%.
+func test_a_long_hard_warmup_is_kept() -> void:
+	# A 600 s Warmup ramp 30 -> 120% stays one phase at the file's values.
 	var r := (
 		ZwoImport
 		. parse_zwo(
@@ -727,22 +637,15 @@ func test_split_block_keeps_the_long_phase_cap() -> void:
 	assert_true(r["ok"], str(r["error"]))
 	assert_false(r["prefix_inserted"])
 	var ph := _phases(r)
-	assert_eq(ph.size(), 3)
-	_assert_erg(ph[0], Wl.WARMUP, 30.0, 65.0, 300.0, true, "inside the warm-up")
-	_assert_erg(ph[1], Wl.WARMUP, 75.0, 105.0, 300.0, false, "the block's second half")
-	assert_eq(
-		_rules(r), [ZwoImport.RULE_WARMUP_SPLIT, ZwoImport.RULE_WARMUP, ZwoImport.RULE_LONG_PHASE]
-	)
-	var rec: Dictionary = (r["clamp_records"] as Array)[2]
-	assert_eq(rec["phase"], 1)
-	assert_eq(rec["from_pct"], [75.0, 120.0])
-	assert_eq(rec["to_pct"], [75.0, 105.0])
-	_assert_plan_safe(ph, "split_long")
+	assert_eq(ph.size(), 2)
+	_assert_erg(ph[0], Wl.WARMUP, 30.0, 120.0, 600.0, true, "the whole ramp")
+	assert_eq(_rules(r), [])
+	_assert_plan_valid(ph, "long_hard_warmup")
 
 
 func test_random_workouts_always_import_safely() -> void:
 	# Seeded random .zwo files with every tag, powers 20-180% and lengths 5-900 s: each must
-	# import (ok), satisfy the PlanValidator's rules, never make a block harder, keep laps and
+	# import (ok), satisfy the PlanValidator's rules, keep every block's power, keep laps and
 	# be deterministic.
 	var rng := SeededRng.make(20261021)
 	var clamped := 0
@@ -754,7 +657,7 @@ func test_random_workouts_always_import_safely() -> void:
 		if not bool(r["ok"]):
 			continue
 		var ph := _phases(r)
-		_assert_plan_safe(ph, what)
+		_assert_plan_valid(ph, what)
 		var total := 0.0
 		for p: PlanPhase in ph:
 			total += p.duration_s
@@ -774,11 +677,11 @@ func test_random_workouts_always_import_safely() -> void:
 		assert_eq(again["clamps"], r["clamps"], what + ": same clamps")
 		if not (r["clamps"] as Array).is_empty():
 			clamped += 1
-	assert_gt(clamped, 100, "the sweep exercises the clamps")
+	assert_gt(clamped, 0, "the sweep exercises the switch spacing")
 
 
 func test_imported_plans_pass_the_plan_validator() -> void:
-	# BRIEF 3.7: the importer clamps, the validator only accepts or rejects: every fixture and
+	# BRIEF 3.7: the importer adjusts, the validator only accepts or rejects: every fixture and
 	# random workout must validate with no error and no warning. (The W0-stub pending() guard
 	# is gone since W4, QT-3: a regression now fails here instead of turning pending.)
 	var results: Array = []
@@ -872,7 +775,7 @@ func _random_zwo(rng: RandomNumberGenerator) -> String:
 	)
 
 
-## No ERG phase is above its block's own highest value (the importer only lowers targets).
+## No ERG phase is above its block's own highest value (the importer keeps the file's power).
 func _assert_never_harder(r: Dictionary, what: String) -> void:
 	var raw_peak := {}
 	for b: Dictionary in r["blocks"]:
@@ -883,9 +786,6 @@ func _assert_never_harder(r: Dictionary, what: String) -> void:
 	for p: PlanPhase in r["phases"]:
 		var block := int(p.meta.get("zwo_block", -1))
 		if p.mode != Wl.ERG:
-			continue
-		if block == 0:
-			assert_true(p.peak_pct() <= ZwoImport.PREFIX_TO_PCT + EPS, what + ": prefix")
 			continue
 		assert_true(raw_peak.has(block), "%s: phase points at block %d" % [what, block])
 		assert_true(

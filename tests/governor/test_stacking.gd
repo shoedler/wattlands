@@ -1,8 +1,8 @@
 extends "res://tests/governor/gov_test_base.gd"
 ## BRIEF 4.6.6 SIM stacking: base grade = (course grade + mode grade) x difficulty (default
-## 50%) + virtual-gear offset, clamped to the user's range (default -5..+10); total clamped to
-## -10..+16; crr and cw factors in [0.5, 1.0]. OWNERSHIP PL7/PL8 (grade sources and course
-## profiles), DS7 (mode_grade), DS9 (course_grade at 2 Hz).
+## 50%) + virtual-gear offset, clamped to the user's range (default -5..+10); haptics add on top
+## and the total stays inside the trainer's grade limits; crr and cw factors apply as given.
+## OWNERSHIP PL7/PL8 (grade sources and course profiles), DS7 (mode_grade), DS9 (course_grade at 2 Hz).
 
 
 func _sim_rig(
@@ -62,20 +62,20 @@ func test_user_range_clamp() -> void:
 	assert_almost_eq(float(rig2.s()["applied_grade_pct"]), 4.0, 1e-9, "the rider's own range")
 
 
-func test_total_limits() -> void:
+func test_no_fixed_total_limits() -> void:
 	var rig := _sim_rig({"grade_min_pct": -20.0, "grade_max_pct": 30.0, "difficulty_pct": 100.0})
 	rig.gov.set_course_grade(25.0)
 	rig.run(1.0)
 	assert_almost_eq(
-		float(rig.s()["applied_grade_pct"]), 16.0, 1e-9, "the user range itself is bounded by +16%"
+		float(rig.s()["applied_grade_pct"]), 25.0, 1e-9, "the user's range is the only bound"
 	)
 	rig.gov.set_course_grade(-25.0)
 	rig.run(1.0)
-	assert_almost_eq(float(rig.s()["applied_grade_pct"]), -10.0, 1e-9)
+	assert_almost_eq(float(rig.s()["applied_grade_pct"]), -20.0, 1e-9)
 
 
-func test_tank_largest_stack_stays_below_16() -> void:
-	# T2.3: Bulwark (6 + 4)% x difficulty <= +10%, plus the largest haptic +3% = 13%.
+func test_tank_largest_stack() -> void:
+	# T2.3: Bulwark (6 + 4)% x difficulty <= +10%, plus a +3% haptic = 13%.
 	var rig := _sim_rig({"difficulty_pct": 100.0, "haptic_intensity": 1.0})
 	rig.gov.set_course_grade(6.0)
 	rig.directive({"mode": "SIM", "mode_grade": 4.0, "duration_s": 0.0, "reason": "hoist"})
@@ -85,20 +85,19 @@ func test_tank_largest_stack_stays_below_16() -> void:
 	assert_does_not_have(rig.s()["clamped_by"], Wl.CLAMP_GRADE_LIMIT)
 
 
-func test_crr_and_cw_factor_bounds() -> void:
+func test_crr_and_cw_factors_apply_as_given() -> void:
 	var rig := _sim_rig()
 	var rec := rig.directive({"mode": "SIM", "crr": 0.3, "cw": 1.5, "duration_s": 0.0})
 	assert_false(rec["refused"])
-	assert_almost_eq(float(rec["applied"]["crr_factor"]), 0.5, 1e-9)
-	assert_almost_eq(float(rec["applied"]["cw_factor"]), 1.0, 1e-9)
-	assert_has(rec["clamped_by"], Wl.CLAMP_FACTOR)
+	assert_almost_eq(float(rec["applied"]["crr_factor"]), 0.3, 1e-9)
+	assert_almost_eq(float(rec["applied"]["cw_factor"]), 1.5, 1e-9)
+	assert_does_not_have(rec["clamped_by"], Wl.CLAMP_FACTOR)
 	rig.run(1.0)
-	assert_almost_eq(float(rig.s()["crr"]), 0.002, 1e-12, "0.004 x 0.5")
-	assert_almost_eq(float(rig.s()["cw"]), 0.51, 1e-12, "factors only lower resistance")
+	assert_almost_eq(float(rig.s()["crr"]), 0.0012, 1e-12, "0.004 x 0.3")
+	assert_almost_eq(float(rig.s()["cw"]), 0.765, 1e-12, "0.51 x 1.5: a factor may raise it")
 	var dev: ScriptedDevice = rig.device
-	assert_almost_eq(dev.crr, 0.002, 1e-9)
-	var rec2 := rig.directive({"mode": "SIM", "cw": 0.7, "duration_s": 0.0, "reason": "draft"})
-	assert_does_not_have(rec2["clamped_by"], Wl.CLAMP_FACTOR)
+	assert_almost_eq(dev.crr, 0.0012, 1e-9)
+	rig.directive({"mode": "SIM", "cw": 0.7, "duration_s": 0.0, "reason": "draft"})
 	rig.run(1.0)
 	assert_almost_eq(float(rig.s()["cw"]), 0.357, 1e-9, "0.51 x 0.7")
 	assert_almost_eq(

@@ -31,7 +31,7 @@ flowchart TB
   GH <--> NS <--> Relay
 ```
 
-Telemetry flows up as `TrainerSample {t, power_w, cadence_rpm?, speed_kmh?, flags}` (BRIEF 4.1). Commands flow down only through the governor: only `SafetyGovernor` holds `TrainerController`, only `TrainerController` calls `TrainerDevice` setters, only `FtmsTrainer` calls `FtmsClient.write_control()` (BRIEF 4.6.11, enforced by `tests/arch/test_no_bypass.gd`).
+Telemetry flows up as `TrainerSample {t, power_w, cadence_rpm?, speed_kmh?, flags}` (BRIEF 4.1). Commands flow down only through the governor: only `SafetyGovernor` holds `TrainerController`, only `TrainerController` calls `TrainerDevice` setters, only `FtmsTrainer` calls `FtmsClient.write_control()` (BRIEF 4.6.6, enforced by `tests/arch/test_no_bypass.gd`).
 
 ## Autoloads
 
@@ -59,16 +59,16 @@ These module classes are called by other modules, so their public signatures are
 
 Everything advances in fixed 0.05 s steps (`Wl.SIM_DT`) on a `SimClock`. Two times run side by side:
 
-- Platform time always runs. The trainer stack, the governor's time rules (slew, rescue, coasting, warm-up, duration limits), MockTrainer's rider model and its ~1 Hz notifications, telemetry and the recorder use it.
+- Platform time always runs. The trainer stack, the governor (the mode-switch spacing, panic), MockTrainer's rider model and its ~1 Hz notifications, telemetry and the recorder use it.
 - Game time stops while the session is paused (BRIEF 4.1). `sim_step`, phase elapsed time and directive expiry use it.
 
 Nothing reads the wall clock except the real-time driver (`SimClock.advance(delta)` in `_process`, which yields `sim_speed` steps per 0.05 s of wall time) and the UTC stamp of a ride. Headless simulations call `step()` in a loop, so a 40-minute session runs in seconds and every run with the same seed gives the same report. `--sim-speed` never touches `Engine.time_scale`.
 
 ## The per-rider stack: LocalRider
 
-`LocalRider` (core) composes one rider's stack on this machine: `TrainerDevice` -> `SafetyGovernor` (which owns the `TrainerController`), `GestureRecognizer`, `WBalance`, `SpeedModel`, `EffortScaling`, the `RideRecorder` and telemetry. Each tick: `device.tick(dt)` emits samples; samples feed gestures, W' balance, the governor (rescue, coasting, warm-up, 3 s power) and the recorder (1 Hz); the speed model integrates P_eff on the applied grade; `governor.tick(dt)` applies the rules and commands the controller (which coalesces to at most 2 writes per second and ramps mode switches). There is one LocalRider per local human rider and one per bot (bots ride `MockTrainer` `erg:compliance=1.0+band`, `Bots.RIDER_SPEC`, on the host, with no recorder).
+`LocalRider` (core) composes one rider's stack on this machine: `TrainerDevice` -> `SafetyGovernor` (which owns the `TrainerController`), `GestureRecognizer`, `WBalance`, `SpeedModel`, `EffortScaling`, the `RideRecorder` and telemetry. Each tick: `device.tick(dt)` emits samples; samples feed gestures, W' balance, the governor (3 s power for mode-switch entries) and the recorder (1 Hz); the speed model integrates P_eff on the applied grade; `governor.tick(dt)` applies the BRIEF 4.6 limits and commands the controller (which coalesces to at most 2 writes per second and ramps mode switches). There is one LocalRider per local human rider and one per bot (bots ride `MockTrainer` `erg:compliance=1.0+band`, `Bots.RIDER_SPEC`, on the host, with no recorder).
 
-Every rider's governor is local to the machine that owns the rider's trainer. The network never sends device commands (BRIEF 4.6.7).
+Every rider's governor is local to the machine that owns the rider's trainer. The network never sends device commands (BRIEF 4.6.5).
 
 ## Sessions: GameHost on every peer
 
@@ -76,17 +76,17 @@ A `GameHost` (sdk) owns one session on one peer, in one of three roles.
 
 - SOLO: no network. The GameHost ticks its LocalRiders (the player and any bots), builds the `InputFrame`, calls `sim_step`, tracks phases and records the ride.
 - HOST: like SOLO, plus remote riders. Remote telemetry arrives at 5 Hz through NetSession; the host sends `plan` and `phase` to each client, `directive` messages for remote riders, `snapshot` at 10 Hz, `roster` at 2 Hz, batched `event`s, and `results`.
-- CLIENT: no game simulation. The GameHost ticks the client's own LocalRider, applies `plan`, `phase` and `directive` messages to it (its governor re-validates and clamps them and reports what it applied in `Telemetry.acks`), sends telemetry (gestures, intents, acks) at 5 Hz, applies snapshots and events to the GameModule, and calls `client_predict`.
+- CLIENT: no game simulation. The GameHost ticks the client's own LocalRider, applies `plan`, `phase` and `directive` messages to it (its governor re-validates them, applies the BRIEF 4.6 limits and reports what it applied in `Telemetry.acks`), sends telemetry (gestures, intents, acks) at 5 Hz, applies snapshots and events to the GameModule, and calls `client_predict`.
 
 Phases: the host tracks every rider's plan itself (fixed durations, `max_s`, `end_phase`, `finished` -> skip to the cool-down) and emits `EventBus.phase_started(peer, index)` plus a `phase` message to that rider's client. The cool-down (180 s at 50% FTP) is appended by the `PlanValidator`; during it the GameHost keeps calling `sim_step` with kind COOLDOWN and ignores directives. The GameHost never emits `GameModule.phase_changed`; games may.
 
-Directive flow: `ctx.directives` is the host's `DirectiveSink`. It checks each request against the rider's plan and current phase (range_pct, SIM-block length and spacing, mode_grade only in SIM, haptics never to ERG riders, nothing in the cool-down), assigns an id, and routes it: a local rider's `LocalRider.apply_directive()` directly, a remote rider's through a `directive` message. The rider's governor clamps it and reports an applied record (`EventBus.directive_applied`). The run_game_sim report keeps every directive as requested and as applied.
+Directive flow: `ctx.directives` is the host's `DirectiveSink`. It checks each request against the rider's plan and current phase (range_pct, SIM-block length and spacing, mode_grade only in SIM, haptics never to ERG riders, nothing in the cool-down), assigns an id, and routes it: a local rider's `LocalRider.apply_directive()` directly, a remote rider's through a `directive` message. The rider's governor applies the BRIEF 4.6 limits and reports an applied record (`EventBus.directive_applied`). The run_game_sim report keeps every directive as requested and as applied.
 
-HUD flow: `ctx.hud` on the host routes `power_band` to the rider's peer as a `directive` of kind `power_band`, `teammate_status` into the roster, and `toast`/`banner` with a `peer` to that peer only (`hud` message); on a client it draws locally. The `HudLayer` reads the session's `WlEventBus` (bands, roster, toasts, banners, rescue, phases) and per-tick `update()` calls for the local rider.
+HUD flow: `ctx.hud` on the host routes `power_band` to the rider's peer as a `directive` of kind `power_band`, `teammate_status` into the roster, and `toast`/`banner` with a `peer` to that peer only (`hud` message); on a client it draws locally. The `HudLayer` reads the session's `WlEventBus` (bands, roster, toasts, banners, phases) and per-tick `update()` calls for the local rider.
 
 Intents: `local_intents(actions, gestures)` runs on every peer each tick (gestures arrive apart from actions, so games can tag gesture-made intents); a game's own widgets call `ctx.intents.send()`. Clients batch intents into `Telemetry.intents` at 5 Hz; in HOST and SOLO they go straight into the local rider's `frame.players[peer].intents`. For bots and Autopilot riders the host merges `autopilot_intents(peer)` in.
 
-A client doesn't have to trust its host. It validates each plan and clamps each directive through its own governor, and it holds its trainer's ERG <-> SIM switch to the 30 s spacing (BRIEF 4.5) whatever `phase` messages arrive: the session follows at once and the rider's trainer waits.
+A client doesn't have to trust its host. It validates each plan and limits each directive through its own governor, and it holds its trainer's ERG <-> SIM switch to the 30 s spacing (BRIEF 4.5) whatever `phase` messages arrive: the session follows at once and the rider's trainer waits.
 
 Bots, AFK and reconnects: a dropped peer gets `on_afk(peer, true)` at once and every rider a toast (`NET_RIDER_DROPPED`, `NET_RIDER_BACK`);  `frame.players[peer]` becomes `connected = false`, power and cadence 0 and `age_s`; the slot stays. A rejoin with the relay reconnect token gets `lobby_state`, its `plan`, its `phase` and the latest snapshot; `on_afk(peer, false)` follows once fresh telemetry shows pedaling. Joins without a token after the start are refused with `session_in_progress`.
 
@@ -103,7 +103,7 @@ The app runs as a scripted peer when started with `--host` or `--join=<code>` (h
 - Ownership: the app shell (`src/app/scripted/`) owns this flow. `WlApp` only reports `is_scripted()` and the parsed flags (`launch_options()`), goes to the lobby state, shuts the riders down in `quit()`, and never hosts, joins, quits at `--run-seconds` on its own or writes the report for a scripted peer. `App.goto()` emits `state_changed` synchronously, because a client's GameHost is created in the same signal chain as the `session_start` message.
 - Stdout lines, one per event, for the harness: `WATTLANDS_ROOM <code>` (host, as soon as the room exists), `WATTLANDS_PEER <peer id>`, `WATTLANDS_STATE <session state>`, `WATTLANDS_DONE <reason>`.
 - A client restarted with the same `--profile-dir` and `--join=<code>` reuses the saved reconnect token, gets its state back from the host, and starts a new FIT file from the rejoin.
-- The report (`--report=<path>`, JSON, written on exit): `{role, peer_id, room, game_id, content_id, exit_reason, events: [{t, type, peer, ...}] (session states, phase_started per rider, game events in arrival order, results), directives: [applied records], trace: [{t, mode, applied_target_w, applied_pct, applied_grade_pct, warmup_active, clamped_by, rescue, afk}] (1 Hz, local rider), fit_paths: [...], uploads: [{state, activity_id}], desync_warnings: int, script_errors: int, final_state: {...}}`.
+- The report (`--report=<path>`, JSON, written on exit): `{role, peer_id, room, game_id, content_id, exit_reason, events: [{t, type, peer, ...}] (session states, phase_started per rider, game events in arrival order, results), directives: [applied records], trace: [{t, mode, applied_target_w, applied_pct, applied_grade_pct, clamped_by, afk}] (1 Hz, local rider), trainer_max_w: int (the local trainer's Supported Power Range max, MockTrainer's max_power_w), fit_paths: [...], uploads: [{state, activity_id}], desync_warnings: int, script_errors: int, final_state: {...}}`.
 
 ## Multiplayer
 
@@ -125,6 +125,7 @@ What more than one game needs lives in the platform, with no game's name in it, 
 | --- | --- | --- | --- |
 | A client's moving things between snapshots | `SnapHistory` (a game's subclass names its rows) | `addons/wattlands/sdk/snap_history.gd` | 12.1 |
 | The time to draw them at, behind the newest snapshot | `SnapRenderClock` (`new(min_delay)`) | `addons/wattlands/sdk/snap_render_clock.gd` | 12.1 |
+| A rider's running work, kcal and elapsed ride time for the HUD | `RideTotals` (the GameHost keeps it; the HudLayer hands it on) | `addons/wattlands/sdk/ride_totals.gd` | 10.5 |
 | Plain-data state to and from a Dictionary | `WlRecord` | `addons/wattlands/sdk/wl_record.gd` | 12.2 |
 | A host's per-peer intent limit, on game ticks | `IntentRateLimiter` | `addons/wattlands/sdk/intent_rate_limiter.gd` | 12.2 |
 | Reading an intent's flags and whole numbers | `IntentValue` | `addons/wattlands/sdk/intent_value.gd` | 12.2 |

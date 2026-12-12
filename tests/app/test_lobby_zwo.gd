@@ -7,7 +7,7 @@ extends "res://tests/app/app_test_base.gd"
 ##   no click first; after typing, Esc still backs out and the arrows still move the on-screen
 ##   keyboard (W4r2 R27).
 
-const FIXTURE_ZWO := "res://tests/fixtures/zwo/caps.zwo"
+const FIXTURE_ZWO := "res://tests/fixtures/zwo/spacing.zwo"
 
 
 func _real_registry() -> void:
@@ -15,7 +15,7 @@ func _real_registry() -> void:
 
 
 ## Copies the fixture .zwo into the rider's workouts folder; returns its content id.
-func _install_zwo(file_name: String = "My caps.zwo") -> String:
+func _install_zwo(file_name: String = "My spacing.zwo") -> String:
 	var dir := AppLobbyModel.workouts_dir()
 	var dest := dir.path_join(file_name)
 	var f := FileAccess.open(dest, FileAccess.WRITE)
@@ -51,7 +51,7 @@ func test_own_zwo_is_listed_picked_by_pedal_and_previewed_with_its_clamps() -> v
 	assert_true(
 		menu(s).ids().has(cid), "the rider's .zwo is in the picker: %s" % str(menu(s).ids())
 	)
-	assert_eq(menu(s).text_of(cid), AppScreen.t("APP_CONTENT_ZWO").format(["My caps"]))
+	assert_eq(menu(s).text_of(cid), AppScreen.t("APP_CONTENT_ZWO").format(["My spacing"]))
 	assert_true(scan_to(s, cid), "pedal-scan reaches it")
 	s.feed_gesture(Wl.G_SURGE)
 	assert_eq(s.content_id, cid)
@@ -64,7 +64,7 @@ func test_own_zwo_is_listed_picked_by_pedal_and_previewed_with_its_clamps() -> v
 			GameStrings.new().t("WORKOUT_PREVIEW_CLAMP", {"text": ""}).strip_edges()
 		):
 			clamp_lines.append(line)
-	assert_false(clamp_lines.is_empty(), "caps.zwo is clamped (160% FTP for 30 s, 110% for 10 min)")
+	assert_false(clamp_lines.is_empty(), "spacing.zwo is adjusted (short free rides grow to 30 s)")
 	var shown := _labels(s.preview_box)
 	for line: Variant in clamp_lines:
 		assert_true(

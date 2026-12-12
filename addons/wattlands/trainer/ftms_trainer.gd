@@ -66,6 +66,11 @@ func power_range() -> Dictionary:
 	return _client.power_range() if _client != null else super.power_range()
 
 
+## The client's Supported Inclination Range (0x2AD5), or {} when the trainer reports none.
+func inclination_range() -> Dictionary:
+	return _client.inclination_range() if _client != null else super.inclination_range()
+
+
 func features() -> Dictionary:
 	return _client.features() if _client != null else super.features()
 

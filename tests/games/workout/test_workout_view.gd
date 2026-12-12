@@ -69,12 +69,13 @@ func test_pennants_carry_the_slot_look() -> void:
 	# Slot 1 is dashed: two dark stripes on the flag.
 	var dark: Color = (Wl.slot_look(1)["color"] as Color).darkened(0.45)
 	assert_eq(colors.count(dark), 2)
-	var rescued := view.marker(-2)
-	var rescued_colors: Array = []
-	for s: Dictionary in rescued["shapes"]:
-		rescued_colors.append(s["color"])
-	assert_false(rescued_colors.has(Wl.slot_look(3)["color"]), "a rescued rider's flag is faded")
-	assert_false(rescued_colors.has(WorkoutArt.GLOW), "no in-band glow during rescue")
+	var away := view.marker(-2)
+	var away_colors: Array = []
+	for s: Dictionary in away["shapes"]:
+		away_colors.append(s["color"])
+	assert_false(away_colors.has(Wl.slot_look(3)["color"]), "an AFK rider's flag is grey")
+	assert_true(away_colors.has(WorkoutArt.GREY))
+	assert_false(away_colors.has(WorkoutArt.GLOW), "no in-band glow while AFK")
 
 
 func test_every_slot_look_is_distinct() -> void:
@@ -120,8 +121,8 @@ func test_a_pennant_is_small_on_the_art_grid_and_shaded() -> void:
 func test_a_flag_at_rest_is_limp_cloth_down_the_pole() -> void:
 	for i in 8:
 		var look := Wl.slot_look(i)
-		for state: String in ["afk", "rescue"]:
-			var shapes := WorkoutArt.pennant_shapes(look, i, {state: true})
+		for opts: Dictionary in [{"afk": true}, {"afk": true, "in_band": true}]:
+			var shapes := WorkoutArt.pennant_shapes(look, i, opts)
 			var flying := WorkoutArt.pennant_shapes(look, i)
 			var box := _cloth_box(shapes)
 			assert_gte(box.size.y, box.size.x * 3.0, "far longer than wide, slot %d" % i)
@@ -150,8 +151,8 @@ func test_a_limp_flag_keeps_the_slot_shape_and_holds_its_pattern_on_the_cloth() 
 
 func test_a_flag_at_rest_does_not_flutter() -> void:
 	var view := _client_view()
-	var rescued := view.marker(-2)
-	assert_eq(int(rescued["flutter"]), 0, "still, at any speed")
+	var away := view.marker(-2)
+	assert_eq(int(away["flutter"]), 0, "still, at any speed")
 
 
 ## The bounding box of the flag's cloth: every rect to the flag's side of the pole, under its badge.

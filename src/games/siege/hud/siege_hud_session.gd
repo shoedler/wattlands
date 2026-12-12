@@ -1,13 +1,16 @@
 class_name SiegeHudSession
 extends SiegeHudCtl
 ## The session plate, top left: the title plaque, ENDS IN with the cool-down, the session's profile
-## strip (block height as effort, the current block framed, a playhead, the rushes as ticks), and,
-## in a wave, the enemies as icons with counts and the road's news in plain cream.
+## strip (block height as effort, the current block framed, a playhead, the rushes as ticks), in a
+## wave the enemies as icons with counts and the road's news in plain cream, and at its foot the
+## ride's elapsed time and kcal (the platform's RideTotals): the plate of the whole session.
 
-const RECT := Rect2i(150, 8, 260, 76)
+const RECT := Rect2i(150, 8, 260, 86)
 const W := 258
 const H_SHORT := 52
 const H_TALL := 72
+## The ride totals line under the plate's other rows.
+const TOTALS_H := 14
 const STRIP_X := 8
 const STRIP_Y := 26
 const STRIP_W := W - 16
@@ -17,20 +20,44 @@ const PAST_ALPHA := 0.4
 
 
 func build() -> Dictionary:
-	return SiegeHudModel.session_face(game)
+	var m := SiegeHudModel.session_face(game)
+	m.merge(totals_face(game, totals))
+	return m
+
+
+## {elapsed, kcal}: the ride totals line's texts ("" each without totals).
+static func totals_face(p_game: SiegeGame, t: RideTotals) -> Dictionary:
+	if t == null:
+		return {"elapsed": "", "kcal": ""}
+	var tx := SiegeHudModel.strings_of(p_game)
+	return {
+		"elapsed": tx.t("SIEGE_HUD_ELAPSED", [t.elapsed_text()]),
+		"kcal": tx.t("SIEGE_HUD_KCAL", [t.kcal()]),
+	}
+
+
+## The plate's height for its rows (tests and paint()).
+static func plate_h(tall: bool, with_totals: bool) -> int:
+	return (H_TALL if tall else H_SHORT) + (TOTALS_H if with_totals else 0)
 
 
 func paint() -> void:
 	var enemies: Array = model["enemies"]
 	var warning := str(model["warning"])
 	var tall := not enemies.is_empty() or warning != ""
-	D.plate(self, 0, 0, W, H_TALL if tall else H_SHORT)
+	var with_totals := str(model.get("kcal", "")) != ""
+	D.plate(self, 0, 0, W, plate_h(tall, with_totals))
 	D.ansata(self, 10, 5, str(model["title"]))
 	SiegeHudType.draw_r(self, str(model["ends"]), W - 8, 9, "LABEL", D.DIM)
 	_strip()
 	if tall:
 		D.rect(self, 3, 49, W - 6, 1, D.WAX_LINE)
 		_road(enemies, warning)
+	if with_totals:
+		var y := plate_h(tall, false) - 3
+		D.rect(self, 3, y, W - 6, 1, D.WAX_LINE)
+		SiegeHudType.draw(self, str(model["elapsed"]), 9, y + 4, "LABEL", D.TEXT)
+		SiegeHudType.draw_r(self, str(model["kcal"]), W - 8, y + 4, "LABEL", D.TEXT)
 
 
 func _strip() -> void:

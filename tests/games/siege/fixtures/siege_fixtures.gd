@@ -87,7 +87,6 @@ static func mid_wave(c: SiegeContent = null) -> SiegeState:
 	r0.gold = 57.4
 	var r1 := s.rider_at(1)
 	r1.target = SiegeIds.STATION_MINE
-	r1.rescue = true
 	r1.p_eff_w = 125.0
 	r1.raw_w = 110.0
 	r1.cadence_rpm = 41.0

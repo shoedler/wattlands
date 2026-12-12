@@ -76,8 +76,7 @@ func after_each() -> void:
 ## The real TrainerService, in control of the emulated KICKR at ADDR, as the services' trainer.
 ## `hr_factory` (optional) makes its HrSensorManager.
 func _real_trainer(hr_factory: Callable = Callable()) -> WlTrainerService:
-	var p := fx.give_profile(200.0)
-	p.skip_warmup = true
+	fx.give_profile(200.0)
 	_link = KickrLink.new()
 	_client = UnlockedClient.new()
 	_client.process_self = false

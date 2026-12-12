@@ -1,6 +1,6 @@
 extends GutTest
 ## TrainerController haptic pull (BRIEF 4.6.6, v0.3.0): command_erg's pull_w rides on top of
-## the slewed target, on and off at once; no pull during a SIM -> ERG entry or outside ERG;
+## the target, on and off at once; no pull on a SIM -> ERG entry write or outside ERG;
 ## the write slot is kept free so the drop-back is written by the pull's end.
 
 const ScriptedDevice := preload("res://tests/governor/scripted_device.gd")
@@ -31,27 +31,32 @@ func test_pull_is_instant_on_top_of_the_target() -> void:
 	_run_erg(200, 5.0)
 	assert_eq(_ctl.applied_target_w(), 200)
 	_run_erg(200, 0.05, 60, 3.0)
-	assert_eq(_ctl.applied_target_w(), 260, "no slew for the pull")
+	assert_eq(_ctl.applied_target_w(), 260, "the pull at once")
 	assert_eq(_ctl.applied_base_w(), 200)
 	assert_eq(_ctl.applied_pull_w(), 60)
 	_run_erg(200, 0.05)
 	assert_eq(_ctl.applied_target_w(), 200, "off at once")
 
 
-func test_no_pull_during_an_entry_or_in_sim() -> void:
+func test_no_pull_on_the_entry_or_in_sim() -> void:
 	_ctl.command_sim(0.0, 2.0, 0.004, 0.51, 60, 0.0)
 	_dev.tick(DT)
 	_ctl.tick(DT)
 	_ctl.command_erg(200, 60, 100.0, 50, 3.0)
 	assert_eq(_ctl.applied_pull_w(), 0, "SIM")
+	var entry_w := -1
 	for i in 30:
 		_ctl.command_erg(200, 60, 100.0, 50, 3.0)
 		_dev.tick(DT)
 		_ctl.tick(DT)
+		if entry_w < 0 and _ctl.mode() == Wl.ERG:
+			entry_w = _dev.target_w
+			assert_true(_ctl.entry_active(), "the entry tick")
+			assert_eq(_ctl.applied_pull_w(), 0, "no pull on the entry write")
+	assert_eq(entry_w, 100, "the entry at the 3 s power")
 	assert_eq(_ctl.mode(), Wl.ERG)
-	assert_true(_ctl.entry_active(), "slewing up from the entry at 100 W")
-	assert_eq(_ctl.applied_pull_w(), 0, "no pull while the entry slews up")
-	assert_lte(_dev.target_w, 200, "the entry never goes above the target")
+	assert_false(_ctl.entry_active(), "the target follows on the next tick")
+	assert_eq(_ctl.applied_pull_w(), 50, "then the pull")
 
 
 func test_drop_back_is_written_by_the_end() -> void:

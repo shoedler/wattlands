@@ -1,7 +1,7 @@
 extends GutTest
-## Tank loss and the stage restart (SPEC_TANK 3.4; BRIEF 4.6.3): hull at 0 on Normal and Hard is TANK
+## Tank loss and the stage restart (SPEC_TANK 3.4): hull at 0 on Normal and Hard is TANK
 ## LOST, an 8 s tow, then the current stage starts over with its enemies back; the plan's phase and
-## clock run on and no directive moves. Easy keeps the breakdown. A rider in rescue, AFK or dropped, a
+## clock run on and no directive moves. Easy keeps the breakdown. A rider AFK or dropped, a
 ## won stage and every phase but WORK hold the hull at 1 HP.
 
 const Harness := preload("res://tests/games/tank/effort/tank_effort_harness.gd")
@@ -107,7 +107,7 @@ func test_the_berm_absorbs_before_the_difficulty() -> void:
 	assert_eq(rig.state.hull.berm_hp, 0.0)
 
 
-# --- BRIEF 4.6.3 and the won stage ---------------------------------------------------------------
+# --- AFK, dropped and the won stage -------------------------------------------------------------
 
 
 func _assert_holds_at_1(rig: TankRulesRig, why: String) -> void:
@@ -124,13 +124,9 @@ func _assert_holds_at_1(rig: TankRulesRig, why: String) -> void:
 	assert_eq(rig.state.hull.hp, 1.0, why)
 
 
-func test_a_rider_in_rescue_afk_or_dropped_holds_the_hull_at_one_hp_on_every_level() -> void:
+func test_a_rider_afk_or_dropped_holds_the_hull_at_one_hp_on_every_level() -> void:
 	for d: String in TankIds.DIFFICULTIES:
 		var rig := _rig(d)
-		rig.rescue[2] = true
-		rig.step()
-		_assert_holds_at_1(rig, "%s rescue" % d)
-		rig = _rig(d)
 		rig.afk[2] = true
 		rig.step()
 		_assert_holds_at_1(rig, "%s AFK" % d)
@@ -142,10 +138,10 @@ func test_a_rider_in_rescue_afk_or_dropped_holds_the_hull_at_one_hp_on_every_lev
 
 func test_the_rider_recovering_ends_the_protection() -> void:
 	var rig := _rig()
-	rig.rescue[2] = true
+	rig.afk[2] = true
 	rig.step()
 	assert_true(TankHullRules.protected(rig.state))
-	rig.rescue[2] = false
+	rig.afk[2] = false
 	rig.step()
 	assert_false(TankHullRules.protected(rig.state))
 	_kill_the_tank(rig)

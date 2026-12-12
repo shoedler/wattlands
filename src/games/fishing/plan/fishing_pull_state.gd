@@ -6,7 +6,7 @@ extends FishingRecord
 ##
 ## The scheduler keeps a model of the governor's ERG target channel for this lane (`target_pct`,
 ## `expiry_t`): a request replaces the channel; a request with duration_s > 0 expires back to the
-## phase's planned target, which is the Fight's base pull. Rescue and AFK never change the channel
+## phase's planned target, which is the Fight's base pull. AFK and pause never change the channel
 ## (SDK 8), so the model holds through a stagger.
 
 ## The Fight's base pull (% FTP): the phase's planned target, where an expired run lands.
@@ -27,22 +27,20 @@ var queue: Array[float] = []
 ## run_end_t for the fish's run state.
 var run_active: bool = false
 var run_end_t: float = 0.0
-## The active (or last) run: its index k, start time and peak after every cap (% FTP).
+## The active (or last) run: its index k, start time, peak (% FTP, inside the slot's range) and
+## the haptic pull its step carries (% FTP; 0 = none).
 var run_k: int = -1
 var run_start_t: float = -1.0e9
 var run_peak_pct: float = 0.0
+var run_pull_pct: float = 0.0
 ## Start of the previous run or jump (marlin jumps start >= run_min_gap_s apart).
 var last_run_start_t: float = -1.0e9
 ## The pull-change clock is stopped until this game time (stagger end + 10 s).
 var paused_until_t: float = 0.0
-## A rescue or AFK is on: no request at all.
+## AFK or a pause is on: no request at all.
 var staggered: bool = false
 ## Game time of the last directive sent (at most 2 writes a second: >= 0.5 s apart).
 var last_send_t: float = -1.0e9
-## Seconds above 105 % reserved by this run and by this fight: a run whose peak is above 105 %
-## reserves its whole length, ramps included (<= 30 s per run, <= 90 s per fight).
-var above_105_run_s: float = 0.0
-var above_105_fight_s: float = 0.0
 ## Runs started and runs skipped (start_run() while staggered) in this fight.
 var runs_started: int = 0
 var runs_skipped: int = 0

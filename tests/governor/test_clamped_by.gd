@@ -5,21 +5,25 @@ extends "res://tests/governor/gov_test_base.gd"
 
 
 func test_rules_in_precedence_order() -> void:
-	var rig := make_rig({"ftp_verified": false, "skip_warmup": false}, follower())
+	var dev: ScriptedDevice = follower()
+	dev.max_power_w = 40
+	var rig := make_rig({}, dev)
 	rig.start([erg(Wl.WORK, 200.0, 400.0)])
 	rig.run(20.0)
-	assert_eq(rig.applied_w(), 130)
+	assert_eq(rig.applied_w(), 50)
 	assert_eq(
 		rig.s()["clamped_by"],
-		[Wl.CLAMP_UNVERIFIED, Wl.CLAMP_CEILING, Wl.CLAMP_LONG_PHASE, Wl.CLAMP_WARMUP],
-		"200% x 0.85 = 340 -> ceiling 300 -> long phase 210 -> warm-up 130"
+		[Wl.CLAMP_CEILING, Wl.CLAMP_FLOOR],
+		"400 W -> trainer max 40 W -> floor 50 W"
 	)
 
 
 func test_target_exactly_at_the_ceiling_is_not_clamped() -> void:
 	var cases := [[150.0, 300, false], [150.4, 300, false], [150.5, 300, true]]
 	for c: Array in cases:
-		var rig := make_rig({}, follower())
+		var dev: ScriptedDevice = follower()
+		dev.max_power_w = 300
+		var rig := make_rig({}, dev)
 		rig.start([erg(Wl.WORK, float(c[0]), 120.0)])
 		rig.run(20.0)
 		assert_eq(rig.applied_w(), int(c[1]), "%s%%" % c[0])
@@ -29,11 +33,11 @@ func test_target_exactly_at_the_ceiling_is_not_clamped() -> void:
 		)
 
 
-func test_floor_rounds_up() -> void:
+func test_floor_is_50_w() -> void:
 	var rig := make_rig({"ftp_w": 167.0}, follower())
 	rig.start([erg(Wl.WORK, 20.0, 120.0)])
 	rig.run(5.0)
-	assert_eq(rig.applied_w(), 51, "max(30% of 167 W = 50.1 W, 50 W) rounded up")
+	assert_eq(rig.applied_w(), 50, "20% of 167 W = 33.4 W, the floor 50 W")
 	assert_eq(rig.s()["clamped_by"], [Wl.CLAMP_FLOOR])
 
 
@@ -45,7 +49,9 @@ func test_governed_target_rounds_down() -> void:
 
 
 func test_record_lists_the_rules_of_its_channel() -> void:
-	var rig := make_rig({"ftp_verified": false, "skip_warmup": false}, follower())
+	var dev: ScriptedDevice = follower()
+	dev.max_power_w = 130
+	var rig := make_rig({"ftp_verified": false}, dev)
 	rig.start([erg(Wl.WORK, 50.0, 280.0).with_range(50.0, 100.0)])
 	rig.run(10.0)
 	var rec := rig.directive(
@@ -54,11 +60,7 @@ func test_record_lists_the_rules_of_its_channel() -> void:
 	assert_false(rec["refused"])
 	assert_eq(rec["reason"], "")
 	assert_eq(int(rec["applied"]["target_w"]), 130)
-	assert_eq(
-		rec["clamped_by"],
-		[Wl.CLAMP_UNVERIFIED, Wl.CLAMP_WARMUP, Wl.CLAMP_SLEW],
-		"x0.85 = 170, warm-up 130, then slewing up from 85 W"
-	)
+	assert_eq(rec["clamped_by"], [Wl.CLAMP_CEILING], "200 W asked, the trainer max is 130 W")
 	assert_eq(
 		rec["requested"],
 		{"mode": "ERG", "target_pct": 100.0, "duration_s": 5.0, "reason": "bank", "source": "tank"},

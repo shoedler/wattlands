@@ -1,6 +1,6 @@
 extends GutTest
 ## Free roam's effort plans and their safety checks (brief 2.10 Effort plan, 2.3 checks; BRIEF 4.5,
-## 4.6): crews 1-4 x every roam length x FTP {80, 200, 400} x verified / unverified: the
+## Tank's limits): crews 1-4 x every roam length x FTP {80, 200, 400} x verified / unverified: the
 ## PlanValidator clean with no switch warning, the drive-out a 300 s WARMUP with the depot's
 ## numbers, one open-ended WORK phase per rider (the segment's min_s = minutes x 60 - 300 in its
 ## meta, the plan's min_s 60 s so a seat switch can split it; max_s = minutes x 60) on one engine,
@@ -56,7 +56,7 @@ func test_every_roam_plan_is_valid_with_no_switch_warning() -> void:
 						assert_gt(roam.max_s, 300.0, "longer than 300 s: the 105% cap applies")
 						assert_lte(_peak(roam), 100.0, "every bound <= 100%: " + at)
 						assert_lte(_peak(roam), 105.0, "under the 105% cap: " + at)
-						assert_lte(_peak(out), 65.0, "the drive-out within 4.6.8: " + at)
+						assert_lte(_peak(out), 65.0, "the drive-out within the warm-up: " + at)
 						assert_eq(
 							str(out.meta["engine"]), str(roam.meta["engine"]), "one engine: " + at
 						)
@@ -124,17 +124,20 @@ func test_the_bank_and_arc_patterns_stay_inside_the_roam_ranges() -> void:
 		assert_false(TankDirector.arc_phase(str(out.meta["engine"]), out), "none in the drive-out")
 
 
-func test_the_unverified_factor_only_lowers_roam_targets() -> void:
+## The platform scales nothing for an unverified FTP, so Tank plans the same targets for one, and
+## every roam range stays under FTP.
+func test_an_unverified_ftp_rides_the_roam_targets_as_planned() -> void:
 	for ftp: float in [80.0, 200.0, 400.0]:
 		var plans := _plans("roam_45", 4, ftp, false)
+		var verified := _plans("roam_45", 4, ftp, true)
 		for peer: int in plans:
 			var ph := (plans[peer] as EffortPlan).phase(1)
+			var same := (verified[peer] as EffortPlan).phase(1)
+			assert_eq(ph.to_dict(), same.to_dict(), "the same plan at %d W" % ftp)
 			if ph.mode != Wl.ERG:
 				continue
 			var top := float(ph.effective_range()[1])
-			var applied := top * TankDirector.UNVERIFIED_FACTOR
-			assert_lt(applied, top, "x0.85 lowers")
-			assert_lte(applied / 100.0 * ftp, ftp, "under FTP at %d W" % ftp)
+			assert_lte(top / 100.0 * ftp, ftp, "under FTP at %d W" % ftp)
 
 
 func test_power_bands_in_the_roam() -> void:

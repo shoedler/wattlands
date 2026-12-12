@@ -1,0 +1,2 @@
+- Turbo Reel: the fish hits. Every bite strikes through the pedals at once, a short hard knock that grows with the fish; every run and jump steps straight to its peak with a pull of 20-50 % of your FTP on top, for the whole run, then lets go at once. The last lunge at the gaff grows with the fish too. Your haptic strength scales all of it, and haptics off turns it off.
+- Turbo Reel: no more 105 % budgets in a fight; every giant grouper fights at its full 105-110 %.

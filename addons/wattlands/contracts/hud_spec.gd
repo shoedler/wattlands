@@ -39,7 +39,7 @@ const WBAL := "wbal"
 ## Phase timeline with a preview of the next phase.
 const TIMELINE := "timeline"
 ## Teammate strip: each rider's color and shape chip, raw W, %FTP, compliance/in-band,
-## rescue, AFK, connection and the latest teammate_status.
+## AFK, connection and the latest teammate_status.
 const TEAMMATES := "teammates"
 ## Big numeric readout (>= 48 px at 1080p). Options: {"source": "power_w" | "cadence_rpm" |
 ## "ftp_pct" | "wkg" | "custom", "id": String (custom readouts, fed by ctx.hud.readout),
@@ -54,21 +54,21 @@ const KIT_WIDGETS: Array[String] = [POWER_GAUGE, CADENCE, WBAL, TIMELINE, TEAMMA
 var widgets: Array[Dictionary] = []
 ## [{"control": Control, "at": String or Rect2i}]
 var controls: Array[Dictionary] = []
-## Where toasts and the warm-up/rescue banners appear (anchor or Rect2i).
+## Where toasts and banners appear (anchor or Rect2i).
 var toast_area: Variant = TOP
 var banner_area: Variant = TOP
-## Show the kit's warm-up and pause banners (on by default). The rescue banner (BRIEF 4.6.3)
-## and the trainer notice (4.4, another app may hold control) always show: false hides only
-## the warm-up and pause banners.
+## No longer read: the kit has no warm-up or rescue banner any more, and the pause badge and
+## the trainer notice (4.4, another app may hold control) always show. Kept for the frozen
+## contract.
 var show_safety_banners: bool = true
 ## What a game's own banner (ctx.hud.banner) plays. "warning" by default; "" for a game whose banners
-## are routine and already have sounds of their own, so a safety prompt keeps its meaning. The safety
-## banners and trainer notices ignore it: they always warn.
+## are routine and already have sounds of their own, so a safety prompt keeps its meaning. Trainer
+## notices ignore it: they always warn.
 var banner_sound: String = "warning"
 ## Optional colors for the kit's neutral chrome so the widgets match a game's art (default {}
 ## = the kit look). Keys (Color values, any may be left out): panel, panel_border, text,
-## text_dim, bar_bg, bar_fg, accent, banner_bg, banner_text. Safety and warning colors (rescue,
-## warm-up, pause and trainer banners, WlTheme.WARN, the in-band glow) ignore it.
+## text_dim, bar_bg, bar_fg, accent, banner_bg, banner_text. Warning colors (the pause badge
+## and the trainer notice, WlTheme.WARN, the in-band glow) ignore it.
 var palette: Dictionary = {}
 ## The game's own controls always show the local rider's raw W and %FTP (BRIEF 3.1), so the
 ## HudLayer adds no fallback power gauge.

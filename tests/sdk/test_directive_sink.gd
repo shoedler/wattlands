@@ -353,11 +353,18 @@ func test_erg_request_ends_a_block_early() -> void:
 func test_sim_block_refused_while_unsafe_c26() -> void:
 	_start()
 	_unsafe_tm = Telemetry.new()
-	_unsafe_tm.rescue = true
+	_unsafe_tm.coasting = true
 	assert_eq(_req({"mode": "SIM", "duration_s": 10}).reason, Wl.REFUSE_SIM_BLOCK_UNSAFE)
-	_unsafe_tm.rescue = false
+	_unsafe_tm.coasting = false
 	_unsafe_tm.paused = true
 	assert_eq(_req({"mode": "SIM", "duration_s": 10}).reason, Wl.REFUSE_SIM_BLOCK_UNSAFE)
+	_unsafe_tm.paused = false
+	_unsafe_tm.rescue = true
+	assert_ne(
+		_req({"mode": "SIM", "duration_s": 10}).reason,
+		Wl.REFUSE_SIM_BLOCK_UNSAFE,
+		"no rescue: the flag is no reason"
+	)
 
 
 func test_mode_sim_in_a_sim_phase_is_a_no_op_confirmation_c4() -> void:
@@ -547,7 +554,7 @@ func test_replan_between_phases() -> void:
 
 func test_replan_rejection_keeps_the_old_plan() -> void:
 	_start()
-	var bad := EffortPlan.of([PlanPhase.erg(Wl.WORK, 90, 30, "Too early")])
+	var bad := EffortPlan.of([PlanPhase.erg("SPRINT", 90, 30, "Bad kind")])
 	assert_false(_router.replan(1, bad))
 	assert_eq(_applied[0][1]["reason"], Wl.REFUSE_PLAN_INVALID)
 	assert_push_warning("plan_invalid")
@@ -573,7 +580,7 @@ func test_split_ends_the_current_phase_now() -> void:
 
 
 ## The split is validated on the real timeline: an ERG <-> SIM switch at the split and another one
-## 10 s later warns (BRIEF 4.5), a warm-up breach is rejected and changes nothing.
+## 10 s later warns (BRIEF 4.5), a plan with an unknown kind is rejected and changes nothing.
 func test_split_validates_with_the_phase_at_its_length() -> void:
 	var warned: Array = []
 	_router.on_replan = func(peer: int, warnings: Array) -> void: warned.append([peer, warnings])
@@ -591,7 +598,7 @@ func test_split_validates_with_the_phase_at_its_length() -> void:
 	assert_true(_router.split(1, close))
 	assert_eq(warned.size(), 1)
 	assert_gt((warned[0][1] as Array).size(), 0, "switches 10 s apart: a spacing warning")
-	var bad := EffortPlan.of([PlanPhase.erg(Wl.WORK, 90, 30, "Too early")])
+	var bad := EffortPlan.of([PlanPhase.erg("SPRINT", 90, 30, "Bad kind")])
 	assert_false(_router.split(2, bad))
 	assert_push_warning("plan_invalid")
 	_advance(0.05)

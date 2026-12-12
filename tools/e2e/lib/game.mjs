@@ -279,6 +279,7 @@ export async function runGame(o, gameId, lease, log = () => {}) {
       events: Array.isArray(r?.events) ? r.events : [],
       directives: Array.isArray(r?.directives) ? r.directives : [],
       trace: Array.isArray(r?.trace) ? r.trace : [],
+      trainer_max_w: r?.trainer_max_w ?? null,
       fit_paths: Array.isArray(r?.fit_paths) ? r.fit_paths.map(String) : [],
       uploads: Array.isArray(r?.uploads) ? r.uploads : [],
       final_state: r?.final_state ?? null,
@@ -344,18 +345,18 @@ export async function runGame(o, gameId, lease, log = () => {}) {
     const dir = C.checkDirectives(Object.fromEntries(have.map((r) => [r, peers[r]])), { reference: 'host', partial: [VICTIM] });
     add('directives_clamped', dir.ok, dir.ok ? [`${dir.total} applied record(s), each clamped by its rider's governor`, ...dir.warnings] : [...dir.problems, ...dir.warnings]);
 
-    const wu = [];
-    let wuOk = true;
+    const tl = [];
+    let tlOk = true;
     for (const r of have) {
-      const w = C.checkWarmup(peers[r].trace, peers[r].directives);
+      const w = C.checkTrainerLimits(peers[r].trace, peers[r].directives, peers[r].trainer_max_w);
       if (!w.ok) {
-        wuOk = false;
-        wu.push(...w.violations.slice(0, 5).map((v) => `${r}: ${v}`));
+        tlOk = false;
+        tl.push(...w.violations.slice(0, 5).map((v) => `${r}: ${v}`));
       } else {
-        wu.push(`${r}: ${w.erg} ERG and ${w.sim} SIM trace entries inside the warm-up limits`);
+        tl.push(`${r}: ${w.erg} ERG and ${w.sim} SIM trace entries inside the trainer limits (50 W..${peers[r].trainer_max_w} W)`);
       }
     }
-    add('warmup_limits', wuOk, wu);
+    add('trainer_limits', tlOk, tl);
 
     const mt = [];
     for (const list of Object.values(runs)) for (const run of list) if (!run.userArgs.some((a) => a.startsWith('--mock-trainer='))) mt.push(`${run.role} ran without --mock-trainer`);

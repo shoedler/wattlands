@@ -11,7 +11,8 @@ extends RefCounted
 ##  - top right: the hull plate (TankHudHull: HP bar and number, kills), the Behemoth's bars
 ##    under it (TankHudBoss, only while it is up);
 ##  - bottom left: my numbers (TankHudMine: watts, %FTP, cadence, their gauges, the instruction
-##    line, W' and the gear, the station);
+##    line, W' and the gear, the station), and the ride plate on top of it (TankHudRide: the
+##    ride's elapsed time and kcal, from the platform's RideTotals), in free roam too;
 ##  - bottom middle: the seat panel (TankHudSeats, v3 seat panel A: one live machine window per
 ##    seat, Drive, Gun, Loader, Lights, Secondaries and Repairs, manned or empty; your trainer's
 ##    switch to come and the seat keys' hint over your card);
@@ -37,6 +38,7 @@ const LAYOUT := {
 	"banners": Rect2i(280, 112, 400, 36),
 	"lost": Rect2i(360, 72, 240, 36),
 	"mine": Rect2i(6, 440, 222, 94),
+	"ride": Rect2i(6, 422, 222, 16),
 	"seats": Rect2i(288, 444, 416, 90),
 	"tags": Rect2i(54, 30, 852, 480),
 	"roam_strip": Rect2i(60, 6, 630, 44),
@@ -110,6 +112,7 @@ static func spec(game: TankGame) -> HudSpec:
 		_add(hs, TankHudHull.new(), game, "hull")
 		_add(hs, TankHudBoss.new(), game, "boss")
 	_add(hs, TankHudMine.new(), game, "mine")
+	_add(hs, TankHudRide.new(), game, "ride")
 	_add(hs, TankHudSeats.new(), game, "seats")
 	_add(hs, TankHudLost.new(), game, "lost")
 	# last, so a help point inside a plate moves with that plate rather than with the tags

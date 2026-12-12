@@ -22,7 +22,8 @@ UI_HUD_NEXT_SIM,Next: {0} · free ride · {1}
 UI_HUD_LAST_PHASE,Last phase
 UI_HUD_YOU_NAME,{0} (you)
 UI_HUD_IN_BAND,In band
-UI_HUD_RESCUE,Rescue
+UI_HUD_KCAL,kcal
+UI_HUD_ELAPSED,Elapsed
 UI_HUD_AFK,AFK
 UI_HUD_OFFLINE,Offline
 UI_KIND_WARMUP,Warm-up
@@ -30,8 +31,6 @@ UI_KIND_WORK,Work
 UI_KIND_RECOVERY,Recovery
 UI_KIND_FREE,Free ride
 UI_KIND_COOLDOWN,Cool-down
-UI_BANNER_RESCUE,"Rescue: easy spin, cadence above 70 rpm"
-UI_BANNER_WARMUP,Warm-up: easy for 5 minutes
 UI_PAUSE_TITLE,PAUSED
 UI_PAUSE_HINT,Start pedaling to ride on
 UI_MOCK_KEYS,"MOCK {0} W {1} rpm [T/G Y/H M,.JKLUIO N Shift]"

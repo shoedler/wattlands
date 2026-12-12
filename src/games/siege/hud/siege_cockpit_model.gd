@@ -18,7 +18,6 @@ const LINE_SPIN := "spin"
 const LINE_WARMUP := "warmup"
 const LINE_LOAD_UP := "load_up"
 const LINE_LOW := "low"
-const LINE_RESCUE := "rescue"
 const LINE_COAST := "coast"
 const LINE_SPRINT := "sprint"
 const LINE_HOLD := "hold"
@@ -58,7 +57,6 @@ func face(game: SiegeGame) -> Dictionary:
 	var plan := game.hud_plan(r.peer)
 	var ph := plan.phase(s.phase_index)
 	var next := plan.phase(s.phase_index + 1)
-	var rescue := tm.rescue if tm != null else r.rescue
 	var coasting := tm.coasting if tm != null else false
 	var od_on := r.od_state == SiegeIds.OD_ACTIVE
 	var sim := tm.mode == Wl.SIM if tm != null else od_on
@@ -68,12 +66,12 @@ func face(game: SiegeGame) -> Dictionary:
 	_feed_band(sim, od_on, applied, sprint)
 	var out := {}
 	_clock(out, s, r, tx, od_on, soon)
-	_target(out, s, r, tx, ph, rescue, od_on, applied, sprint)
+	_target(out, s, r, tx, ph, od_on, applied, sprint)
 	_watts(out, r)
-	_cadence(out, s, r, tx, rescue)
+	_cadence(out, s, r, tx)
 	_heart(out)
-	_line(out, s, tx, rescue, coasting, od_on, soon, sprint)
-	_next(out, s, r, tx, ph, next, rescue, od_on)
+	_line(out, s, tx, coasting, od_on, soon, sprint)
+	_next(out, s, r, tx, ph, next, od_on)
 	out["sim"] = sim
 	out["gear"] = tm.gear if tm != null else 12
 	var wbal := tm.wbal_j / maxf(HudRiderNumbers.wprime_j(), 1.0) if tm != null else 1.0
@@ -141,7 +139,6 @@ func _target(
 	r: SiegeRiderState,
 	tx: GameStrings,
 	ph: PlanPhase,
-	rescue: bool,
 	od_on: bool,
 	applied: int,
 	sprint: Vector2
@@ -153,8 +150,6 @@ func _target(
 		out["target_cap"] = tx.t("SIEGE_HUD_TARGET_SPRINT", [roundi(sprint.x), roundi(sprint.y)])
 	elif applied <= 0:
 		out["target_cap"] = tx.t("SIEGE_HUD_TARGET_NONE")
-	elif rescue:
-		out["target_cap"] = tx.t("SIEGE_HUD_TARGET_RESCUE", [applied])
 	elif ph != null and ph.has_ramp() and s.phase_elapsed_s < ph.duration_s:
 		var end := SiegeHudModel.applied_w(ph.ramp_to_pct, r.ftp, r.ftp_verified)
 		out["target_cap"] = tx.t("SIEGE_HUD_TARGET_RAMP", [applied, end])
@@ -178,24 +173,17 @@ func _watts(out: Dictionary, r: SiegeRiderState) -> void:
 		out["wkg"] = "%.1f" % (mean / weight)
 
 
-func _cadence(
-	out: Dictionary, s: SiegeState, r: SiegeRiderState, tx: GameStrings, rescue: bool
-) -> void:
+func _cadence(out: Dictionary, s: SiegeState, r: SiegeRiderState, tx: GameStrings) -> void:
 	var stale := numbers.cadence_stale()
 	var rpm := tm.cadence_rpm if tm != null else r.cadence_rpm
 	out["cad"] = rpm
 	out["cad_stale"] = stale
 	out["cad_text"] = "--" if stale else str(roundi(rpm))
 	out["cband"] = Vector2(SiegeHudModel.CADENCE_LO, SiegeHudModel.CADENCE_HI)
-	var recover := roundi(HudRiderNumbers.RESCUE_RECOVER_RPM)
-	if rescue:
-		out["cad_cap"] = tx.t("SIEGE_HUD_RPM_RESCUE", [recover])
-		out["cad_low"] = not stale and rpm < HudRiderNumbers.RESCUE_RECOVER_RPM
-	else:
-		out["cad_cap"] = tx.t(
-			"SIEGE_HUD_RPM_BAND", [SiegeHudModel.CADENCE_LO, SiegeHudModel.CADENCE_HI]
-		)
-		out["cad_low"] = numbers.low_cadence()
+	out["cad_cap"] = tx.t(
+		"SIEGE_HUD_RPM_BAND", [SiegeHudModel.CADENCE_LO, SiegeHudModel.CADENCE_HI]
+	)
+	out["cad_low"] = numbers.low_cadence()
 	# under the band in a wave but no alarm: a small up arrow, no chip
 	out["cad_nudge"] = (
 		s.in_wave()
@@ -213,14 +201,13 @@ func _heart(out: Dictionary) -> void:
 
 
 ## The one instruction line. No trainer data first: a rider who is pedalling must not be told to
-## pedal, and the governor counts a silent stream as coasting. Then coasting (its floor wins over
-## rescue, BRIEF 4.6.12), rescue, the sprint by where the 3 s power sits in its band, the low-cadence
-## warning while rescue is armed, the cool-down, the step up, the warm-up, and the steady band.
+## pedal, and the governor counts a silent stream as coasting. Then coasting, the sprint by where
+## the 3 s power sits in its band, the low-cadence hint (HudRiderNumbers: ERG at >= 60% FTP under
+## 70 rpm; nothing eases the load), the cool-down, the step up, the warm-up, and the steady band.
 func _line(
 	out: Dictionary,
 	s: SiegeState,
 	tx: GameStrings,
-	rescue: bool,
 	coasting: bool,
 	od_on: bool,
 	soon: bool,
@@ -236,9 +223,6 @@ func _line(
 	elif coasting:
 		kind = LINE_COAST
 		text = tx.t("SIEGE_HUD_LINE_COAST")
-	elif rescue:
-		kind = LINE_RESCUE
-		text = tx.t("SIEGE_HUD_LINE_RESCUE", [roundi(HudRiderNumbers.RESCUE_RECOVER_RPM)])
 	elif od_on:
 		kind = LINE_SPRINT
 		var line_key := "SIEGE_HUD_LINE_SPRINT"
@@ -251,7 +235,7 @@ func _line(
 		text = tx.t(line_key, [roundi(sprint.x), roundi(sprint.y)])
 	elif numbers.low_cadence():
 		kind = LINE_LOW
-		text = tx.t("SIEGE_HUD_LINE_LOW", [roundi(HudRiderNumbers.RESCUE_LOW_RPM)])
+		text = tx.t("SIEGE_HUD_LINE_LOW", [lo, hi])
 	elif s.role == SiegeIds.ROLE_COOLDOWN:
 		kind = LINE_COOL
 		text = tx.t("SIEGE_HUD_LINE_COOL")
@@ -265,9 +249,7 @@ func _line(
 		text = tx.t("SIEGE_HUD_LINE_WARMUP", [lo, hi])
 	out["line"] = text
 	out["line_kind"] = kind
-	out["line_alarm"] = (
-		kind == LINE_NO_DATA or kind == LINE_COAST or kind == LINE_RESCUE or kind == LINE_LOW
-	)
+	out["line_alarm"] = (kind == LINE_NO_DATA or kind == LINE_COAST or kind == LINE_LOW)
 
 
 func _next(
@@ -277,15 +259,12 @@ func _next(
 	tx: GameStrings,
 	ph: PlanPhase,
 	next: PlanPhase,
-	rescue: bool,
 	od_on: bool
 ) -> void:
 	var planned := SiegeHudModel.applied_w(
 		SiegeHudModel.phase_pct(ph, s.phase_elapsed_s), r.ftp, r.ftp_verified
 	)
-	if rescue and ph != null:
-		out["next"] = tx.t("SIEGE_HUD_THEN_RAMP", [planned])
-	elif od_on and ph != null:
+	if od_on and ph != null:
 		out["next"] = tx.t("SIEGE_HUD_THEN_ERG", [planned])
 	elif next == null:
 		out["next"] = tx.t("SIEGE_HUD_NEXT_RESULTS")

@@ -56,7 +56,7 @@ The same fields as v0.1.0, with these changes:
 - `denarii` becomes `gold`;
 - `wave_gen_s` / `wave_tower_s` become `wave_mine_s` / `wave_weapon_s`.
 
-The view reads `slot`, `peer`, `is_bot`, `target`, `reconnect_s`, `p_eff_w`, `raw_w`, `cadence_rpm`, `rescue`, `afk`, `gold`, `od_state`, `od_s`, `od_cd_s` and `od_prompt`, plus `delivering()`.
+The view reads `slot`, `peer`, `is_bot`, `target`, `reconnect_s`, `p_eff_w`, `raw_w`, `cadence_rpm`, `afk`, `gold`, `od_state`, `od_s`, `od_cd_s` and `od_prompt`, plus `delivering()`.
 
 ## `SiegeStationState`
 

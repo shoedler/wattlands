@@ -41,7 +41,7 @@ func test_run_k_of_n_comes_due_at_s_1_minus_k_over_n_plus_1() -> void:
 func test_runs_coming_due_in_a_stagger_are_skipped() -> void:
 	var h := _fight("tuna", 220.0, 3)
 	var l := h.rider()
-	h.rescue[0] = true
+	h.afk[0] = true
 	h.run(1.0)
 	l.fish.s = 0.45  # runs 1 and 2 (0.75, 0.5) are due now
 	h.run(0.5)
@@ -99,6 +99,6 @@ func test_pull_directives_go_out_per_peer_and_never_during_a_stagger() -> void:
 		var dd: Dictionary = d[2]
 		assert_eq(dd.get("source"), "fishing")
 	var n := h.directives.size()
-	h.rescue[0] = true
+	h.afk[0] = true
 	h.run(20.0)
-	assert_eq(h.directives.size(), n, "no request during a rescue")
+	assert_eq(h.directives.size(), n, "no request while AFK")

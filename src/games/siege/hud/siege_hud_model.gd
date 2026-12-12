@@ -53,7 +53,6 @@ const STRING_KEYS: Array[String] = [
 	"SIEGE_HUD_OD_WHY_WAVES",
 	"SIEGE_HUD_OD_WHY_WARMUP",
 	"SIEGE_HUD_OD_WHY_LATE",
-	"SIEGE_HUD_OD_WHY_RESCUE",
 	"SIEGE_HUD_OD_WHY_AFK",
 	"SIEGE_HUD_OD_WHY_COASTING",
 	"SIEGE_HUD_BREACH",
@@ -64,7 +63,6 @@ const STRING_KEYS: Array[String] = [
 	"SIEGE_HUD_GATE_FAILING",
 	"SIEGE_HUD_GATE_FAILING_SHORT",
 	"SIEGE_HUD_MARK_OD",
-	"SIEGE_HUD_MARK_RESCUE",
 	"SIEGE_HUD_MARK_AFK",
 	"SIEGE_HUD_CAP_WAVE",
 	"SIEGE_HUD_CAP_BREAK",
@@ -74,10 +72,8 @@ const STRING_KEYS: Array[String] = [
 	"SIEGE_HUD_TARGET",
 	"SIEGE_HUD_TARGET_NONE",
 	"SIEGE_HUD_TARGET_RAMP",
-	"SIEGE_HUD_TARGET_RESCUE",
 	"SIEGE_HUD_TARGET_SPRINT",
 	"SIEGE_HUD_RPM_BAND",
-	"SIEGE_HUD_RPM_RESCUE",
 	"SIEGE_HUD_BPM",
 	"SIEGE_HUD_ERG",
 	"SIEGE_HUD_SIM",
@@ -86,7 +82,6 @@ const STRING_KEYS: Array[String] = [
 	"SIEGE_HUD_LINE_SPIN",
 	"SIEGE_HUD_LINE_LOAD_UP",
 	"SIEGE_HUD_LINE_LOW",
-	"SIEGE_HUD_LINE_RESCUE",
 	"SIEGE_HUD_LINE_COAST",
 	"SIEGE_HUD_LINE_SPRINT",
 	"SIEGE_HUD_LINE_HOLD",
@@ -98,7 +93,6 @@ const STRING_KEYS: Array[String] = [
 	"SIEGE_HUD_NEXT_PHASE",
 	"SIEGE_HUD_NEXT_RESULTS",
 	"SIEGE_HUD_THEN_ERG",
-	"SIEGE_HUD_THEN_RAMP",
 	"SIEGE_HUD_NAME_BREAK",
 	"SIEGE_WARN_RUSH",
 	"SIEGE_PHASE_BUILD_BREAK",
@@ -218,14 +212,12 @@ static func wave_title(state: SiegeState, strings: GameStrings) -> String:
 	return ""
 
 
-## The watts a plan's percent comes out as on the trainer: the unverified factor, whole watts
-## rounded down, the floor and the ceiling (BRIEF 4.6.1, 4.6.12; GovernorClamps). A preview of what
-## the governor will apply: what it does apply comes from telemetry.
-static func applied_w(pct: float, ftp: float, verified: bool = true) -> int:
-	var w := GovernorClamps.pct_to_w(pct, ftp) * GovernorClamps.unverified_factor(verified)
-	return clampi(
-		GovernorClamps.whole_w(w), GovernorClamps.floor_w(ftp), GovernorClamps.ceiling_w(ftp)
-	)
+## The watts a plan's percent comes out as on the trainer: whole watts rounded down, the 50 W
+## floor and the trainer maximum (BRIEF 4.6; GovernorClamps). A preview of what the governor will
+## apply: what it does apply comes from telemetry. `_verified` no longer changes anything.
+static func applied_w(pct: float, ftp: float, _verified: bool = true) -> int:
+	var w := GovernorClamps.pct_to_w(pct, ftp)
+	return clampi(GovernorClamps.whole_w(w), GovernorClamps.floor_w(), GovernorClamps.ceiling_w())
 
 
 ## The phase's planned target in percent `elapsed_s` into it (a ramp's value by then).
@@ -444,7 +436,7 @@ static func pct_ftp(rider: SiegeRiderState) -> int:
 
 ## The teammate cards, every rider but the local one, slot order, at most MAX_CARDS: [{"slot",
 ## "shape", "color", "name", "w" (-1: no data), "pct", "icon" (the station), "afk", "mark",
-## "mark_kind" ("" lamp, "od", "alarm", "dim"), "lamp" (HudRiderNumbers.UNDER, IN_BAND, OVER)}].
+## "mark_kind" ("" lamp, "od", "dim"), "lamp" (HudRiderNumbers.UNDER, IN_BAND, OVER)}].
 ## `tracks` holds one HudRiderNumbers per slot between calls: the lamp's hysteresis on snapshot data.
 static func crew_cards(game: SiegeGame, tracks: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -468,9 +460,6 @@ static func crew_cards(game: SiegeGame, tracks: Dictionary) -> Array[Dictionary]
 		if afk:
 			mark = tx.t("SIEGE_HUD_MARK_AFK")
 			mark_kind = "dim"
-		elif r.rescue:
-			mark = tx.t("SIEGE_HUD_MARK_RESCUE")
-			mark_kind = "alarm"
 		elif r.od_state == SiegeIds.OD_ACTIVE:
 			mark = "%s %s" % [tx.t("SIEGE_HUD_MARK_OD"), HudWidget.clock_text(r.od_s)]
 			mark_kind = "od"
@@ -561,7 +550,7 @@ static func overdrive_face(game: SiegeGame) -> Dictionary:
 			)
 	if r.od_prompt:
 		return _od(OD_PROMPT, tx.t("SIEGE_HUD_OD_READY"), tx.t("SIEGE_HUD_OD_SURGE"), 1.0, true)
-	# the rules' own gate (a human, READY, a WORK phase with >= 30 s left, no rescue, not AFK,
+	# the rules' own gate (a human, READY, a WORK phase with >= 30 s left, not AFK,
 	# pedalling): the plate only takes a press when it would start Overdrive
 	var why := SiegeOverdrive.blocked_reason(s, r, phase_info(s))
 	if why == "":
@@ -577,8 +566,6 @@ static func _od_why_key(s: SiegeState, why: String) -> String:
 	match why:
 		SiegeOverdrive.WHY_TOO_LATE:
 			return "SIEGE_HUD_OD_WHY_LATE"
-		SiegeOverdrive.WHY_RESCUE:
-			return "SIEGE_HUD_OD_WHY_RESCUE"
 		SiegeOverdrive.WHY_AFK:
 			return "SIEGE_HUD_OD_WHY_AFK"
 		SiegeOverdrive.WHY_COASTING:

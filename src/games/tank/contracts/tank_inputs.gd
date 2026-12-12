@@ -20,13 +20,12 @@ var options: Dictionary = {}
 ## Builds the inputs for one tick. `plans`: peer -> the EffortPlan this module built (the
 ## validator's appended cool-down lies past its end and has no meta). `intents`: peer -> Array
 ## of intents already normalized, rate-limited and ownership-filtered, in arrival order.
-## `rescue` / `afk`: peer -> bool from on_rescue / on_afk (a dropped client is AFK).
+## `afk`: peer -> bool from on_afk (a dropped client is AFK too).
 static func from_frame(
 	frame: InputFrame,
 	players: Array[PlayerSlot],
 	plans: Dictionary,
 	intents: Dictionary,
-	rescue: Dictionary,
 	afk: Dictionary
 ) -> TankInputs:
 	var inp := TankInputs.new()
@@ -84,9 +83,9 @@ static func from_frame(
 			ri.ftp_pct = tm.ftp_pct
 			ri.mode = tm.mode
 			ri.applied_target_w = float(tm.applied_target_w)
+			ri.pulled = tm.clamped_by.has(Wl.CLAMP_PULL)
 			ri.wbal_j = tm.wbal_j
 			ri.connected = tm.connected
-		ri.rescue = bool(rescue.get(p.peer_id, false))
 		ri.afk = bool(afk.get(p.peer_id, false)) or not ri.connected
 		for it: Variant in intents.get(p.peer_id, []):
 			if it is Dictionary:

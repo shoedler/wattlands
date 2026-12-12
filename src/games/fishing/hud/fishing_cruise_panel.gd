@@ -6,8 +6,11 @@ extends FishingHudControl
 ## the bpm big; without one the left box alone is 1.5 boxes wide. Under both, as wide as the
 ## boxes, a 30 s power graph (FishingPowerTrace, filled; 1.25 x FTP or the window's most at the
 ## top). Right of the box, bottom-aligned at one x (tag_x()), the zone under the boat and the
-## depth to the floor in a small tag, the kit gear right above it. Hidden while a fish is on in a
-## fight (FishingFightPanel shows the numbers there).
+## depth to the floor in a small tag, the kit gear right above it. Right of those, bottom-aligned
+## at ride_x() (further right when a long zone name needs the room), the ride box: the ride's kcal
+## and its elapsed time (the platform's RideTotals), two
+## small lines in their own panel, as tall as the gear and the tag together. Hidden while a fish is
+## on in a fight (FishingFightPanel shows the numbers there).
 
 ## One box's width, the gap round everything and the rows (art px): the big line's cap, the
 ## small line under it, the graph.
@@ -22,14 +25,19 @@ const TAG_GAP := 4
 ## gear (FishingHud) right above it, both in one place with or without the heart rate box.
 const TAG_H := 13
 const GRAPH_S := 30.0
+## The ride box's height (art px): two small lines, as tall as the kit gear over the zone tag.
+const RIDE_H := 30
 
 var shown: bool = false
 var numbers: Dictionary = {}
 var place: String = ""
 var trace: FishingPowerTrace = FishingPowerTrace.new(GRAPH_S)
-## The panel (and the tag) drawn last, in art px of the rect (tests read them).
+## The ride box's lines ("412 kcal", "6:40 elapsed"; empty before the platform's totals arrive).
+var ride_lines: Array[String] = []
+## The panel (and the tag and the ride box) drawn last, in art px of the rect (tests read them).
 var panel_rect: Rect2i = Rect2i()
 var tag_rect: Rect2i = Rect2i()
+var ride_rect: Rect2i = Rect2i()
 
 
 static func make(p_game: FishingGame, rect: Rect2i) -> FishingCruisePanel:
@@ -51,6 +59,7 @@ func refresh() -> void:
 	numbers = local_numbers(r)
 	trace.add(float(numbers["t"]), float(numbers["power"]), 0.0)
 	shown = r != null and not FishingHudModel.fight_panel_up(game, r)
+	ride_lines = ride_text(game, totals)
 	place = ""
 	if r != null and game.state.world != null:
 		var w := game.state.world
@@ -126,10 +135,49 @@ func _draw() -> void:
 			FishingPalette.HUD_DIM
 		)
 
+	_draw_ride(s, u)
+
+
+## The ride box, bottom-aligned at ride_x(): the kcal line over the elapsed line.
+func _draw_ride(s: float, u: float) -> void:
+	ride_rect = Rect2i()
+	if ride_lines.is_empty():
+		return
+	var tw := 0.0
+	for line in ride_lines:
+		tw = maxf(tw, FishingHudDraw.text_w(line, s))
+	# a long zone name ("The edge of the world") pushes the box right rather than under it
+	var x := maxi(ride_x(), tag_rect.end.x + TAG_GAP if tag_rect.size.x > 0 else 0)
+	ride_rect = Rect2i(x, art_rect.size.y - RIDE_H, ceili(tw / u) + 2 * PAD, RIDE_H)
+	FishingHudDraw.panel(
+		self, Rect2(Vector2(ride_rect.position) * u, Vector2(ride_rect.size) * u), u
+	)
+	var base := float(ride_rect.position.y + PAD + SMALL_CAP) * u
+	for i in ride_lines.size():
+		var at := Vector2(float(ride_rect.position.x + PAD) * u, base + float(i * 13) * u)
+		FishingHudDraw.text(self, at, ride_lines[i], s, FishingPalette.HUD_TEXT)
+
 
 ## The zone tag's x (art px from the rect's left): right of the two-box width, always.
 static func tag_x() -> int:
 	return panel_size(true).x + TAG_GAP
+
+
+## The ride box's x (art px from the rect's left): right of the kit gear over the zone tag.
+static func ride_x() -> int:
+	return tag_x() + FishingHud.GEAR_W + TAG_GAP
+
+
+## The ride box's lines from the local rider's RideTotals ([] for none).
+static func ride_text(p_game: FishingGame, t: RideTotals) -> Array[String]:
+	var out: Array[String] = []
+	if t == null:
+		return out
+	out.append("%d %s" % [t.kcal(), FishingHudModel.tr_key(p_game, FishingHudModel.KEY_KCAL)])
+	out.append(
+		"%s %s" % [t.elapsed_text(), FishingHudModel.tr_key(p_game, FishingHudModel.KEY_ELAPSED)]
+	)
+	return out
 
 
 ## The local rider's FTP (200 W without a rider).

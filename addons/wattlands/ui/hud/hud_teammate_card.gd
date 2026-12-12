@@ -1,7 +1,7 @@
 class_name HudTeammateCard
 extends PanelContainer
 ## One rider in the teammate strip: the slot chip (color + shape + pattern, hollow for slots
-## 4-7), name, raw W, %FTP, and one status line: rescue, AFK, offline, or the game's
+## 4-7), name, raw W, %FTP, and one status line: AFK, offline, or the game's
 ## teammate_status text, with its icon. In band (teammate_status.in_band) shows a bright
 ## border and an "in band" text, so it reads without color. Owned by ui-hud.
 
@@ -60,8 +60,7 @@ func _init() -> void:
 	set_card_scale(1.0)
 
 
-## Use `p` for the panel, border and text (null = the kit look). The in-band glow and the
-## rescue color stay.
+## Use `p` for the panel, border and text (null = the kit look). The in-band glow stays.
 func set_palette(p: HudPalette) -> void:
 	palette = p if p != null else HudPalette.new()
 	for l: Label in [_name, _pct]:
@@ -81,7 +80,7 @@ func set_card_scale(s: float) -> void:
 	_style()
 
 
-## A roster entry: {raw_w, cadence_rpm, ftp_pct, rescue, afk, connected,
+## A roster entry: {raw_w, cadence_rpm, ftp_pct, afk, connected,
 ## status: {in_band, icon, text}, name, slot_index}.
 func set_entry(p_peer: int, entry: Dictionary, p_is_local: bool = false) -> void:
 	peer_id = p_peer
@@ -118,23 +117,17 @@ func is_afk() -> bool:
 	return bool(_entry.get("afk", false))
 
 
-func is_rescue() -> bool:
-	return bool(_entry.get("rescue", false))
-
-
 func in_band() -> bool:
 	var st: Variant = _entry.get("status", {})
 	return st is Dictionary and bool((st as Dictionary).get("in_band", false))
 
 
-## The status line: offline > AFK > rescue > the game's text > in band.
+## The status line: offline > AFK > the game's text > in band.
 func status_text() -> String:
 	if not is_connected_rider():
 		return HudWidget._t("UI_HUD_OFFLINE")
 	if is_afk():
 		return HudWidget._t("UI_HUD_AFK")
-	if is_rescue():
-		return HudWidget._t("UI_HUD_RESCUE")
 	var st: Variant = _entry.get("status", {})
 	if st is Dictionary:
 		var text := str((st as Dictionary).get("text", ""))
@@ -173,9 +166,6 @@ func _style() -> void:
 	if in_band():
 		border = WlTheme.GLOW
 		width = 5
-	if is_rescue():
-		border = WlTheme.WARN
-		width = 5
 	if is_local:
 		width = maxi(width, 3)
 	var sb := WlTheme.panel_style(
@@ -189,7 +179,5 @@ func _style() -> void:
 	sb.content_margin_bottom = 6.0 * _scale
 	add_theme_stylebox_override("panel", sb)
 	_status.label_settings.font_color = (
-		WlTheme.WARN
-		if is_rescue()
-		else (WlTheme.GLOW if in_band() else palette.pick(HudPalette.TEXT, WlTheme.TEXT))
+		WlTheme.GLOW if in_band() else palette.pick(HudPalette.TEXT, WlTheme.TEXT)
 	)

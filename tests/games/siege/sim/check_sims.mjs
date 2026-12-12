@@ -38,13 +38,12 @@
 //                 This is the rules' own state.engines_stopped.
 //   Overdrive     the directive {mode SIM, duration_s 30, reason overdrive, source siege}.
 //   Return (S10)  GAME_SDK 21: SIM -> ERG sets grade 0, then ERG at min(3 s power, the planned
-//                 target), never below the floor, slewing up at 30 W/s and never above the target.
-//                 A rider whose 3 s power is above the plan (a surger at 130 % FTP) is therefore put
-//                 straight on the plan, "exactly at a cap is neither clamped nor counted" (GAME_SDK
-//                 8.2): the trace rows carry clamped_by [] and no switch_ramp, which is correct. S10
-//                 checks the applied_target_w of the rows instead (returnProblems): never above the
-//                 plan, the first row at most min(3 s power, plan) + one row of slew, and the plan
-//                 reached within (plan - first) / 30 + 2 s.
+//                 target), never below the 50 W floor, then the planned target in the next write
+//                 slot, never above it. A rider whose 3 s power is above the plan (a surger at 130 %
+//                 FTP) is therefore put straight on the plan, "exactly at a cap is neither clamped nor
+//                 counted" (GAME_SDK 8.2): the trace rows carry clamped_by [] and no switch_ramp,
+//                 which is correct. S10 checks the applied_target_w of the rows instead
+//                 (returnProblems): never above the plan, and the plan reached within 2 s.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -67,17 +66,15 @@ export const OD_SPAN_S = 30;
 export const OD_SPAN_TOL_S = 2;
 export const MIN_OVERDRIVES = 3;
 export const SWITCH_SPACING_S = 30;
-/** The governor's slew (GAME_SDK 21): ERG targets rise at most 30 W/s, fall at once. */
-export const SLEW_W_PER_S = 30;
 /** The return to ERG: slack on "at or below the plan" and on "back at the plan" (one whole watt). */
 export const RETURN_TOL_W = 1;
-/** The return to ERG: seconds on top of the slew time to reach the plan (write spacing, 1 Hz rows). */
+/** The return to ERG: seconds to reach the plan (the entry's write slot, 1 Hz rows). */
 export const RETURN_PAD_S = 2;
-/** The governor's ERG floor: max(30 % FTP, 50 W) (GAME_SDK 21 "never below the floor"). */
-export const FLOOR_FTP_FRAC = 0.3;
-export const FLOOR_MIN_W = 50;
-export const WARMUP_S = 300;
-export const WARMUP_MAX_PCT = 65;
+/** The governor's ERG floor (BRIEF 4.6): 50 W, whatever the FTP. */
+export const FLOOR_W = 50;
+/** S6: the cadence collapse of s6_sweetspot_cadence_drop (game seconds) and how long it is watched. */
+export const S6_DROP_S = 1200;
+export const S6_WATCH_S = 60;
 export const MAX_SNAPSHOT_BYTES = 8192;
 const EPS = 1e-6;
 
@@ -330,7 +327,7 @@ export function checkS4(reports, opts = {}) {
   return result('S4', title, probs, `100% ${fmt(means[100])}, 90% ${fmt(means[90])}, 80% ${fmt(means[80])}`);
 }
 
-// --- S5: directives, warm-up limits, plans, laps, snapshots in every run ------------------------------------
+// --- S5: directives, the floor, plans, laps, snapshots in every run ------------------------------------------
 
 /** The plan's laps: the phases with lap true (the cool-down is one of them). */
 export function planLaps(report, peer = hostPeer(report)) {
@@ -364,7 +361,7 @@ export function directiveProblems(name, d) {
   return probs;
 }
 
-/** Warm-up, range and haptics problems of one rider's 1 Hz trace (at most 3 messages). */
+/** Floor, range and haptics problems of one rider's 1 Hz trace (at most 3 messages). */
 export function traceProblems(name, peer, rows, ftp) {
   const probs = [];
   const oneWatt = 100 / Math.max(ftp, 1) + EPS;
@@ -374,12 +371,63 @@ export function traceProblems(name, peer, rows, ftp) {
   for (const row of rows) {
     const gt = Number(row.game_t ?? row.t);
     const pct = Number(row.applied_pct);
-    if (gt < WARMUP_S - EPS) {
-      if (row.mode === 'SIM') add(`in SIM at ${fmt(gt)} s (the first ${WARMUP_S} s are ERG)`);
-      if (row.mode === 'ERG' && pct > WARMUP_MAX_PCT + oneWatt) add(`at ${fmt(pct)}% FTP at ${fmt(gt)} s (warm-up max ${WARMUP_MAX_PCT})`);
-    }
+    const w = row.applied_target_w === undefined ? NaN : Number(row.applied_target_w);
+    if (row.mode === 'ERG' && w < FLOOR_W - EPS) add(`ERG at ${fmt(w)} W at ${fmt(gt)} s (below the ${FLOOR_W} W floor)`);
     if (row.mode === 'ERG' && pct > 117 + oneWatt) add(`ERG at ${fmt(pct)}% FTP at ${fmt(gt)} s (max 117)`);
     if (Number(row.haptic ?? 0) !== 0) add(`haptics at ${fmt(gt)} s (Siege sends none)`);
+  }
+  return probs;
+}
+
+/** The peak planned watts of phase `index` of `phases` at `ftp` (a ramp's higher end), or NaN. */
+export function plannedPeakW(phases, index, ftp) {
+  const ph = (phases ?? [])[index];
+  if (!isObj(ph)) return NaN;
+  const pct = Math.max(Number(ph.target_pct), Number(ph.ramp_to_pct ?? ph.target_pct));
+  return (pct * ftp) / 100;
+}
+
+/** Plan problems of one rider's 1 Hz trace (at most 3 messages): every ERG row at or below its
+ *  phase's planned watts, or the 50 W floor where the plan asks for less (Siege never raises the
+ *  load: no directive of its own sets an ERG target, and the return from Overdrive comes back under
+ *  the plan). `phases`: the rider's plan phases (report.plans[peer].phases); `spans`: the rider's
+ *  phase spans (report.phases[peer]). In the first RETURN_PAD_S of a phase a row may still carry
+ *  the phase before's target (a client's row can name the new phase a write slot before its target
+ *  lands). */
+export function planTraceProblems(name, peer, rows, ftp, phases = [], spans = []) {
+  const probs = [];
+  for (const row of rows) {
+    if (row.mode !== 'ERG' || probs.length >= 3) continue;
+    const gt = Number(row.game_t ?? row.t);
+    const w = row.applied_target_w === undefined ? NaN : Number(row.applied_target_w);
+    const idx = Number(row.phase);
+    let plan = plannedPeakW(phases, idx, ftp);
+    const span = (spans ?? []).find((sp) => sp.index === idx);
+    if (span && gt - Number(span.start) < RETURN_PAD_S - EPS && idx > 0) plan = Math.max(plan, plannedPeakW(phases, idx - 1, ftp));
+    const cap = Math.max(plan, FLOOR_W) + RETURN_TOL_W;
+    if (Number.isFinite(plan) && w > cap + EPS) probs.push(`${name}: peer ${peer} ERG at ${fmt(w)} W at ${fmt(gt)} s (above the plan's ${fmt(plan)} W)`);
+  }
+  return probs;
+}
+
+/** A shift's wave target at offset 0 (shifts.json), for waveTargetProblems. */
+export const BASE_WAVE_PCT = { vo2: 112, short: 95, sweetspot: 90, endurance: 70 };
+
+/** Every WORK wave of every plan is exactly the shift's target plus the rider's offset (0 for bots
+ *  and without `--player-options`), never below 50%. The plan builder caps nothing from above. */
+export function waveTargetProblems(name, report) {
+  const probs = [];
+  const base = BASE_WAVE_PCT[report.content_id];
+  if (base === undefined) return probs;
+  const opts = Array.isArray(report.args?.player_options) ? report.args.player_options : [];
+  for (const [peer, plan] of Object.entries(report.plans ?? {})) {
+    const i = (report.slots ?? []).findIndex((s) => String(s.peer) === peer);
+    const slot = (report.slots ?? [])[i];
+    const off = slot && !slot.is_bot ? Number(opts[i]?.wave_offset ?? 0) : 0;
+    const want = Math.max(base + off, 50);
+    for (const ph of plan.phases ?? []) {
+      if (ph.kind === 'WORK' && Math.abs(ph.target_pct - want) > EPS) probs.push(`${name}: peer ${peer} ${ph.label} at ${ph.target_pct}%, wanted ${want}%`);
+    }
   }
   return probs;
 }
@@ -397,6 +445,7 @@ export function planProblems(name, report) {
   for (const [peer, w] of Object.entries(report.plan_warnings ?? {})) {
     if (Array.isArray(w) && w.length) probs.push(`${name}: peer ${peer} plan warnings ${JSON.stringify(w)}`);
   }
+  probs.push(...waveTargetProblems(name, report));
   return probs;
 }
 
@@ -431,6 +480,7 @@ export function runProblems(name, r) {
   for (const [peer, rows] of Object.entries(r.trace ?? {})) {
     const slot = (r.slots ?? []).find((s) => String(s.peer) === peer);
     probs.push(...traceProblems(name, peer, rows, Number(slot?.ftp ?? 200)));
+    probs.push(...planTraceProblems(name, peer, rows, Number(slot?.ftp ?? 200), r.plans?.[peer]?.phases, r.phases?.[peer]));
   }
   if ((r.oversize_snapshots ?? 0) > 0) probs.push(`${name}: ${r.oversize_snapshots} snapshots over 16 KB`);
   if (Number(r.max_snapshot_bytes ?? 0) > MAX_SNAPSHOT_BYTES) probs.push(`${name}: largest snapshot ${r.max_snapshot_bytes} B (limit ${MAX_SNAPSHOT_BYTES})`);
@@ -439,7 +489,7 @@ export function runProblems(name, r) {
 }
 
 export function checkS5(reports) {
-  const title = 'directives clamped and exact, warm-up limits, plans, laps, snapshots, every run complete';
+  const title = 'directives clamped and exact, the 50 W floor, plans, laps, snapshots, every run complete';
   const names = Object.keys(reports);
   if (names.length === 0) return skip('S5', title, 'no reports');
   const probs = [];
@@ -448,31 +498,42 @@ export function checkS5(reports) {
   return result('S5', title, probs, `${names.length} runs (${ctn.join(', ')})`);
 }
 
-// --- S6: rescue is a stagger ---------------------------------------------------------------------------------
+// --- S6: a cadence collapse changes no load ----------------------------------------------------------------
 
 export function checkS6(reports) {
-  const title = 'sweetspot with a cadence collapse: rescue triggers, the plan runs on';
+  const title = 'sweetspot with a cadence collapse: no rescue, the load stays on the plan, the plan runs on';
   const name = 's6_sweetspot_cadence_drop';
   const r = reports[name];
   if (!r) return skip('S6', title, `no ${name} report`);
   const probs = argsProblems(name, r, { content: 'sweetspot' });
   probs.push(...completeProblems(name, r));
   const peer = hostPeer(r);
-  const rescues = (r.events ?? []).filter((e) => e.type === 'rescue' && e.active === true);
-  const traced = (r.trace?.[peer] ?? []).filter((row) => row.rescue === true);
-  if (rescues.length === 0 && traced.length === 0) probs.push('rescue never triggered (no rescue event, no rescue row in the trace)');
-  const first = rescues.length ? Number(rescues[0].t) : Number(traced[0]?.game_t ?? traced[0]?.t ?? 0);
-  if ((rescues.length || traced.length) && first < 1200 - EPS) probs.push(`rescue at ${fmt(first)} s, before the cadence collapse at 1200 s`);
-  const spans = r.phases?.[peer] ?? [];
+  const rows = r.trace?.[peer] ?? [];
   const plan = r.plans?.[peer]?.phases ?? [];
+  if ((r.events ?? []).some((e) => e.type === 'rescue')) probs.push('a rescue event (the governor has no rescue)');
+  const rescued = rows.find((row) => row.rescue === true || (row.clamped_by ?? []).includes('rescue'));
+  if (rescued) probs.push(`a rescue row at ${fmt(Number(rescued.game_t ?? rescued.t))} s (the governor has no rescue)`);
+  const watched = rows.filter((row) => {
+    const gt = Number(row.game_t ?? row.t);
+    return gt >= S6_DROP_S - EPS && gt < S6_DROP_S + S6_WATCH_S && row.mode === 'ERG' && plan[row.phase]?.target_pct !== undefined;
+  });
+  for (const row of watched) {
+    const want = Number(plan[row.phase].target_pct);
+    if (plan[row.phase].ramp_to_pct !== undefined && plan[row.phase].ramp_to_pct !== null && plan[row.phase].ramp_to_pct >= 0) continue;
+    if (Number(row.applied_pct) < want - 1 - EPS) {
+      probs.push(`the load dropped to ${fmt(Number(row.applied_pct))}% FTP at ${fmt(Number(row.game_t ?? row.t))} s (plan ${fmt(want)}%)`);
+      break;
+    }
+  }
+  const spans = r.phases?.[peer] ?? [];
   if (spans.length !== plan.length) probs.push(`${spans.length} phases ran, the plan has ${plan.length}`);
   spans.forEach((s, i) => {
     if (s.index !== i) probs.push(`phase ${i} is missing or out of order (index ${s.index})`);
     if (s.ended_by !== 'duration') probs.push(`phase ${s.index} ${s.label} ended by "${s.ended_by}", not its duration`);
   });
   const odd = (r.directives ?? []).filter((d) => d.kind !== 'cadence_band' && (d.kind !== 'request' || d.requested?.reason !== 'overdrive'));
-  if (odd.length) probs.push(`${odd.length} directives other than Overdrive's (a rescue never rewrites the plan)`);
-  return result('S6', title, probs, `rescue at ${fmt(first)} s, ${spans.length}/${plan.length} phases ran`);
+  if (odd.length) probs.push(`${odd.length} directives other than Overdrive's (a collapse never rewrites the plan)`);
+  return result('S6', title, probs, `${watched.length} ERG rows after the collapse on the plan, ${spans.length}/${plan.length} phases ran`);
 }
 
 // --- S7: determinism ------------------------------------------------------------------------------------------
@@ -562,22 +623,20 @@ export function overdriveDirectives(report) {
   return (report.directives ?? []).filter((d) => d.kind === 'request' && d.requested?.reason === 'overdrive');
 }
 
-/** The ERG target in watts the plan asks of a trace row (the plan's target_pct of the row's phase,
- *  x 0.85 for an unverified FTP, x the slot's FTP; the per-rider wave offset is already in the plan). */
-export function plannedW(plan, row, ftp, unverifiedFactor) {
+/** The ERG target in watts the plan asks of a trace row (the plan's target_pct of the row's phase
+ *  x the slot's FTP, verified or not; the per-rider wave offset is already in the plan). */
+export function plannedW(plan, row, ftp) {
   const pct = plan[row.phase]?.target_pct;
-  return pct === undefined ? NaN : (Number(pct) * unverifiedFactor * ftp) / 100;
+  return pct === undefined ? NaN : (Number(pct) * ftp) / 100;
 }
 
 /** Problems with one return from an Overdrive's SIM span `span` (a modeSpans entry that ended) to
  *  ERG (S10). The governor puts the ERG target at min(3 s power, the planned target) (never below
- *  the floor) and slews it up at 30 W/s, never above the plan; a target exactly at the plan is
+ *  the floor) for one write slot, then on the plan, never above it; a target exactly at the plan is
  *  neither clamped nor counted (GAME_SDK 8.2), so clamped_by is [] for a surger and is not checked.
  *  Asserted on the 1 Hz rows' applied_target_w, with `plan` the rider's phases and `slot` its slot:
  *  1. no row of the phase after the SIM span, while it stays in ERG, is above the plan + 1 W;
- *  2. the first ERG row is at most max(floor, min(3 s power, plan)) + 30 W (one row of slew) + 1 W,
- *     the 3 s power being the mean power_w of the last three SIM rows;
- *  3. the plan (+- 1 W) is reached within (plan - first row) / 30 + 2 s of the first ERG row. */
+ *  2. the plan (+- 1 W) is reached within 2 s of the first ERG row. */
 export function returnProblems(name, peer, rows, span, slot, plan) {
   const probs = [];
   const time = (row) => Number(row.game_t ?? row.t);
@@ -585,32 +644,23 @@ export function returnProblems(name, peer, rows, span, slot, plan) {
   const at = `${name}: peer ${peer} returned to ERG at ${fmt(span.to)} s`;
   if (back.mode !== 'ERG') return [`${name}: peer ${peer} left SIM at ${fmt(span.to)} s into ${back.mode}, not ERG`];
   const ftp = Number(slot?.ftp ?? 200);
-  const u = slot && slot.ftp_verified === false ? 0.85 : 1;
-  const planned = plannedW(plan, back, ftp, u);
+  const planned = plannedW(plan, back, ftp);
   const first = Number(back.applied_target_w);
   if (!Number.isFinite(first) || !Number.isFinite(planned)) return [`${at}: the trace row has no applied_target_w or its phase no target_pct`];
   // 1. never above the plan while the phase goes on in ERG.
   for (let i = span.afterIdx; i < rows.length && rows[i].mode === 'ERG' && rows[i].phase === back.phase; i++) {
     const w = Number(rows[i].applied_target_w);
-    const limit = plannedW(plan, rows[i], ftp, u) + RETURN_TOL_W;
+    const limit = plannedW(plan, rows[i], ftp) + RETURN_TOL_W;
     if (w > limit + EPS) {
       probs.push(`${at}: ${fmt(w)} W at ${fmt(time(rows[i]))} s is above the planned ${fmt(limit - RETURN_TOL_W)} W (+ ${RETURN_TOL_W} W)`);
       break;
     }
   }
-  // 2. the first row: min(3 s power, plan), at least the floor, plus the slew of one row.
-  const last3 = rows.slice(Math.max(span.startIdx, span.endIdx - 2), span.endIdx + 1).map((row) => Number(row.power_w));
-  if (last3.length && last3.every(Number.isFinite)) {
-    const p3 = mean(last3);
-    const floor = Math.max(FLOOR_FTP_FRAC * ftp, FLOOR_MIN_W);
-    const bound = Math.max(floor, Math.min(p3, planned)) + SLEW_W_PER_S + RETURN_TOL_W;
-    if (first > bound + EPS) probs.push(`${at} at ${fmt(first)} W, above min(3 s power ${fmt(p3)} W, planned ${fmt(planned)} W) + ${SLEW_W_PER_S} W of slew: not a ramped switch`);
-  }
-  // 3. the plan is reached at the slew rate.
-  const deadline = time(back) + Math.max(planned - first, 0) / SLEW_W_PER_S + RETURN_PAD_S;
+  // 2. the plan is reached within one write slot and a row.
+  const deadline = time(back) + RETURN_PAD_S;
   let reached = false;
   for (let i = span.afterIdx; i < rows.length && time(rows[i]) <= deadline + EPS; i++) {
-    if (rows[i].mode === 'ERG' && Math.abs(Number(rows[i].applied_target_w) - plannedW(plan, rows[i], ftp, u)) <= RETURN_TOL_W + EPS) {
+    if (rows[i].mode === 'ERG' && Math.abs(Number(rows[i].applied_target_w) - plannedW(plan, rows[i], ftp)) <= RETURN_TOL_W + EPS) {
       reached = true;
       break;
     }
@@ -646,9 +696,6 @@ export function overdriveProblems(name, r) {
     const dur = rec.applied?.duration_s;
     if (typeof dur === 'number' && Math.abs(dur - OD_SPAN_S) > 0.1) probs.push(`${name}: directive ${d.id} applied ${dur} s`);
     if (rec.applied?.sim_block !== true) probs.push(`${name}: directive ${d.id} did not open a SIM block (${JSON.stringify(rec.applied)})`);
-    const rows = r.trace?.[peer] ?? [];
-    const rescued = rows.filter((row) => row.rescue === true && Number(row.game_t ?? row.t) >= t0 - 1.5 && Number(row.game_t ?? row.t) <= t0 + OD_SPAN_S + 1);
-    if (rescued.length) probs.push(`${name}: directive ${d.id}: peer ${peer} in rescue around the Overdrive at ${fmt(rescued[0].game_t ?? rescued[0].t)} s`);
   }
   for (const [peer, list] of Object.entries(byPeer)) {
     const rows = r.trace?.[peer] ?? [];

@@ -59,7 +59,6 @@ func before_each() -> void:
 	_settings.bus = _bus
 	autofree(_settings)
 	_settings.load_all()
-	_settings.profile.skip_warmup = true
 	# The manager adopts both as children (and frees them with itself), so the trainer's
 	# shutdown at teardown still finds its transport.
 	_link = KickrLink.new()

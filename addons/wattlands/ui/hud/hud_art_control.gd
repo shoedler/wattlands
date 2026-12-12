@@ -4,7 +4,8 @@ extends Control
 ## of the art canvas); the HudLayer anchors that rect on the current canvas (PixelViewport) and sizes
 ## the Control to it on screen. It draws in art px under a scale transform (u() screen px per art px)
 ## with nearest filtering, so everything lands on the art grid. It ignores the mouse, refreshes every
-## frame and gets the local rider's telemetry from the HudLayer (set_telemetry, found by has_method).
+## frame and gets the local rider's telemetry from the HudLayer (set_telemetry, found by has_method)
+## and its running work, kcal and elapsed ride time (set_ride_totals; GAME_SDK 10.5).
 ## A game's base adds its typed game and state and overrides has_state().
 ##
 ## paint() under that scale is the default path, and a new game should use it. Two games step off it,
@@ -16,6 +17,8 @@ extends Control
 var art_rect: Rect2i = Rect2i(0, 0, 960, 540)
 ## The local rider's latest telemetry (null until the HUD sends one; the rider state stands in).
 var tm: Telemetry = null
+## The local rider's running totals (null until the HUD sends them; read only).
+var totals: RideTotals = null
 ## How many times _draw ran (tests).
 var draws: int = 0
 ## u() before the Control has a size (the art scale at 1080p).
@@ -42,6 +45,12 @@ func place_at(rect: Rect2i) -> void:
 ## The HudLayer's per-tick local telemetry.
 func set_telemetry(t: Telemetry) -> void:
 	tm = t
+
+
+## The HudLayer's per-tick ride totals of the local rider (the GameHost's object: read it, never
+## change it).
+func set_ride_totals(t: RideTotals) -> void:
+	totals = t
 
 
 func _process(delta: float) -> void:

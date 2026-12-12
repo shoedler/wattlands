@@ -158,8 +158,8 @@ func _check_fits(n: int) -> AppResultsScreen:
 	)
 	if mine != null:
 		assert_true(mine.text.contains("1284 / 1302 / 1277"), "in full")
-	# Every rider's row is in the grid (7 columns: the header plus one line per rider).
-	assert_eq(s.rows_grid.get_child_count(), 7 * (n + 1), "%d rider(s): a grid row per rider" % n)
+	# Every rider's row is in the grid (8 columns: the header plus one line per rider).
+	assert_eq(s.rows_grid.get_child_count(), 8 * (n + 1), "%d rider(s): a grid row per rider" % n)
 	for c in s.rows_grid.get_children():
 		assert_true((c as Control).is_visible_in_tree())
 	for id: String in ["upload", "continue"]:

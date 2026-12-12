@@ -11,7 +11,7 @@ extends RefCounted
 ## steam window), raised once when they come up; sprint prompts only show to a rider who can sprint
 ## for them: "Surge to evade" in a SIM WORK phase past the first 300 s (TankRiderState.can_evade,
 ## never in WARMUP, RECOVERY or ERG phases: brief 2.3, 2.4), "Surge to overpressure" in the steam
-## window. The arc generator's stall is announced to the whole crew, like the dynamo's.
+## window.
 ## v3: "Seat: <seat>" to the rider who just moved seats.
 ## Free roam (brief 2.10, 3.6): "Turn around" to the Drive rider when the tank
 ## stands at a turning place, "Engage" to everyone when it halts for a strongpoint or a heavy tank,
@@ -37,9 +37,6 @@ const BANNER_S := 3.0
 var ctx: GameContext = null
 
 var _prompt: String = PROMPT_NONE
-var _stalled: bool = false
-var _arc_stalled: bool = false
-var _rescue: bool = false
 var _regroup: bool = false
 var _all_afk: bool = false
 var _at_end: int = 0
@@ -58,7 +55,7 @@ func _init(p_ctx: GameContext) -> void:
 static func prompt_of(state: TankState, rider: TankRiderState) -> String:
 	if state == null or rider == null or state.seg.kind != Wl.WORK:
 		return PROMPT_NONE
-	if rider.afk or rider.rescue or state.all_afk:
+	if rider.afk or state.all_afk:
 		return PROMPT_NONE
 	if rider.can_evade and telegraph_running(state):
 		return PROMPT_EVADE
@@ -82,28 +79,6 @@ static func telegraph_running(state: TankState) -> bool:
 	return false
 
 
-## True while the arc generator is stalled: its room says so, or its rider is in a rescue hold.
-static func arc_stalled(state: TankState) -> bool:
-	var st := state.station(TankIds.ENGINE_ARC)
-	if st == null:
-		return false
-	if (st as TankArcState).stalled:
-		return true
-	var holder := state.rider_at(st.slot)
-	return holder != null and holder.rescue
-
-
-## True while the dynamo is stalled: its station says so, or its rider is in a rescue hold.
-static func dynamo_stalled(state: TankState) -> bool:
-	var st := state.station(TankIds.ENGINE_DYNAMO)
-	if st == null:
-		return false
-	if (st as TankDynamoState).stalled:
-		return true
-	var holder := state.rider_at(st.slot)
-	return holder != null and holder.rescue
-
-
 ## State-driven cues for the local rider, after a host step or an applied snapshot.
 func on_state(state: TankState) -> void:
 	var me := state.rider(ctx.local_peer) if state != null else null
@@ -113,18 +88,6 @@ func on_state(state: TankState) -> void:
 	if prompt != _prompt and prompt != PROMPT_NONE:
 		_toast(str(PROMPT_KEYS[prompt]))
 	_prompt = prompt
-	var stalled := dynamo_stalled(state)
-	if stalled and not _stalled:
-		_toast("TANK_TOAST_DYNAMO_STALLED")
-	_stalled = stalled
-	var arc := arc_stalled(state)
-	if arc and not _arc_stalled:
-		_toast("TANK_TOAST_ARC_STALLED")
-	_arc_stalled = arc
-	var own_stall := me.engine == TankIds.ENGINE_DYNAMO or me.engine == TankIds.ENGINE_ARC
-	if me.rescue and not _rescue and not own_stall:
-		_toast("TANK_TOAST_STAGGER")
-	_rescue = me.rescue
 	var regroup := state.seg.regroup and state.seg.kind == Wl.WORK
 	if regroup and not _regroup:
 		_toast("TANK_TOAST_REGROUP")

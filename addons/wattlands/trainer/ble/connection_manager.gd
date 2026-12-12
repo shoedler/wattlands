@@ -41,7 +41,7 @@ extends Node
 ## control-point write unanswered after its two retries: "the link is presumed dead") or after
 ## a control loss is handled the same way: drop the link, back off, connect, run begin()
 ## again, then trainer_ready + reconnected, so the governor restores its last safe mode
-## (BRIEF 4.4) and panic, rescue and the exit writes reach the trainer again.
+## (BRIEF 4.4) and panic and the exit writes reach the trainer again.
 ## Control lost (Request Control 0x05 or Machine Status 0xFF, FtmsClient.control_lost):
 ## status STATUS_CONTROL_LOST with the "another app may hold control" detail, control_lost
 ## emitted, and no automatic retry (grabbing control back from a running Zwift session

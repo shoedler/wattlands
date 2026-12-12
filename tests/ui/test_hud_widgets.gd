@@ -270,7 +270,7 @@ func test_clock_text() -> void:
 func _roster() -> Dictionary:
 	return {
 		1: {"name": "Ada", "slot_index": 0, "raw_w": 212.4, "ftp_pct": 85.0, "connected": true},
-		3: {"name": "Bo", "slot_index": 5, "raw_w": 150.0, "ftp_pct": 75.0, "rescue": true},
+		3: {"name": "Bo", "slot_index": 5, "raw_w": 150.0, "ftp_pct": 75.0},
 		-1:
 		{
 			"name": "Bot 1",
@@ -304,7 +304,7 @@ func test_teammate_cards_follow_slot_order_and_looks() -> void:
 func test_teammate_status_lines() -> void:
 	var tm: HudTeammates = _add(HudTeammates.new())
 	tm.set_roster(_roster())
-	assert_eq(tm.card(3).status_text(), tr("UI_HUD_RESCUE"))
+	assert_eq(tm.card(3).status_text(), "", "no status: an empty line")
 	assert_true(tm.card(-1).in_band())
 	assert_eq(tm.card(-1).status_text(), tr("UI_HUD_IN_BAND"))
 	tm.set_status(1, {"in_band": false, "icon": "res://does/not/exist.png", "text": "Diesel"})
@@ -315,7 +315,7 @@ func test_teammate_status_lines() -> void:
 	r[3]["connected"] = false
 	tm.set_roster(r)
 	assert_eq(tm.card(1).status_text(), tr("UI_HUD_AFK"))
-	assert_eq(tm.card(3).status_text(), tr("UI_HUD_OFFLINE"), "offline wins over rescue")
+	assert_eq(tm.card(3).status_text(), tr("UI_HUD_OFFLINE"))
 
 
 func test_teammate_icon_from_res_path() -> void:
@@ -618,29 +618,10 @@ func test_toasts_in_a_small_rect_stay_readable() -> void:
 	assert_eq(t.texts(), ["four"], "trimmed to what fits")
 
 
-func test_banner_safety_priority() -> void:
+func test_banner_has_no_safety_panel() -> void:
 	var b: HudBanner = _add(HudBanner.new())
-	assert_eq(b.safety_state(), HudBanner.SAFETY_NONE)
-	assert_eq(b.safety_text(), "")
-	b.set_safety(true, false)
-	assert_eq(b.safety_state(), HudBanner.SAFETY_WARMUP)
-	assert_eq(b.safety_text(), tr("UI_BANNER_WARMUP"))
-	b.set_safety(true, true)
-	assert_eq(b.safety_state(), HudBanner.SAFETY_RESCUE, "rescue over warm-up")
-	assert_eq(b.safety_text(), tr("UI_BANNER_RESCUE"))
-	b.show_safety = false
-	assert_eq(b.safety_state(), HudBanner.SAFETY_RESCUE, "rescue always shows (4.6.3)")
-	b.set_safety(true, false)
-	assert_eq(b.safety_state(), HudBanner.SAFETY_NONE, "warm-up hidden when off")
-	assert_eq(b.safety_text(), "")
-	b.set_safety(false, true)
-	assert_eq(b.safety_state(), HudBanner.SAFETY_RESCUE)
-	assert_eq(HudWidget.font_px(b.safety_label()), WlTheme.BANNER_PX, "rescue at full size")
-	b.set_safety(true, false)
-	b.show_safety = true
-	assert_eq(b.safety_text(), tr("UI_BANNER_WARMUP"), "and back when turned on")
-	b.set_safety(false, false)
-	assert_eq(b.safety_text(), "")
+	assert_false(b.has_method("set_safety"), "no warm-up or rescue notice")
+	assert_eq(b.get_child_count(), 2, "the trainer notice and the game banner")
 
 
 ## The pause symbol (BRIEF 3.5): two bars, the title and the resume hint, hidden until paused.
@@ -674,8 +655,8 @@ func test_power_gauge_heart_rate() -> void:
 	assert_false(g.heart_rate_label().visible, "hidden again when the sensor goes quiet")
 
 
-## The trainer notice (BRIEF 4.4) sits between the safety and the game banner, in the
-## smaller size, until cleared; show_safety does not hide it.
+## The trainer notice (BRIEF 4.4) sits above the game banner, in the smaller size, until
+## cleared.
 func test_banner_trainer_notice() -> void:
 	var b: HudBanner = _add(HudBanner.new())
 	var panel := b.trainer_label().get_parent() as Control
@@ -685,37 +666,32 @@ func test_banner_trainer_notice() -> void:
 	assert_eq(b.trainer_text(), "Another app may hold control")
 	assert_eq(b.trainer_label().text, "Another app may hold control")
 	assert_true(panel.visible)
-	assert_eq(panel.get_index(), 1, "after the safety banner")
-	assert_eq(b.game_label().get_parent().get_index(), 2, "before the game banner")
+	assert_eq(panel.get_index(), 0, "first")
+	assert_eq(b.game_label().get_parent().get_index(), 1, "before the game banner")
 	assert_eq(HudWidget.font_px(b.trainer_label()), 34, "0.6 x the 56 px banner size")
 	assert_eq(WlTheme.BANNER_PX, 56)
-	b.show_safety = false
-	assert_true(panel.visible, "not a warm-up banner")
 	b.tick(60.0)
 	assert_eq(b.trainer_text(), "Another app may hold control", "no timeout")
 	b.fit_to(Vector2(640, 60))
-	assert_eq(HudWidget.font_px(b.trainer_label()), HudBanner.MIN_WARMUP_PX, "the floor")
-	assert_eq(HudBanner.MIN_WARMUP_PX, 28)
+	assert_eq(HudWidget.font_px(b.trainer_label()), HudBanner.MIN_SMALL_PX, "the floor")
+	assert_eq(HudBanner.MIN_SMALL_PX, 28)
 	b.set_trainer_notice("")
 	assert_eq(b.trainer_text(), "")
 	assert_false(panel.visible)
 
 
-## In a small art-pixel rect the safety banners stay readable from 3 m (they wrap or
-## overflow the rect rather than shrink below the floor).
+## In a small art-pixel rect the banners stay readable from 3 m (they wrap or overflow the rect
+## rather than shrink below the floor).
 func test_banners_in_a_small_rect_stay_readable() -> void:
 	var b: HudBanner = _add(HudBanner.new())
 	b.fit_to(Vector2(640, 60))
-	b.set_safety(false, true)
-	assert_gte(HudWidget.font_px(b.safety_label()), HudBanner.MIN_FONT_PX, "rescue")
 	assert_gte(HudBanner.MIN_FONT_PX, 32)
-	b.set_safety(true, false)
-	assert_gte(HudWidget.font_px(b.safety_label()), HudBanner.MIN_WARMUP_PX, "warm-up")
 	b.show_game_banner("Strike!", 2.0)
 	assert_gte(HudWidget.font_px(b.game_label()), HudBanner.MIN_FONT_PX, "game banner")
+	b.set_trainer_notice("Another app may hold control")
+	assert_gte(HudWidget.font_px(b.trainer_label()), HudBanner.MIN_SMALL_PX, "trainer notice")
 	b.fit_to(Vector2(1280, 400))
-	b.set_safety(false, true)
-	assert_eq(HudWidget.font_px(b.safety_label()), WlTheme.BANNER_PX, "full size in a tall rect")
+	assert_eq(HudWidget.font_px(b.game_label()), WlTheme.BANNER_PX, "full size in a tall rect")
 
 
 func test_banner_game_text_expires() -> void:

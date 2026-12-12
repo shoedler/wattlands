@@ -195,9 +195,8 @@ func profile_fields() -> Array:
 			]
 		),
 		num_field("difficulty", "APP_FIELD_DIFFICULTY", "difficulty_pct", 0.0, 100.0, 10.0, "%"),
-		num_field("grade_min", "APP_FIELD_GRADE_MIN", "grade_min_pct", -10.0, 0.0, 1.0, "%"),
-		num_field("grade_max", "APP_FIELD_GRADE_MAX", "grade_max_pct", 0.0, 16.0, 1.0, "%"),
-		toggle_field("skip_warmup", "APP_FIELD_SKIP_WARMUP", "skip_warmup"),
+		num_field("grade_min", "APP_FIELD_GRADE_MIN", "grade_min_pct", -327.0, 0.0, 1.0, "%"),
+		num_field("grade_max", "APP_FIELD_GRADE_MAX", "grade_max_pct", 0.0, 327.0, 1.0, "%"),
 		toggle_field("autopilot", "APP_FIELD_AUTOPILOT", "autopilot_default"),
 		{"id": "back", "label": t("APP_BACK"), "type": "action", "run": _back},
 	]

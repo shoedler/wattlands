@@ -19,7 +19,6 @@ func _own_profile() -> RiderProfile:
 	p.ftp_verified = false
 	p.haptics_on = false
 	p.haptic_intensity_pct = 40.0
-	p.skip_warmup = false
 	return p
 
 
@@ -66,7 +65,7 @@ func test_a_hosts_slot_cannot_set_the_clients_safety_values() -> void:
 	assert_push_warning("using the rider's own profile")
 	var params := r.governor_params()
 	assert_eq(float(params["ftp_w"]), 200.0, "the rider's own FTP")
-	assert_false(bool(params["ftp_verified"]), "unverified: the 0.85 factor stays")
+	assert_false(bool(params["ftp_verified"]), "the rider's own unverified FTP")
 	assert_false(bool(params["haptics_on"]), "the rider opted out of haptics")
 	assert_almost_eq(float(params["haptic_intensity"]), 0.4, 1e-9)
 	assert_eq(slot.ftp, 200.0, "the local slot now says what the governor uses")
@@ -78,7 +77,8 @@ func test_a_hosts_slot_cannot_set_the_clients_safety_values() -> void:
 	assert_false(bool(st["ftp_verified"]))
 
 
-## The W3 repro's effect: a PlanValidator-finalized 50% warm-up phase wrote 1500 W ERG.
+## The W3 repro's effect: a PlanValidator-finalized 50% warm-up phase wrote 1500 W ERG (50% of
+## the host's 5000 W). The trainer gets 50% of the rider's own 200 W.
 func test_the_trainer_gets_the_riders_own_watts() -> void:
 	var r := _rider(_own_profile(), _hostile_slot(2), _mock())
 	var plan := PlanValidator.finalize(
@@ -91,10 +91,8 @@ func test_the_trainer_gets_the_riders_own_watts() -> void:
 		r.tick(DT)
 	var st := r.governor.status()
 	var w := int(st["applied_target_w"])
-	assert_lte(
-		w, 300, "150%% of the rider's 200 W FTP is the most any ERG target may be; applied %d W" % w
-	)
-	assert_eq(int(st["governed_target_w"]), 85, "50% x 200 W x 0.85 (unverified)")
+	assert_lt(w, 2500, "not 50%% of the host's 5000 W; applied %d W" % w)
+	assert_eq(int(st["governed_target_w"]), 100, "50% x the rider's own 200 W, unverified as given")
 
 
 func test_an_honest_slot_changes_nothing_and_logs_nothing() -> void:

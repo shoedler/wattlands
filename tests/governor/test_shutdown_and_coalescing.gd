@@ -58,7 +58,7 @@ func test_setup_again_revives_after_shutdown() -> void:
 		rig.gov.tick(DT)
 	assert_gt(dev2.writes.size(), 0)
 	assert_eq(dev2.writes[0]["op"], "erg", "the reconnect re-enters ERG through the entry rule")
-	assert_eq(int(dev2.writes[0]["w"]), 60)
+	assert_eq(int(dev2.writes[0]["w"]), 50)
 
 
 func test_busy_session_never_exceeds_2_writes_per_second() -> void:

@@ -260,7 +260,6 @@ func test_the_state_v2_names_exist() -> void:
 		"p_eff_w",
 		"raw_w",
 		"cadence_rpm",
-		"rescue",
 		"afk",
 		"gold",
 		"od_state",
@@ -271,6 +270,7 @@ func test_the_state_v2_names_exist() -> void:
 		"wave_weapon_s"
 	]:
 		assert_true(f in s.riders[0], f)
+	assert_false("rescue" in s.riders[0], "no rescue: the trainer never eases a rider's load")
 	for f: String in [
 		"id", "level", "m", "wind", "yaw_deg", "arm", "rack", "damage_wave", "shots", "hits"
 	]:

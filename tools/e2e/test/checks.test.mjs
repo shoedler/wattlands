@@ -121,38 +121,65 @@ test('checkFinalState: tolerance, per-peer keys, missing state', () => {
   assert.equal(C.checkFinalState({ host: null }).ok, false);
 });
 
-test('checkWarmup: ERG <= 65% FTP and SIM grade -2..+3', () => {
+test('checkTrainerLimits: ERG whole watts at or above 50 W, SIM grade inside the FTMS range', () => {
   const good = [
-    { t: 0, mode: 'ERG', applied_pct: 50 },
-    { t: 1, mode: 'ERG', applied_pct: 65 },
-    { t: 2, mode: 'SIM', applied_grade_pct: -2 },
-    { t: 3, mode: 'SIM', applied_grade_pct: 3 },
+    { t: 0, mode: 'ERG', applied_target_w: 50 },
+    { t: 1, mode: 'ERG', applied_target_w: 1200 },
+    { t: 2, mode: 'SIM', applied_grade_pct: -12 },
+    { t: 3, mode: 'SIM', applied_grade_pct: 25 },
     { t: 4, mode: 'OFF' },
   ];
-  const r = C.checkWarmup(good);
+  const r = C.checkTrainerLimits(good, [], 1800);
   assert.equal(r.ok, true, r.violations.join('\n'));
   assert.equal(r.erg, 2);
   assert.equal(r.sim, 2);
-  assert.equal(C.checkWarmup([{ t: 0, mode: 'ERG', applied_pct: 65.5 }]).ok, false);
-  assert.equal(C.checkWarmup([{ t: 0, mode: 'SIM', applied_grade_pct: 3.2 }]).ok, false);
-  assert.equal(C.checkWarmup([{ t: 0, mode: 'SIM', applied_grade_pct: -2.5 }]).ok, false);
-  assert.match(C.checkWarmup([{ t: 0, mode: 'ERG' }]).violations[0], /without applied_pct/);
-  assert.match(C.checkWarmup([]).violations[0], /no trace/);
-  const dir = [{ id: 4, applied: { target_pct: 70 }, clamped_by: [] }, { id: 5, refused: true, reason: 'x', applied: { target_pct: 99 } }];
-  const d = C.checkWarmup(good, dir);
+  assert.equal(C.checkTrainerLimits([{ t: 0, mode: 'ERG', applied_target_w: 49 }], [], 1800).ok, false);
+  assert.equal(C.checkTrainerLimits([{ t: 0, mode: 'ERG', applied_target_w: 120.5 }], [], 1800).ok, false);
+  assert.equal(C.checkTrainerLimits([{ t: 0, mode: 'SIM', applied_grade_pct: 400 }], [], 1800).ok, false);
+  assert.match(C.checkTrainerLimits([{ t: 0, mode: 'ERG' }], [], 1800).violations[0], /without applied_target_w/);
+  assert.match(C.checkTrainerLimits([], [], 1800).violations[0], /no trace/);
+  const dir = [{ id: 4, applied: { target_w: 30 }, clamped_by: [] }, { id: 5, refused: true, reason: 'x', applied: { target_w: 10 } }];
+  const d = C.checkTrainerLimits(good, dir, 1800);
   assert.equal(d.ok, false);
   assert.equal(d.violations.length, 1);
   assert.match(d.violations[0], /id=4/);
-  assert.equal(C.checkWarmup(good, [{ id: 6, applied: { grade_pct: 4 }, clamped_by: [] }]).ok, false);
+  assert.equal(C.checkTrainerLimits(good, [{ id: 6, applied: { grade_pct: -400 }, clamped_by: [] }], 1800).ok, false);
+});
+
+test('checkTrainerLimits: every applied ERG target and pull inside [50 W, the trainer maximum] (BRIEF 7.7)', () => {
+  const ok = [{ t: 0, mode: 'ERG', applied_target_w: 600 }];
+  assert.equal(C.checkTrainerLimits(ok, [], 600).ok, true, 'a target at the maximum is inside');
+  const over = C.checkTrainerLimits([{ t: 3, mode: 'ERG', applied_target_w: 601 }], [], 600);
+  assert.equal(over.ok, false);
+  assert.match(over.violations[0], /trace\[0\] t=3: ERG target 601 W above the 600 W trainer maximum/);
+  const rec = (applied) => [{ id: 7, applied, clamped_by: [] }];
+  const target = C.checkTrainerLimits(ok, rec({ target_w: 650 }), 600);
+  assert.equal(target.ok, false);
+  assert.match(target.violations[0], /id=7: applied target_w 650 W above the 600 W trainer maximum/);
+  const pull = C.checkTrainerLimits(ok, rec({ target_w: 580, target_with_pull_w: 640 }), 600);
+  assert.equal(pull.ok, false, 'the with-pull total is checked even when target_w is inside');
+  assert.equal(pull.violations.length, 1);
+  assert.match(pull.violations[0], /id=7: applied target_with_pull_w 640 W above the 600 W trainer maximum/);
+  const low = C.checkTrainerLimits(ok, rec({ target_w: 50, target_with_pull_w: 45 }), 600);
+  assert.equal(low.ok, false);
+  assert.match(low.violations[0], /id=7: applied target_with_pull_w 45 W below the 50 W floor/);
+  const lowTarget = C.checkTrainerLimits(ok, rec({ target_w: 40, target_with_pull_w: 90 }), 600);
+  assert.equal(lowTarget.ok, false);
+  assert.match(lowTarget.violations[0], /id=7: applied target_w 40 W below the 50 W floor/);
+  assert.equal(C.checkTrainerLimits(ok, rec({ target_w: 600, target_with_pull_w: 600 }), 600).ok, true);
+  const noMax = C.checkTrainerLimits(ok, [], undefined);
+  assert.equal(noMax.ok, false, 'a report without the trainer maximum fails');
+  assert.match(noMax.violations[0], /no trainer_max_w/);
+  assert.equal(C.checkTrainerLimits(ok, [], 0).ok, false, 'nor is 0 W a maximum');
 });
 
 test('checkDirectives: every record clamped or refused with a reason', () => {
   const host = { peer_id: 1, directives: [
     { id: 1, peer: 1, applied: { target_pct: 60 }, clamped_by: [] },
-    { id: 2, peer: 2, applied: { target_pct: 60 }, clamped_by: ['warmup'] },
+    { id: 2, peer: 2, applied: { target_pct: 60 }, clamped_by: ['ceiling'] },
     { id: 3, peer: -1, applied: {}, clamped_by: [] },
   ] };
-  const client1 = { peer_id: 2, directives: [{ id: 2, applied: { target_pct: 60 }, clamped_by: ['warmup'] }] };
+  const client1 = { peer_id: 2, directives: [{ id: 2, applied: { target_pct: 60 }, clamped_by: ['ceiling'] }] };
   assert.equal(C.checkDirectives({ host, client1 }).ok, true);
   const missing = C.checkDirectives({ host, client1: { peer_id: 2, directives: [] } });
   assert.equal(missing.ok, false);

@@ -5,9 +5,9 @@ Design notes only: none of this is built (BRIEF 1 marks it P2). Game-specific P2
 ## Kart Rush (a future game)
 
 - Versus for 2 to 8 riders, with bots filling slots: lane racing on a closed loop with 3 lanes and 3 laps.
-- Elevation becomes course grade (`grade_source: course` or `game`), stacked by the governor (BRIEF 4.6.6).
+- Elevation becomes course grade (`grade_source: course` or `game`), stacked as in BRIEF 4.5.
 - Drafting: 1 to 10 m behind another kart in the same lane cuts CdA by up to 30% and scales the `cw` factor sent to the trainer by the same factor (a relative factor in [0.5, 1.0], so it can only lower resistance).
-- Position-weighted items (leaders get weaker ones): Tailwind, Headwind Cloud, Fender, Tow Rope. Every resistance effect is a haptic request to the receiver's governor (at most +3% for 8 s, 15 s cooldown), never a direct grade.
+- Position-weighted items (leaders get weaker ones): Tailwind, Headwind Cloud, Fender, Tow Rope. Every resistance effect is a haptic request to the receiver's governor, never a direct grade.
 - Start: a neutral roll-out at ERG 60% FTP behind a pace car (warm-up content), then a ramped switch to SIM for the race.
 - Results: positions, best lap, sprint peaks; grade from position and effort compliance; FIT laps per race lap.
 
@@ -33,7 +33,7 @@ Found in the pre-release review or left open after the W3 and W4 fix rounds, eac
 - Content: the platform's UI font is the BRIEF 3.9 fallback (Godot's default font), because downloading assets needs approval in chat.
 - Audio, shared: the first-come 60 ms gap between a crew's sounds could give each machine a share, since a mate's machine gun can lose its strokes under Drive in a full crew (9 of 24 cadence mixes read under -1 dB; `seat_levels.test.mjs` reads one); `shapeOf` and `strokeOf` in `tests/games/tank/audio/diesel_stroke.mjs` could move to `tools/audio/lib/`; `SiegeAudio`'s arrow spread, shuffle, pile step and the alarm's crowd step could move to the kit; `live_report`'s arrow names could come from a bank field; crowd voices start on Godot's 512-sample grid (a 93.75 Hz line in 4-8 kHz, not yet heard); output above 13 kHz shows resampler images of 22 kHz files, which A9 and A17 can't see, in every game; A1 reads only the preview, while Castellum Rotae's solo session plays under its floor.
 - Torque Company art: `TankEnemyDraw._hatch` stays only for `test_tank_art_round2`; the HALT LINE touches at 852 px (`advance_far`, `bow_duel`); the `near_ambush` seam clips the recon at 852 px; `TankForest.draw_base` floats a comb in `far_duel`; a tankette behind a recon in `near_ambush` can't be told apart.
-- Ride menus: a recovery surge can still pick Resume, Panic or End in the ride menu; a surge can pick "Resume the trainer" on the panic menu (check it against BRIEF 4.6.5); the title's held first item takes a surge while `need_fresh` is true.
+- Ride menus: a recovery surge can still pick Resume, Panic or End in the ride menu; a surge can pick "Resume the trainer" on the panic menu (check it against BRIEF 4.6.3); the title's held first item takes a surge while `need_fresh` is true.
 - Audio: A17 reads the top band at runtime pitch and holds only Siege, because the others would fail: Tank -27.41 (`turbo_whistle`), Fishing -18.26 (`prop_churn`), Workout -31.72 (`wind_rush`), against -32. Siege's A14 is waived with its numbers on the card. A ram's battering is unmeasured in a real wave. Torque Company's Steam seat is the next highest in the band its Lights left (loudest 186 ms +5.8 / +4.4 / +3.7 dB at 60 / 90 / 110 rpm).
 - Shared code that could move: `quantize` and `encodeIndexed` to `tools/art/lib`; a help-point mapping hook and a per-game composition offset; `earBand` as a scorecard row of its own; the `SiegeShotSounds` pattern for any game with projectiles.
 - `AppGameCard`'s image slot width varies with the title (441 and 534 today). `tools/picker_cards/` has no owner in `docs/OWNERSHIP.md` or the gate manifest.

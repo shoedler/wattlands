@@ -1,8 +1,8 @@
 extends GutTest
 ## Workout's built-in sessions against BRIEF 3.7's table: phase kinds, modes, targets,
 ## ramps, durations, laps and labels, totals with the platform's 3-minute cool-down, the
-## warm-up opening, e2e inside the warm-up limits with its switches 30 s apart, and the
-## 4.6.1 rules the table relies on.
+## warm-up opening (the sessions' own content, not a platform rule) and e2e with its switches
+## 30 s apart.
 
 const U := preload("res://tests/games/workout/workout_test_util.gd")
 const BUILT_IN: Array[String] = ["easy_30", "sweet_spot", "threshold", "vo2", "rolling_road", "e2e"]
@@ -161,7 +161,7 @@ func test_rolling_road_table() -> void:
 	assert_eq(road.course_profile, s.course.to_course_profile())
 
 
-func test_e2e_table_and_warmup_limits() -> void:
+func test_e2e_table_and_switches() -> void:
 	var s := _load("e2e")
 	assert_eq(
 		_rows(s),
@@ -172,12 +172,8 @@ func test_e2e_table_and_warmup_limits() -> void:
 		]
 	)
 	assert_eq(s.phases[2].grade_source, Wl.GRADE_FLAT)
-	assert_true(s.warmup_only)
+	assert_true(WorkoutSession.is_sprint(s.phases[2]), "a 30 s FREE phase is a sprint")
 	assert_eq(s.total_s(), 120.0, "2 minutes before the cool-down")
-	for p in s.phases:
-		if p.mode == Wl.ERG:
-			assert_lte(p.peak_pct(), 65.0, "every e2e target <= 65% FTP")
-	assert_lte(s.total_s(), 300.0, "all inside the first 300 s")
 	var switches := _switch_times(s)
 	assert_eq(switches, [90.0, 120.0], "ERG->SIM at 90 s, SIM->ERG (cool-down) at 120 s")
 	assert_true(switches[1] - switches[0] >= 30.0, "the two switches are 30 s apart (no warning)")
@@ -206,48 +202,6 @@ func test_no_session_has_switches_closer_than_30_s() -> void:
 				float(sw[i]) - float(sw[i - 1]) >= 30.0,
 				"%s switches at %s and %s" % [id, sw[i - 1], sw[i]]
 			)
-
-
-func test_safety_rules_the_table_relies_on() -> void:
-	for id in BUILT_IN:
-		var s := _load(id)
-		if s == null:
-			continue
-		var accrued_105 := 0.0
-		var reset_run := 0.0
-		for p in s.phases:
-			if p.mode != Wl.ERG:
-				reset_run = 0.0
-				continue
-			assert_lte(p.peak_pct(), 150.0, "%s %s <= 150%%" % [id, p.label])
-			if p.duration_s > 300.0:
-				assert_lte(
-					p.peak_pct(), 105.0, "%s %s: phases > 300 s cap at 105%%" % [id, p.label]
-				)
-			if p.peak_pct() > 105.0:
-				accrued_105 += p.duration_s
-				reset_run = 0.0
-				assert_lte(accrued_105, 300.0, "%s: <= 300 s above 105%% before a reset" % id)
-				assert_lte(p.duration_s, 60.0 if p.peak_pct() > 120.0 else 300.0)
-			elif p.peak_pct() <= 90.0:
-				reset_run += p.duration_s
-				if reset_run >= 120.0:
-					accrued_105 = 0.0
-		# Warm-up: the first 300 s stay <= 65% FTP.
-		var t := 0.0
-		for p in s.phases:
-			if t < 300.0 and p.mode == Wl.ERG:
-				assert_lte(p.peak_pct(), 65.0, "%s %s starts inside the warm-up" % [id, p.label])
-			t += p.duration_s
-
-
-func test_vo2_recoveries_reset_the_105_limit() -> void:
-	var s := _load("vo2")
-	for i in s.phases.size():
-		var p := s.phases[i]
-		if p.kind == Wl.RECOVERY:
-			assert_lte(p.target_pct, 90.0)
-			assert_true(p.duration_s >= 120.0, "each recovery resets the duration limits")
 
 
 func test_build_plan_gives_fresh_phases() -> void:

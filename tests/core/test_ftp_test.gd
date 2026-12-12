@@ -82,7 +82,7 @@ func test_plan_follows_the_protocol() -> void:
 	assert_eq(cd.duration_s, 180.0)
 	assert_true(plan.cooldown_appended)
 	assert_eq(plan.cooldown_index(), plan.size() - 1)
-	assert_true(ramp.peak_pct() <= PlanValidator.WARMUP_MAX_PCT, "the ramp-in is the warm-up")
+	assert_eq(ramp.peak_pct(), 65.0, "the ramp-in tops out at step 1")
 
 
 func test_step_count_respects_the_ceiling() -> void:
@@ -101,7 +101,6 @@ func test_end_reason_keys_exist() -> void:
 		FtpTest.END_POWER,
 		FtpTest.END_CADENCE,
 		FtpTest.END_COASTING,
-		FtpTest.END_RESCUE,
 		FtpTest.END_BACK,
 		FtpTest.END_COMPLETE
 	]:
@@ -185,18 +184,6 @@ func test_coasting_ends_the_test_at_once() -> void:
 	assert_eq(t.state, FtpTest.COOLDOWN)
 	assert_eq(t.result()["end_reason"], FtpTest.END_COASTING)
 	assert_eq(_phases.back(), t.plan.cooldown_index(), "straight to the cool-down")
-
-
-func test_rescue_ends_the_test_with_the_best_minute_so_far() -> void:
-	var t := _new_test()
-	t.start(200.0)
-	_ride(t, 300.0 + 2 * 60.0 + 20.0)
-	t.step(DT, _tel(t, 1.0, {"rescue": true}))
-	var r := t.result()
-	assert_eq(r["end_reason"], FtpTest.END_RESCUE)
-	assert_almost_eq(float(r["best_1min_w"]), (142.0 * 40.0 + 154.0 * 20.0) / 60.0, 0.05)
-	assert_eq(_phases.back(), t.plan.cooldown_index(), "rescue's 50% never ramps back into a step")
-	assert_true(r["valid"])
 
 
 func test_completing_every_step() -> void:
@@ -296,9 +283,9 @@ func test_ending_before_the_first_step_is_complete_is_not_a_result() -> void:
 	t.start(200.0)
 	_ride(t, 300.0 + 59.0)
 	assert_eq(t.state, FtpTest.STEPS)
-	t.step(DT, _tel(t, 1.0, {"rescue": true}))
+	t.step(DT, _tel(t, 1.0, {"coasting": true}))
 	var r := t.result()
-	assert_eq(r["end_reason"], FtpTest.END_RESCUE)
+	assert_eq(r["end_reason"], FtpTest.END_COASTING)
 	assert_eq(r["steps_completed"], 0)
 	assert_gt(float(r["best_1min_w"]), 0.0, "a best minute exists, but it is ramp-in")
 	assert_false(r["valid"], "no completed one-minute step: no FTP to save")
@@ -410,7 +397,7 @@ func test_run_on_drives_the_rider_and_saves_the_profile() -> void:
 	var t := FtpTest.new()
 	var plan := t.run_on(r, settings, service)
 	assert_eq(service.holds, [true] as Array[bool], "the menu rider is held")
-	assert_eq(gov.configured.get("profile"), "ramp_test")
+	assert_false(gov.configured.has("profile"), "no special governor profile any more")
 	assert_eq(gov.plan, plan, "the rider's governor follows the test plan")
 	assert_eq(r.plan(), plan)
 	for _i in roundi(390.0 / DT):
@@ -432,7 +419,7 @@ func test_run_on_drives_the_rider_and_saves_the_profile() -> void:
 	for _i in roundi(170.0 / DT):
 		r.tick(DT)
 	assert_eq(t.state, FtpTest.DONE)
-	assert_eq(gov.configured.get("profile"), "normal", "back to the normal profile")
+	assert_false(gov.configured.has("profile"), "the governor was never reconfigured")
 	assert_eq(service.holds, [true, false] as Array[bool])
 	var starts: Array = []
 	for c: Array in gov.called("start_phase"):
@@ -455,7 +442,7 @@ func test_stop_mid_test_leaves_the_rider_in_the_cooldown() -> void:
 	assert_eq(t.state, FtpTest.DONE)
 	assert_eq(t.end_reason, FtpTest.END_BACK)
 	assert_eq(r.telemetry().phase_index, plan.cooldown_index())
-	assert_eq(gov.configured.get("profile"), "normal")
+	assert_false(gov.configured.has("profile"), "the governor was never reconfigured")
 	assert_eq(service.holds, [true, false] as Array[bool])
 	var calls := gov.called("start_phase").size()
 	for _i in 100:
@@ -479,7 +466,7 @@ func test_dropping_a_running_test_releases_the_rider() -> void:
 		[true, false] as Array[bool],
 		"the screen let go without stop(): the hold ends"
 	)
-	assert_eq(gov.configured.get("profile"), "normal")
+	assert_false(gov.configured.has("profile"), "the governor was never reconfigured")
 	var calls := gov.called("start_phase").size()
 	for _i in 20:
 		r.tick(DT)

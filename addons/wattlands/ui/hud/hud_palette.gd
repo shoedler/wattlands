@@ -16,8 +16,8 @@ extends RefCounted
 ## one-pixel panel_border frame (none without that key), children placed on whole pixels
 ## (snap_tree), gaps, bars, the phase strip and the gear bar, one solid fill four pixels tall, in
 ## whole pixels).
-## Safety and warning colors (the rescue, warm-up, pause and trainer banners, WlTheme.WARN) are
-## not palette keys: a game cannot recolor a safety signal, and the safety banners keep the kit
+## Warning colors (the pause badge and the trainer notice, WlTheme.WARN) are
+## not palette keys: a game cannot recolor a warning, and the trainer notice keeps the kit
 ## font too.
 
 const PANEL := "panel"

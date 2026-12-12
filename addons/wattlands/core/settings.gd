@@ -75,8 +75,8 @@ const PROFILE_RANGES: Dictionary = {
 	"preferred_cadence_rpm": [30.0, 160.0],
 	"difficulty_pct": [0.0, 100.0],
 	"haptic_intensity_pct": [0.0, 100.0],
-	"grade_min_pct": [-10.0, 0.0],
-	"grade_max_pct": [0.0, 16.0],
+	"grade_min_pct": [-327.68, 0.0],
+	"grade_max_pct": [0.0, 327.67],
 	"scan_interval_s": [0.5, 10.0],
 }
 const PROFILE_CHOICES: Dictionary = {

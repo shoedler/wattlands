@@ -4,7 +4,7 @@ extends RefCounted
 ## glint, a heavy tank's muzzle glow, a light tank's flank shot (its first shot after it reaches its
 ## hold) and the Behemoth's main gun. While a telegraph runs, and on through the shell's flight, every
 ## rider who can evade (TankRiderState.can_evade: a SIM WORK phase of its own plan, past its first
-## 300 s, present, not in rescue) and holds the sprint rule (>= 1.2 x FTP raw over the trailing
+## 300 s, present) and holds the sprint rule (>= 1.2 x FTP raw over the trailing
 ## 3 s, BRIEF 3.5) collects the seconds it held; the shot misses when any one rider held for
 ## evade.hold_s (2 s), evade.boss_hold_s (3 s) for the Behemoth. There is no intent: pedaling is
 ## the input, so the Autopilot never evades.
@@ -67,15 +67,9 @@ static func land(
 
 
 ## Whether rider input `ri` can evade now (brief 2.4): a SIM WORK phase of its own plan past its
-## first 300 s (TankDrive.ability_ok), present (not on reserve), not in a rescue hold, and the crew
-## not all AFK.
+## first 300 s (TankDrive.ability_ok), present (not on reserve) and the crew not all AFK.
 static func can_evade(state: TankState, ri: TankRiderInput) -> bool:
-	return (
-		TankDrive.ability_ok(ri)
-		and not ri.on_reserve()
-		and not TankStations.in_rescue(ri)
-		and not state.all_afk
-	)
+	return TankDrive.ability_ok(ri) and not ri.on_reserve() and not state.all_afk
 
 
 ## One tick of a running telegraph of `shooter_id`: every rider who can evade is noted, and one who

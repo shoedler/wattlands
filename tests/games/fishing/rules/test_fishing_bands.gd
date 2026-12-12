@@ -1,6 +1,6 @@
 extends GutTest
 ## BRIEF 4.6.3: every band the rules publish (the lure band while waiting or trolling, the Fight's
-## tension band) keeps its low edge >= 65 rpm, above the 45 rpm rescue trigger, for every
+## tension band) keeps its low edge >= 65 rpm, the game's own floor, for every
 ## preferred cadence a profile allows (30-160 rpm), and keeps its width.
 
 const H := preload("res://tests/games/fishing/rules/fishing_rules_harness.gd")

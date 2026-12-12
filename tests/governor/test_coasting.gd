@@ -1,7 +1,8 @@
 extends "res://tests/governor/gov_test_base.gd"
 ## BRIEF 4.6.4 coasting: not_pedaling (power < 15 W and cadence < 20 rpm) timed from the
-## first sample that meets it drops ERG to its floor at 3 s (+1 tick) and pauses (solo) or
-## marks AFK (multiplayer) at 10 s (+1 tick); pedaling again clears it. BRIEF 7.4.
+## first sample that meets it marks the rider coasting at 3 s (+1 tick), which changes no load,
+## and pauses (solo) or marks AFK (multiplayer) at 10 s (+1 tick); pedaling again clears it.
+## BRIEF 7.4.
 
 
 func _stop_pedaling(rig: Rig) -> float:
@@ -26,18 +27,18 @@ func _resume_pedaling(rig: Rig) -> float:
 	return dev.sample_times[dev.sample_times.size() - 1]
 
 
-func test_floor_within_3_s_of_the_first_not_pedaling_sample() -> void:
+func test_coasting_at_3_s_keeps_the_target() -> void:
 	var rig := make_rig({}, follower())
 	rig.start([erg(Wl.WORK, 80.0, 120.0)])
 	rig.run(20.0)
 	assert_eq(rig.applied_w(), 160)
 	var t_s := _stop_pedaling(rig)
-	var reached := rig.run_until(func() -> bool: return rig.applied_w() == 60, 6.0)
-	assert_gt(reached, 0.0, "reaches the floor")
+	var reached := rig.run_until(func() -> bool: return bool(rig.s()["coasting"]), 6.0)
+	assert_gt(reached, 0.0, "coasts")
 	assert_lte(reached, t_s + 3.0 + DT + 1e-6, "no later than 3 s (+1 tick) after the first sample")
 	assert_gte(reached, t_s + 3.0 - 1e-6, "not before 3 s")
-	assert_true(rig.s()["coasting"])
-	assert_has(rig.s()["clamped_by"], Wl.CLAMP_COASTING)
+	assert_eq(rig.applied_w(), 160, "coasting changes no load")
+	assert_does_not_have(rig.s()["clamped_by"], Wl.CLAMP_COASTING)
 	var ev := rig.events_named("coasting_changed")
 	assert_eq(ev.size(), 1)
 	assert_time(float(ev[0]["t"]), t_s + 3.0)
@@ -126,7 +127,7 @@ func _hold(rig: Rig, power: float, cadence: float) -> float:
 	return dev.sample_times[dev.sample_times.size() - 1]
 
 
-## A solo rig in a 50% ERG phase (below rescue's 60% arming, so only coasting reacts), 5 s in.
+## A solo rig in a 50% ERG phase, 5 s in.
 func _edge_rig() -> Rig:
 	var rig := make_rig({"multiplayer": false}, follower())
 	rig.start([erg(Wl.WORK, 50.0, 120.0)])
@@ -195,7 +196,6 @@ func test_just_under_both_edges_coasts_at_3_s_and_pauses_at_10_s() -> void:
 		assert_false(rig.s()["coasting"], "not before 3 s (cadence %s)" % cadence)
 		rig.step()
 		assert_true(rig.s()["coasting"], "14.99 W, cadence %s: coasting at 3 s" % cadence)
-		assert_has(rig.s()["clamped_by"], Wl.CLAMP_COASTING)
 		var ev := rig.events_named("coasting_changed")
 		assert_eq(ev.size(), 1)
 		assert_time(float(ev[0]["t"]), t_s + 3.0)
@@ -272,7 +272,7 @@ func test_mock_trainer_zero_rider() -> void:
 	var reached := rig.run_until(func() -> bool: return bool(rig.s()["coasting"]), 6.0)
 	assert_gt(float(first[0]), 0.0)
 	assert_lte(reached, float(first[0]) + 3.0 + DT + 1e-6)
-	assert_eq(rig.applied_w(), 60, "the floor")
+	assert_eq(rig.applied_w(), 160, "the target holds")
 	rig.run(8.0)
 	var ev := rig.events_named("pause_requested")
 	assert_eq(ev.size(), 1)

@@ -15,6 +15,8 @@ extends RideRecorderApi
 ## (0 = none); it is held and expires like the other values, recorded per second, and averaged
 ## (time-weighted over the time it was known) and maxed per lap and ride. The FIT gets the
 ## record, lap and session heart rate fields only when the ride has a heart rate.
+## kcal (additive): each lap's and the ride's whole kcal from its work, RideTotals.kcal_from_kj
+## (24 % gross efficiency), in the summary (`kcal`) and the FIT (lap and session total_calories).
 ## Totals: work, distance (from the reported speed), time-weighted cadence and speed are
 ## integrated over platform time between record() calls with the held values, so they don't
 ## depend on the feed rate. Averages are time-weighted over the elapsed time; maxima are the
@@ -259,6 +261,7 @@ func summary() -> Dictionary:
 		"records": _rk.size(),
 		"laps": laps,
 		"kj": tot["kj"],
+		"kcal": tot["kcal"],
 		"avg_power_w": tot["avg_power_w"],
 		"np_w": _r1(_normalized_power(tot["avg_power_w"])),
 		"max_power_w": tot["max_power_w"],
@@ -536,6 +539,7 @@ func _lap_summary(acc: Dictionary, index: int) -> Dictionary:
 		"timer_s": _r3(float(acc["timer"])),
 		"distance_m": _r2(float(acc["dist"])),
 		"kj": float(roundi(float(acc["work"]))) / 1000.0,
+		"kcal": RideTotals.kcal_from_kj(float(roundi(float(acc["work"]))) / 1000.0),
 		"avg_power_w": _r1(float(acc["work"]) / elapsed) if elapsed > 0.0 else 0.0,
 		"max_power_w": _r1(float(acc["max_p"])),
 		"avg_cadence_rpm":
@@ -586,6 +590,7 @@ func _lap_fit(acc: Dictionary, index: int, end_rel: float) -> Dictionary:
 		"avg_heart_rate_bpm": float(s["avg_heart_rate_bpm"]),
 		"max_heart_rate_bpm": float(s["max_heart_rate_bpm"]),
 		"work_j": float(roundi(float(acc["work"]))),
+		"total_calories": int(s["kcal"]),
 		"trigger": int(acc["trigger"]),
 	}
 

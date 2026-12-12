@@ -22,7 +22,7 @@ test('a clean run passes every check and writes the report', async () => {
     assert.equal(rep.game_id, 'fake');
     assert.equal(rep.content_id, 'e2e');
     assert.equal(rep.room, 'K7QX2M');
-    for (const name of ['run', 'peers_exit', 'reports', 'script_errors', 'desync', 'rate_limited', 'same_events', 'final_state', 'directives_clamped', 'warmup_limits', 'mock_trainer', 'strava_upload', 'reconnect', 'fit_files', 'duration']) {
+    for (const name of ['run', 'peers_exit', 'reports', 'script_errors', 'desync', 'rate_limited', 'same_events', 'final_state', 'directives_clamped', 'trainer_limits', 'mock_trainer', 'strava_upload', 'reconnect', 'fit_files', 'duration']) {
       assert.equal(check(rep, name)?.ok, true, `${name}: ${JSON.stringify(check(rep, name))}`);
     }
     assert.deepEqual(Object.keys(rep.peers).sort(), ['client1', 'client2', 'host']);

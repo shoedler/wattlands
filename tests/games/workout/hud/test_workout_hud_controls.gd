@@ -161,7 +161,7 @@ func test_8_crew_cards_fit_the_plate() -> void:
 		assert_true(plate.encloses(r), "card %d" % i)
 		# the line and a flag (no lamp beside a flag) never collide in a card
 		assert_lte(
-			D.tall_w("482W 241%") + 2.0 + D.tall_w("RESCUE"), float(r.size.x - 8), "card %d" % i
+			D.tall_w("482W 241%") + 2.0 + D.tall_w("LINK"), float(r.size.x - 8), "card %d" % i
 		)
 		assert_lte(D.tall_w(longest) + 3.0 + 5.0 + 2.0 + D.tall_w("100%"), float(r.size.x - 8))
 
@@ -218,6 +218,22 @@ func test_the_peak_tracks_power_and_resets_on_a_new_phase() -> void:
 	score.refresh()
 	assert_almost_eq(score.peak_w, 130.0, 1e-5, "a new phase starts over")
 	assert_eq(score.m["peak"], "", "no longer a sprint")
+
+
+## The platform's RideTotals reach the score plate: its foot shows the ride's kcal and elapsed time.
+func test_the_score_plate_shows_the_rides_kcal_and_elapsed_time() -> void:
+	var g := _game_at("easy_30", 400.0)
+	var score := _controls(g)[3] as WorkoutHudScore
+	score.refresh()
+	assert_eq(score.m["kcal"], "", "no totals yet: no line")
+	var totals := RideTotals.new()
+	for i in 8000:
+		totals.add_tick(200.0)
+	score.set_ride_totals(totals)
+	score.refresh()
+	assert_eq(score.m["kcal"], "80 KCAL", "80 kJ is 79.7 kcal")
+	assert_eq(score.m["elapsed"], "ELAPSED 6:40")
+	assert_eq(WorkoutHudScore.H, WorkoutHud.LAYOUT["score"].size.y, "the plate fills its rect")
 
 
 func test_the_timeline_cache_follows_a_clients_late_timeline() -> void:

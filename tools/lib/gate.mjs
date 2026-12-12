@@ -50,7 +50,9 @@ import {
   matrixRule,
   parseAddedLines,
   parsePlan,
+  parseFloorReset,
   parseTestRemovals,
+  floorResetCommit,
   pinSpecOf,
   planShards,
   poolSizes,
@@ -106,7 +108,10 @@ Every command also takes --project=<dir> (default: this checkout).
 Exit: 0 pass, 1 fail, 2 usage, 3 refused, 4 wait has no verdict (none written, another gate's, another tree),
 75 lock timeout, 124 wait timed out (the gate still runs: wait again).
 fast narrows GUT and the Node suites to what the change since --base reaches, and keeps audio verdicts in
-build/test_cache: --games=all (or deleting that folder) runs and scores everything.`;
+build/test_cache: --games=all (or deleting that folder) runs and scores everything.
+tests/green_count_floor.txt never falls below the highest value in its history, except in a commit that lowers it
+and carries a "Floor-Reset: <reason>" trailer: the floor's history starts anew at the newest such commit, and
+check lets the GUT total of a range holding such a commit fall to that floor, not below.`;
 
 const CHECK_FLAGS = ['base', 'ws', 'allow', 'allowPin', 'contributor'];
 const COMMANDS = {
@@ -453,17 +458,53 @@ function floorAt(project, rev) {
   return parseFloor(readAt(project, rev, GREEN_FLOOR_FILE));
 }
 
-/** The highest floor any commit in HEAD's history held, or null. The count never goes down, in steps or at once. */
+/**
+ * The highest floor any commit in HEAD's history held, or null. The count never goes down, in steps or at once,
+ * except in a commit that lowers it and carries a `Floor-Reset: <reason>` trailer: the history then starts anew
+ * at the newest such commit, and only it and its descendants count.
+ */
 function highestFloor(project) {
-  // --full-history: plain `git log -- <file>` drops the side of a merge that holds the evidence (`-s ours`).
-  const shas = git(project, ['log', '--full-history', '--format=%H', '--', GREEN_FLOOR_FILE]).split('\n').map((l) => l.trim()).filter(Boolean);
-  const blobs = catBlobs(project, shas.map((sha) => `${sha}:${GREEN_FLOOR_FILE}`));
+  const { entries, reset } = floorHistory(project);
+  let counted = entries;
+  if (reset) {
+    const after = new Set(git(project, ['rev-list', '--ancestry-path', `${reset}..HEAD`]).split('\n').map((l) => l.trim()).filter(Boolean));
+    counted = entries.filter((e) => e.sha === reset || after.has(e.sha));
+  }
   let top = null;
-  for (const b of blobs.values()) {
-    const n = b ? parseFloor(b.toString('utf8')) : null;
-    if (n !== null && (top === null || n > top)) top = n;
+  for (const e of counted) {
+    if (e.floor !== null && (top === null || e.floor > top)) top = e.floor;
   }
   return top;
+}
+
+/**
+ * The commits in HEAD's history that touched the floor file, newest first, each with its floor and its parents'
+ * floors, and the sha of the newest Floor-Reset commit that lowered it (floorResetCommit), or null.
+ */
+function floorHistory(project) {
+  // --full-history: plain `git log -- <file>` drops the side of a merge that holds the evidence (`-s ours`).
+  const text = git(project, ['log', '--full-history', '--topo-order', '--format=%x1e%H%x1f%P%x1f%B', '--', GREEN_FLOOR_FILE]);
+  const entries = [];
+  for (const chunk of text.split('\x1e')) {
+    if (!chunk.trim()) continue;
+    const [sha, parents, message] = chunk.split('\x1f');
+    entries.push({ sha: sha.trim(), parents: parents.trim().split(/\s+/).filter(Boolean), message: message ?? '' });
+  }
+  const specs = new Set();
+  for (const e of entries) {
+    specs.add(`${e.sha}:${GREEN_FLOOR_FILE}`);
+    if (/^Floor-Reset:/m.test(e.message)) for (const p of e.parents) specs.add(`${p}:${GREEN_FLOOR_FILE}`);
+  }
+  const blobs = catBlobs(project, [...specs]);
+  const floorOf = (rev) => {
+    const b = blobs.get(`${rev}:${GREEN_FLOOR_FILE}`);
+    return b ? parseFloor(b.toString('utf8')) : null;
+  };
+  for (const e of entries) {
+    e.floor = floorOf(e.sha);
+    e.parentFloors = e.parents.map(floorOf);
+  }
+  return { entries, reset: floorResetCommit(entries) };
 }
 
 /** tracked paths now: index plus untracked, without what the work tree deleted. */
@@ -657,7 +698,12 @@ export function runCheck(o, { base = o.base } = {}) {
   const revertOnly = commits.length > 0 && commits.every((c) => isMergeRevert(project, c));
   const atBase = testSourcesAt(project, mb);
   const atHead = testSourcesAt(project, 'HEAD');
-  const counts = checkTestCounts({ baseFiles: atBase.gd, headFiles: atHead.gd, trailers, revertOnly });
+  // Only a Floor-Reset commit in this range that lowers the floor itself counts (floorResetCommit); a trailer on
+  // any other commit excuses nothing. Lowering the floor is lead-only, so a contributor's reset is a review item.
+  const { reset } = floorHistory(project);
+  const resetCommit = reset === null ? null : commits.find((c) => c.sha.trim() === reset);
+  const floorReset = resetCommit ? { reason: parseFloorReset(resetCommit.message), floor: floorAt(project, 'HEAD') } : null;
+  const counts = checkTestCounts({ baseFiles: atBase.gd, headFiles: atHead.gd, trailers, revertOnly, floorReset });
   problems.push(...counts.problems);
   notes.push(...counts.notes);
   const nodeCounts = checkNodeTestCounts({ baseFiles: atBase.node, headFiles: atHead.node, suiteOf: nodeSuiteOf, trailers, revertOnly });

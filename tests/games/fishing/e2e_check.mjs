@@ -6,7 +6,7 @@
 //
 // tools/e2e/run.mjs runs it after playing e2e_2min (ride out 15 s, Troll 20 s, one scheduled
 // mackerel per rider, Landing 30 s, then the cool-down) with a host and two clients, one of which
-// is killed and restarted. The harness checks the shared events, warm-up limits and FIT files
+// is killed and restarted. The harness checks the shared events, trainer limits and FIT files
 // itself; this checks Fishing's:
 //   1. every Fishing game event on every peer is a known type with every declared int field an int
 //      (contracts/fishing_events.gd), so no client applied an event it doesn't know;
@@ -14,11 +14,10 @@
 //   3. the host and the client that stayed hold the same Fishing events in the same order; the
 //      restarted client's events are a tail of the host's (it misses what came while it was down);
 //   4. each rider's trip reaches the cool-down (phase 4) <= 135 s after its ride out started;
-//   5. every applied directive was clamped only by the allowed rules (slew, floor, unverified,
-//      rescue, coasting, haptic intensity, warm-up; switch_ramp, paused and haptic_pull noted),
-//      never refused (a surge's haptic pull only for haptics off, warm-up, the haptic cooldown or an
-//      unsafe rider), and is a Fishing request (an ERG pull, run or jump, or a surge's pull);
-//      every trace row carries only allowed clamps;
+//   5. every applied directive was clamped only by the allowed rules (floor, haptic intensity;
+//      switch_ramp, paused and haptic_pull noted), never refused (a strike's haptic pull only for
+//      haptics off or an unsafe rider), and is a Fishing request (an ERG pull, run or jump, a
+//      strike or the Landing's last lunge); every trace row carries only allowed clamps;
 //   6. every peer that reports an exit_reason ended "complete";
 //   7. when fit_check's JSON is in the report, every FIT has 4 laps (ride out, Troll, Fight, cool-down).
 // Exit 0 on pass, 1 on a failed check, 2 on usage or I/O errors.
@@ -37,8 +36,8 @@ import {
   fishingEvents,
   isObj,
   isSurge,
-  requestShapeProblems,
   surgeProblems,
+  requestShapeProblems,
 } from './sim/fishing_sim_lib.mjs';
 
 export const ROLES = ['host', 'client1', 'client2'];
@@ -156,8 +155,8 @@ export function checkReport(report) {
   for (const { role, rec } of recs) {
     if (rec.kind !== undefined && rec.kind !== 'request') continue;
     const at = `directive ${rec.id}`;
-    const surge = { accepted: rec.refused !== true, reason: rec.reason, applied: rec };
-    const probs = isSurge(rec.requested) ? surgeProblems(surge).probs : appliedProblems(rec);
+    const pull = { accepted: rec.refused !== true, reason: rec.reason, requested: rec.requested, applied: rec };
+    const probs = isSurge(rec.requested) ? surgeProblems(pull).probs : appliedProblems(rec);
     for (const m of probs) err(role, `${at}: ${m}`);
     for (const m of requestShapeProblems(rec.requested)) err(role, `${at}: ${m}`);
   }

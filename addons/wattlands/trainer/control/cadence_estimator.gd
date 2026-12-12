@@ -22,7 +22,7 @@ extends RefCounted
 ##     a reported cadence is kept even when unchanged while the flywheel spins down (a crank
 ##     at rest reads 0 and stays 0), and an absent one stays absent. Otherwise a coasting
 ##     rider's spinning flywheel would read as pedaling, hiding the governor's coasting,
-##     pause and AFK rules (4.6.4), stop_5s and the warm-up's 20-minute reset (4.6.8).
+##     pause and AFK rules (4.6.4) and stop_5s.
 ## Time comes from sample.t only (platform time); nothing reads the wall clock.
 
 var stale_s: float = 3.0

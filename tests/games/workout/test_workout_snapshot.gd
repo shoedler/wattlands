@@ -144,6 +144,28 @@ func test_client_applies_snapshots_and_events() -> void:
 	client.free()
 
 
+## Flag bit 2 was rescue. No rider sets it any more, and a row that still carries it (an older
+## host) reads as a plain rider: not AFK, connected, its in-band bit as sent.
+func test_the_retired_rescue_bit_is_never_sent_and_reads_as_nothing() -> void:
+	var players := U.players(2)
+	var host := U.game("sweet_spot", players)
+	U.ride(host, Callable(), 2000)
+	var snap: Dictionary = host.snapshot()
+	for row: Array in snap["r"]:
+		assert_eq(int(row[4]) & 2, 0, "rider %d: bit 2 unused" % int(row[0]))
+	var old := snap.duplicate(true)
+	old["r"][1][4] = 2 | WorkoutSnapshot.F_IN_BAND
+	var client := U.game("sweet_spot", players, Wl.CLIENT, 2)
+	client.apply_snapshot(old)
+	var r := client.state.rider(int(old["r"][1][0]))
+	assert_true(r.in_band)
+	assert_false(r.afk)
+	assert_true(r.connected)
+	assert_eq(WorkoutRideView.bubble_of(r), "", "no bubble for it")
+	host.free()
+	client.free()
+
+
 func test_client_gets_the_timeline_from_snapshots() -> void:
 	var players := U.players(2)
 	var host := U.game("threshold", players)

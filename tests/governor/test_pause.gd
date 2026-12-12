@@ -1,7 +1,7 @@
 extends "res://tests/governor/gov_test_base.gd"
 ## BRIEF 4.1 and OWNERSHIP GOV12: pause puts the trainer at the ERG floor or SIM flat, stops
-## game time (phase elapsed, ramps, directive expiry) and keeps trainer I/O, rescue and
-## coasting running on platform time.
+## game time (phase elapsed, ramps, directive expiry) and keeps trainer I/O and coasting
+## running on platform time.
 
 
 func test_erg_floor_while_paused() -> void:
@@ -11,15 +11,15 @@ func test_erg_floor_while_paused() -> void:
 	assert_eq(rig.applied_w(), 160)
 	rig.gov.set_game_paused(true)
 	rig.step()
-	assert_eq(rig.applied_w(), 60)
+	assert_eq(rig.applied_w(), 50)
 	assert_true(rig.s()["paused"])
 	assert_has(rig.s()["clamped_by"], Wl.CLAMP_PAUSE)
 	rig.run(2.0)
 	var dev: ScriptedDevice = rig.device
-	assert_eq(dev.target_w, 60, "the trainer got the floor")
+	assert_eq(dev.target_w, 50, "the trainer got the floor")
 	rig.gov.set_game_paused(false)
 	rig.run(5.0)
-	assert_eq(rig.applied_w(), 160, "back to the plan with slew")
+	assert_eq(rig.applied_w(), 160, "back to the plan")
 
 
 func test_sim_flat_while_paused() -> void:

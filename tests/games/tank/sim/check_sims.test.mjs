@@ -539,8 +539,12 @@ test('S4 passes on directives that match brief 2.3 and 2.7', () => {
   const dirs = [
     req(2, 310, { mode: 'ERG', target_pct: 70, reason: 'bank' }),
     req(3, 700, { mode: 'SIM', mode_grade: 6, reason: 'boiler' }),
-    req(1, 400, { mode: 'SIM', haptic: 2.0, duration_s: 1.5, reason: 'hit' }),
-    req(1, 1400, { mode: 'SIM', haptic: 3.0, duration_s: 2.0, reason: 'boss_hit' }),
+    req(1, 400, { mode: 'SIM', haptic: 6.0, duration_s: 0.5, reason: 'hit' }),
+    req(1, 410, { mode: 'SIM', haptic: 3.0, duration_s: 0.5, reason: 'graze' }),
+    req(3, 420, { mode: 'SIM', haptic: 9.0, duration_s: 1.0, reason: 'heavy_hit' }),
+    req(1, 1400, { mode: 'SIM', haptic: 12.0, duration_s: 1.5, reason: 'boss_hit' }),
+    req(2, 400, { haptic_pull: 25.0, duration_s: 1.0, reason: 'hit' }),
+    req(2, 420, { haptic_pull: 40.0, duration_s: 1.5, reason: 'heavy_hit' }),
     { id: 7, peer: 1, t: 320, kind: 'course_grade', requested: { grade_pct: 2 }, accepted: true, applied: null },
     { id: 8, peer: 1, t: 300, kind: 'cadence_band', requested: { lo_rpm: 60, hi_rpm: 120 }, accepted: true, applied: null },
     { id: 9, peer: 1, t: 480, kind: 'end_phase', requested: {}, accepted: true, applied: null },
@@ -555,14 +559,20 @@ test('S4 rejects directives outside brief 2.3 and 2.7', () => {
   assert.match(ids(dirOf([req(1, 400, { mode: 'ERG', target_pct: 80, reason: 'surprise' })])), /matches no pattern/);
   // A SIM-mode directive in an ERG phase: the Gun's gun line (peer 2, ERG with the bank).
   assert.match(ids(dirOf([req(2, 560, { mode: 'SIM', mode_grade: 3, reason: 'boiler' })])), /ERG phase/);
-  assert.match(ids(dirOf([req(2, 560, { mode: 'SIM', haptic: 2.0, duration_s: 1.5, reason: 'hit' })])), /haptic to an ERG rider|SIM-mode\) in an ERG/);
+  assert.match(ids(dirOf([req(2, 560, { mode: 'SIM', haptic: 6.0, duration_s: 0.5, reason: 'hit' })])), /haptic to an ERG rider|SIM-mode\) in an ERG/);
   assert.match(ids(dirOf([req(2, 310, { mode: 'ERG', target_pct: 105, reason: 'bank' })])), /outside range_pct|outside 50-100/);
   assert.match(ids(dirOf([req(2, 310, { mode: 'ERG', target_pct: 60, reason: 'bank' })], 3, {})), /^$/);
   assert.match(ids(dirOf([req(2, 5, { mode: 'ERG', target_pct: 60, reason: 'bank' })])), /without range_pct/);
   assert.match(ids(dirOf([req(3, 700, { mode: 'SIM', mode_grade: 9, reason: 'boiler' })])), /boiler grade 9%/);
   assert.match(ids(dirOf([req(3, 100, { mode: 'SIM', mode_grade: 4, reason: 'boiler' })])), /boiler grade 4% \(max 3%\)|ERG phase/);
   assert.match(ids(dirOf([req(1, 400, { mode: 'SIM', haptic: 2.5, duration_s: 1.5, reason: 'hit' })])), /haptic 2.5/);
-  assert.match(ids(dirOf([req(3, 200, { mode: 'SIM', haptic: 2.0, duration_s: 1.5, reason: 'hit' })])), /haptic in a WARMUP phase|first 300 s/);
+  assert.match(ids(dirOf([req(3, 200, { mode: 'SIM', haptic: 6.0, duration_s: 0.5, reason: 'hit' })])), /haptic in a WARMUP phase/);
+  assert.match(ids(dirOf([req(1, 400, { mode: 'SIM', haptic: 2.0, duration_s: 1.5, reason: 'hit' })])), /haptic 2 for 1.5 s as hit \(wanted 6 for 0.5 s\)/, 'the old capped hit');
+  assert.match(ids(dirOf([req(2, 400, { haptic_pull: 25.0, duration_s: 1.0, reason: 'graze' })])), /matches no pattern/, 'a graze pulls nobody');
+  assert.match(ids(dirOf([req(2, 400, { mode: 'ERG', haptic_pull: 25.0, duration_s: 1.0, reason: 'hit' })])), /matches no pattern/, 'a pull carries no mode');
+  assert.match(ids(dirOf([req(2, 400, { haptic_pull: 30.0, duration_s: 1.0, reason: 'hit' })])), /pull 30% for 1 s as hit \(wanted 25% for 1 s\)/);
+  assert.match(ids(dirOf([req(1, 400, { haptic_pull: 25.0, duration_s: 1.0, reason: 'hit' })])), /pull to a SIM rider/);
+  assert.match(ids(dirOf([req(2, 200, { haptic_pull: 25.0, duration_s: 1.0, reason: 'hit' })])), /pull in a WARMUP phase/);
   assert.match(ids(dirOf([req(1, 1800, { mode: 'ERG', target_pct: 50, reason: 'bank' })])), /cool-down/);
   const unclamped = req(3, 700, { mode: 'SIM', mode_grade: 6, reason: 'boiler' });
   unclamped.applied = null;
@@ -572,12 +582,15 @@ test('S4 rejects directives outside brief 2.3 and 2.7', () => {
   assert.match(ids(dirOf([{ id: 3, peer: 1, t: 100, kind: 'end_phase', requested: {}, accepted: true, applied: null }])), /end_phase on a fixed phase/);
 });
 
-test('S4 holds haptics to SIM riders, outside the first 300 s, to riders who opted in', () => {
+test('S4 holds haptics to SIM riders who opted in', () => {
   const optedOut = makeRun(3, { directives: [req(1, 400, { mode: 'SIM', haptic: 2.0, duration_s: 1.5, reason: 'hit' })] });
   optedOut.slots[0].haptics_on = false;
   assert.match(ids(C.directivesProblems('x', optedOut)), /opted out/);
   optedOut.directives[0].accepted = false;
   assert.deepEqual(C.directivesProblems('x', optedOut).filter((p) => /opted out/.test(p)), []);
+  const pulledOut = makeRun(3, { directives: [req(2, 400, { haptic_pull: 25.0, duration_s: 1.0, reason: 'hit' })] });
+  pulledOut.slots[1].haptics_on = false;
+  assert.match(ids(C.directivesProblems('x', pulledOut)), /pull applied to a rider who opted out/);
 });
 
 test('S4 plan, trace, switch and lap rules', () => {
@@ -588,8 +601,13 @@ test('S4 plan, trace, switch and lap rules', () => {
   assert.deepEqual(C.traceProblems('x', makeRun(3)), []);
   const over = makeRun(3, { extraRows: (row, peer) => (peer === '1' && row.t === 600 && row.mode === 'ERG' ? { ...row, applied_pct: 106 } : row) });
   assert.match(ids(C.traceProblems('x', over)), /applied ERG 106% FTP at 600 s/);
+  const jolted = makeRun(3, { extraRows: (row, peer) => (peer === '2' && row.t === 600 && row.mode === 'ERG' ? { ...row, applied_pct: 140, clamped_by: ['haptic_pull'] } : row) });
+  assert.deepEqual(C.traceProblems('x', jolted), [], 'a pull lifts the target for its moment');
+  // No warm-up any more: a haptic in the first 300 s of a SIM phase is the game's to send.
   const early = makeRun(3, { extraRows: (row, peer) => (peer === '1' && row.t === 100 ? { ...row, haptic: 2 } : row) });
-  assert.match(ids(C.traceProblems('x', early)), /haptic 2 applied at 100 s/);
+  assert.deepEqual(C.traceProblems('x', early), []);
+  const low = makeRun(3, { extraRows: (row, peer) => (peer === '2' && row.t === 700 ? { ...row, applied_target_w: 40 } : row) });
+  assert.match(ids(C.traceProblems('x', low)), /applied ERG 40 W at 700 s \(below the 50 W floor\)/);
   const inErg = makeRun(3, { extraRows: (row, peer) => (peer === '2' && row.t === 550 ? { ...row, haptic: 2 } : row) });
   assert.match(ids(C.traceProblems('x', inErg)), /haptic applied in ERG/);
   const cool = makeRun(3, { extraRows: (row, peer) => (peer === '2' && row.t === 1700 ? { ...row, haptic: 2, mode: 'SIM' } : row) });
@@ -599,11 +617,17 @@ test('S4 plan, trace, switch and lap rules', () => {
   assert.match(ids(C.traceProblems('x', spike)), /entered ERG at 600 s with 110 W/);
   const fine = makeRun(3, { extraRows: (row, peer) => (peer === '1' && row.phase === 4 && row.t <= 602 ? { ...row, applied_target_w: 100 } : row) });
   assert.deepEqual(C.traceProblems('x', fine), []);
+  // A hit's pull in the first seconds of the entry is a jolt, not the entry level; a spike without it still fails.
+  const jolt = makeRun(3, { extraRows: (row, peer) => (peer === '1' && row.phase === 4 && row.t === 602 ? { ...row, applied_target_w: 135, clamped_by: ['haptic_pull'] } : row) });
+  assert.deepEqual(C.traceProblems('x', jolt), []);
+  assert.equal(C.isPulled({ clamped_by: ['haptic_pull', 'haptic_intensity'] }), true);
+  assert.equal(C.isPulled({ clamped_by: ['trainer_max'] }), false);
+  assert.equal(C.isPulled({}), false);
   // Two switches 20 s apart: an ERG blip inside the SIM Advance (0.3.1: BRIEF 4.5's 30 s).
   assert.equal(C.SWITCH_SPACING_S, 30);
-  const quick = makeRun(3, { extraRows: (row, peer) => (peer === '1' && row.t >= 350 && row.t < 370 ? { ...row, mode: 'ERG' } : row) });
+  const quick = makeRun(3, { extraRows: (row, peer) => (peer === '1' && row.t >= 350 && row.t < 370 ? { ...row, mode: 'ERG', applied_target_w: 100 } : row) });
   assert.match(ids(C.traceProblems('x', quick)), /< 30 s/);
-  const spaced = makeRun(3, { extraRows: (row, peer) => (peer === '1' && row.t >= 350 && row.t < 381 ? { ...row, mode: 'ERG' } : row) });
+  const spaced = makeRun(3, { extraRows: (row, peer) => (peer === '1' && row.t >= 350 && row.t < 381 ? { ...row, mode: 'ERG', applied_target_w: 100 } : row) });
   assert.doesNotMatch(ids(C.traceProblems('x', spaced)), /switched/, '31 s apart');
   assert.deepEqual(C.lapProblems('x', makeRun(3)), []);
   const lap = makeRun(3);
@@ -612,19 +636,15 @@ test('S4 plan, trace, switch and lap rules', () => {
   assert.deepEqual(C.lapProblems('x', { ...makeRun(1), content_id: 'other' }), []);
 });
 
-test('S4 trace: warm-up grade -2..+3%, warm-up ERG <= 65%, +16% total, +10% before the haptic', () => {
+test('S4 trace: no warm-up limits, the rider range (+10%) before the haptic, no fixed total', () => {
   const at = (peer, t, patch) => (row, p) => (p === peer && row.t === t ? { ...row, ...patch } : row);
   const probs = (peer, t, patch) => ids(C.traceProblems('x', makeRun(3, { extraRows: at(peer, t, patch) })));
   // Peer 1 (diesel) is in the SIM hangar at 100 s; peer 2 (dynamo) is in an ERG hangar.
-  assert.match(probs('1', 100, { applied_grade_pct: 3.5 }), /applied grade 3.5% at 100 s \(-2 to \+3% in the first 300 s\)/);
-  assert.match(probs('1', 100, { applied_grade_pct: -2.5 }), /applied grade -2.5% at 100 s/);
-  assert.equal(probs('1', 100, { applied_grade_pct: 3 }), '');
-  assert.equal(probs('1', 100, { applied_grade_pct: -2 }), '');
-  assert.match(probs('2', 100, { applied_pct: 70, applied_target_w: 140 }), /applied ERG 70% FTP at 100 s \(max 65% in the first 300 s\)/);
-  assert.equal(probs('2', 100, { applied_pct: 65, applied_target_w: 130 }), '');
-  // After 300 s the warm-up bounds no longer apply; the total and the pre-haptic bounds always do.
+  assert.equal(probs('1', 100, { applied_grade_pct: 3.5 }), '', 'no warm-up grade limit');
+  assert.equal(probs('1', 100, { applied_grade_pct: -2.5 }), '');
+  assert.equal(probs('2', 100, { applied_pct: 70, applied_target_w: 140 }), '', 'no warm-up ERG limit');
   assert.equal(probs('1', 350, { applied_grade_pct: 8 }), '');
-  assert.match(probs('1', 350, { applied_grade_pct: 16.5, haptic: 3 }), /max \+16% in total/);
+  assert.equal(probs('1', 350, { applied_grade_pct: 16.5, haptic: 6.5 }), '', 'the haptic adds on top, no fixed total');
   assert.match(probs('1', 350, { applied_grade_pct: 12, haptic: 1 }), /less haptic 1% at 350 s \(max \+10% before the haptic\)/);
   assert.equal(probs('1', 350, { applied_grade_pct: 12, haptic: 2.1 }), '');
 });
@@ -637,10 +657,12 @@ test('S4 applied values never exceed what was requested', () => {
   assert.equal(run(withApplied({ mode: 'SIM', mode_grade: 6, reason: 'boiler' }, { mode: 'SIM', mode_grade: 6, grade_pct: 3 }, 700, 3)), '');
   assert.match(run(withApplied({ mode: 'SIM', mode_grade: 6, reason: 'boiler' }, { mode: 'SIM', mode_grade: 7.5, grade_pct: 3 }, 700, 3)), /applied mode grade % 7.5 above the requested 6/);
   assert.match(run(withApplied({ mode: 'ERG', target_pct: 70, reason: 'arc' }, { mode: 'ERG', target_pct: 75 }, 310, 4), 4), /applied ERG target % 75 above the requested 70/);
-  assert.equal(run(withApplied({ mode: 'SIM', haptic: 3, duration_s: 2, reason: 'boss_hit' }, { mode: 'SIM', haptic_pct: 2.1, haptic_s: 2 }, 1400, 1)), '');
-  assert.match(run(withApplied({ mode: 'SIM', haptic: 2, duration_s: 1.5, reason: 'hit' }, { mode: 'SIM', haptic_pct: 3.4, haptic_s: 1.5 }, 400, 1)), /applied haptic % 3.4 above the requested 2/);
+  assert.equal(run(withApplied({ mode: 'SIM', haptic: 12, duration_s: 1.5, reason: 'boss_hit' }, { mode: 'SIM', haptic_pct: 8.4, haptic_s: 1.5 }, 1400, 1)), '');
+  assert.match(run(withApplied({ mode: 'SIM', haptic: 6, duration_s: 0.5, reason: 'hit' }, { mode: 'SIM', haptic_pct: 6.4, haptic_s: 0.5 }, 400, 1)), /applied haptic % 6.4 above the requested 6/);
+  assert.equal(run(withApplied({ haptic_pull: 25, duration_s: 1, reason: 'hit' }, { haptic_pull_pct: 17.5, haptic_pull_w: 35 }, 400, 2)), '');
+  assert.match(run(withApplied({ haptic_pull: 25, duration_s: 1, reason: 'hit' }, { haptic_pull_pct: 30, haptic_pull_w: 60 }, 400, 2)), /applied pull % FTP 30 above the requested 25/);
   // A refused request applies nothing and is judged by the refusal check.
-  const refused = withApplied({ mode: 'SIM', haptic: 2, duration_s: 1.5, reason: 'hit' }, { mode: 'SIM', haptic_pct: 9 }, 400, 1);
+  const refused = withApplied({ mode: 'SIM', haptic: 6, duration_s: 0.5, reason: 'hit' }, { mode: 'SIM', haptic_pct: 9 }, 400, 1);
   refused.applied.refused = true;
   assert.equal(run(refused), '');
   assert.match(run(withApplied({ mode: 'SIM', mode_grade: 6, reason: 'boiler' }, undefined, 700, 3)), /no applied values/);
@@ -709,48 +731,41 @@ test('unmatchedAcks accepts only the remote governors course-grade acks of a log
 
 // --- S5 --------------------------------------------------------------------------------------------------------------
 
-/** A run where `peer` is in rescue from `from` to `to` seconds (applied 50% FTP, clamped by rescue). */
-function rescueRun(peer, phaseStart, from, to) {
-  return makeRun(3, {
-    extraRows: (row, p) => (p === peer && row.t >= from && row.t < to ? { ...row, rescue: true, applied_pct: 50, clamped_by: ['rescue'] } : row),
+/** A run where `peer` pedals at 30 rpm from `from` to `to` seconds: the load stays on the plan (no rescue). */
+function collapseRun(peer, from, to, crew = 3) {
+  return makeRun(crew, {
+    extraRows: (row, p) => (p === peer && row.t >= from && row.t < to ? { ...row, cadence_rpm: 30, power_w: 60 } : row),
   });
 }
 
-/** Crew 4 where the Lights rider (peer 4) is in rescue in the stage 1 Advance. */
-function arcRescueRun(from = 320, to = 360) {
-  const r = makeRun(4, {
-    extraRows: (row, p) => (p === '4' && row.t >= from && row.t < to ? { ...row, rescue: true, applied_pct: 50, clamped_by: ['rescue'] } : row),
-  });
-  return r;
-}
-
-test('S5 passes when the collapsing rider enters rescue in the right phase, recovers, and the plan continues', () => {
-  const set = { s5_c3_dynamo_drop: rescueRun('2', 500, 520, 560), s5_c4_arc_drop: arcRescueRun() };
+test('S5 passes when the collapsing rider stays on the plan with no rescue and the plan continues', () => {
+  const set = { s5_c3_dynamo_drop: collapseRun('2', 520, 560), s5_c4_arc_drop: collapseRun('4', 320, 360, 4) };
   const r = C.checkS5(set);
   assert.equal(r.status, 'PASS', ids(r.details));
   assert.equal(C.checkS5({}).status, 'SKIP');
 });
 
-test('S5 fails without rescue, with rescue that never ends, at the wrong power, and when the plan stops', () => {
-  const gl = arcRescueRun();
+test('S5 fails on a rescue row or event, a load cut, and when the plan stops', () => {
+  const gl = collapseRun('4', 320, 360, 4);
   const set = (dyn) => ({ s5_c3_dynamo_drop: dyn, s5_c4_arc_drop: gl });
-  assert.match(ids(C.checkS5(set(makeRun(3))).details), /never entered rescue/);
-  const endless = rescueRun('2', 500, 520, 99999);
-  assert.match(ids(C.checkS5(set(endless)).details), /rescue never ended/);
-  const strong = makeRun(3, { extraRows: (row, p) => (p === '2' && row.t >= 520 && row.t < 560 ? { ...row, rescue: true, applied_pct: 70, clamped_by: ['rescue'] } : row) });
-  assert.match(ids(C.checkS5(set(strong)).details), /rescue applied 70% FTP/);
-  const stopped = rescueRun('2', 500, 520, 560);
+  const rescued = makeRun(3, { extraRows: (row, p) => (p === '2' && row.t >= 520 && row.t < 560 ? { ...row, rescue: true, applied_pct: 50, applied_target_w: 100, clamped_by: ['rescue'] } : row) });
+  const d = ids(C.checkS5(set(rescued)).details);
+  assert.match(d, /peer 2 has 40 rescue rows from 520 s/);
+  assert.match(d, /peer 2 ERG at 100 W at 520 s, below its plan/);
+  const clampOnly = makeRun(3, { extraRows: (row, p) => (p === '3' && row.t === 525 ? { ...row, clamped_by: ['rescue'] } : row) });
+  assert.match(ids(C.checkS5(set(clampOnly)).details), /peer 3 has 1 rescue rows/);
+  const ev = collapseRun('2', 520, 560);
+  ev.events.push({ type: 'game_event', t: 530, pt: 530, event: { type: 'rescue', s: 1 } });
+  ev.events.push({ type: 'rescue', t: 530, pt: 530, peer: 2, active: true });
+  assert.match(ids(C.checkS5(set(ev)).details), /a rescue event/);
+  const cut = makeRun(3, { extraRows: (row, p) => (p === '2' && row.t >= 520 && row.t < 560 ? { ...row, applied_target_w: 60 } : row) });
+  assert.match(ids(C.checkS5(set(cut)).details), /the collapse cut the load/);
+  // A ramped entry or a pause is not a cut.
+  const ramp = makeRun(3, { extraRows: (row, p) => (p === '2' && row.t >= 520 && row.t < 560 ? { ...row, applied_target_w: 60, clamped_by: ['paused'] } : row) });
+  assert.equal(C.checkS5(set(ramp)).status, 'PASS', ids(C.checkS5(set(ramp)).details));
+  const stopped = collapseRun('2', 520, 560);
   stopped.phases['2'] = stopped.phases['2'].slice(0, 5);
   assert.match(ids(C.checkS5(set(stopped)).details), /plan phases ran/);
-  const bystander = rescueRun('2', 500, 520, 560);
-  for (const row of bystander.trace['3']) if (row.t === 525) row.rescue = true;
-  assert.match(ids(C.checkS5(set(bystander)).details), /peer 3 \(not the collapsing rider\)/);
-  const unclamped = makeRun(3, { extraRows: (row, p) => (p === '2' && row.t >= 520 && row.t < 560 ? { ...row, rescue: true, applied_pct: 50 } : row) });
-  assert.match(ids(C.checkS5(set(unclamped)).details), /clamped by rescue/);
-  // Rescue in a SIM phase (the Drive rider in the hangar) is not the Gun's or the Lights'.
-  const wrongPhase = makeRun(3, { extraRows: (row, p) => (p === '2' && row.t >= 100 && row.t < 140 ? { ...row, rescue: true, applied_pct: 50, clamped_by: ['rescue'] } : row) });
-  wrongPhase.plans['2'].phases[0] = { ...wrongPhase.plans['2'].phases[0], mode: 'SIM', meta: { ...wrongPhase.plans['2'].phases[0].meta, engine: 'diesel' } };
-  assert.match(ids(C.checkS5(set(wrongPhase)).details), /rescue began in a SIM phase of diesel/);
 });
 
 // --- S6 / S7 ---------------------------------------------------------------------------------------------------------
@@ -768,6 +783,9 @@ test('S6 passes with no haptic applied to the opted-out slot and fails with one'
   const applied = makeRun(3, { directives: [req(1, 800, { mode: 'SIM', haptic: 2.0, duration_s: 1.5, reason: 'hit' }, { applied: { clamped_by: [], refused: false, applied: { haptic: 2 } } })] });
   applied.slots[0].haptics_on = false;
   assert.match(ids(C.checkS6({ s6_c3_haptics_off: applied }).details), /applied to peer 1/);
+  const tugged = makeRun(3, { extraRows: (row, peer) => (peer === '1' && row.t === 800 ? { ...row, clamped_by: ['haptic_pull'] } : row) });
+  tugged.slots[0].haptics_on = false;
+  assert.match(ids(C.checkS6({ s6_c3_haptics_off: tugged }).details), /peer 1 had a pull applied at 800/);
   const nobody = makeRun(3);
   assert.match(ids(C.checkS6({ s6_c3_haptics_off: nobody }).details), /0 slots with haptics off/);
   assert.equal(C.checkS6({}).status, 'SKIP');
@@ -858,6 +876,8 @@ test('S9 fails without an evade, or with a Ram event or haptic', () => {
 test('S9 fails when an ERG phase is entered at the sprint power, or a haptic goes to an ERG rider', () => {
   const spike = sprintRun({ rows: (row) => (row.phase === 4 && row.t <= 602 ? { ...row, applied_target_w: 300 } : row) });
   assert.match(ids(C.checkS9({ s9_c1_sprint: spike }).details), /ERG phase 4 at 600 s entered after 300 W with a 300 W target \(planned 100 W\)/);
+  const jolted = sprintRun({ rows: (row) => (row.phase === 4 && row.t === 602 ? { ...row, applied_target_w: 170, clamped_by: ['haptic_pull'] } : row) });
+  assert.doesNotMatch(ids(C.checkS9({ s9_c1_sprint: jolted }).details), /entered after/, 'a pull is not the entry level');
   const erg = [req(1, 620, { mode: "SIM", haptic: 2.0, duration_s: 1.5, reason: "hit" })];
   const r = sprintRun({ directives: erg });
   assert.match(ids(C.checkS9({ s9_c1_sprint: r }).details), /haptic to an ERG rider|SIM-mode\) in an ERG/);
@@ -889,9 +909,8 @@ function stopRun(patch = {}) {
   const r = makeRun(3, {
     extraRows: (row, peer) => {
       if (peer !== '2' || row.t < 520 || (row.t >= 580 && patch.back !== false)) return row;
-      let out = { ...row, power_w: 0, cadence_rpm: 0, applied_pct: 30, applied_target_w: 60 };
-      if (row.t >= 523) out = { ...out, rescue: true, clamped_by: ['rescue'] };
-      if (row.t >= 530 && patch.afk !== false) out = { ...out, afk: true };
+      let out = { ...row, power_w: 0, cadence_rpm: 0 };
+      if (row.t >= 530 && patch.afk !== false) out = { ...out, afk: true, applied_pct: 25, applied_target_w: 50, clamped_by: ['paused'] };
       if (row.t >= 575 && patch.back !== false) out = { ...out, power_w: 100, cadence_rpm: 90 };
       return out;
     },
@@ -931,8 +950,11 @@ test('S10 fails when the stopped rider never goes AFK, never returns, has no res
   for (const row of late.trace['2']) if (row.t >= 530 && row.t < 545) row.afk = false;
   assert.match(ids(C.checkS10(s10Set(clientSprintRun(), late)).details), /went AFK 25 s after it stopped/);
   const drag = stopRun();
-  for (const row of drag.trace['3']) if (row.t === 540) row.rescue = true;
-  assert.match(ids(C.checkS10(s10Set(clientSprintRun(), drag)).details), /peer 3 \(not the rider who stopped\)/);
+  for (const row of drag.trace['3']) if (row.t === 540) row.afk = true;
+  assert.match(ids(C.checkS10(s10Set(clientSprintRun(), drag)).details), /peer 3 \(not the rider who stopped\) was AFK/);
+  const rescued = stopRun();
+  for (const row of rescued.trace['2']) if (row.t === 525) row.rescue = true;
+  assert.match(ids(C.checkS10(s10Set(clientSprintRun(), rescued)).details), /peer 2 has rescue rows/);
   const calm = makeRun(3);
   assert.match(ids(C.checkS10(s10Set(clientSprintRun(), calm)).details), /never stopped pedaling in the gun line/);
   const stuck = stopRun();
@@ -1121,25 +1143,22 @@ test('S4 (v4) knows the Repairs target: pattern 10, inside its range, on its own
 });
 
 test('flagSpans and lossesInSpans read the 1 Hz trace, with the telemetry lag at a span start', () => {
-  const r = rescueRun('2', 500, 520, 560);
-  assert.deepEqual(C.flagSpans(r, '2', 'rescue'), [[520, 559]]);
-  assert.deepEqual(C.flagSpans(r, '3', 'rescue'), []);
+  const afkRun = () => makeRun(3, { extraRows: (row, p) => (p === '2' && row.t >= 520 && row.t < 560 ? { ...row, afk: true } : row) });
+  const r = afkRun();
+  assert.deepEqual(C.flagSpans(r, '2', 'afk'), [[520, 559]]);
+  assert.deepEqual(C.flagSpans(r, '3', 'afk'), []);
   const at = (t) => {
-    const x = rescueRun('2', 500, 520, 560);
+    const x = afkRun();
     x.events.push(...lostAt(t));
-    return C.lossesInSpans('x', x, '2', 'rescue');
+    return C.lossesInSpans('x', x, '2', 'afk');
   };
-  assert.match(ids(at(540)), /tank lost at 540 s while peer 2 was in rescue/);
+  assert.match(ids(at(540)), /tank lost at 540 s while peer 2 was in afk/);
   assert.match(ids(at(520.3)), /520\.3/);
   assert.deepEqual(at(520.1), [], 'the host has not heard yet');
   assert.deepEqual(at(561), []);
 });
 
-test('S5 (v4) and S10 (v4): no tank lost while a dropped rider is in rescue or AFK', () => {
-  const dyn = rescueRun('2', 500, 520, 560);
-  dyn.events.push(...lostAt(540));
-  const r5 = C.checkS5({ s5_c3_dynamo_drop: dyn, s5_c4_arc_drop: arcRescueRun() });
-  assert.match(ids(r5.details), /s5_c3_dynamo_drop: tank lost at 540 s while peer 2 was in rescue/);
+test('S10 (v4): no tank lost while a dropped rider is AFK', () => {
   const stop = stopRun();
   stop.events.push(...lostAt(550));
   const r10 = C.checkS10(s10Set(clientSprintRun(), stop));
@@ -1147,6 +1166,10 @@ test('S5 (v4) and S10 (v4): no tank lost while a dropped rider is in rescue or A
   const before = stopRun();
   before.events.push(...lostAt(350));
   assert.equal(C.checkS10(s10Set(clientSprintRun(), before)).status, 'PASS');
+  // A collapse is no shield any more: a loss during it is the game's.
+  const dyn = collapseRun('2', 520, 560);
+  dyn.events.push(...lostAt(540));
+  assert.equal(C.checkS5({ s5_c3_dynamo_drop: dyn, s5_c4_arc_drop: collapseRun('4', 320, 360, 4) }).status, 'PASS');
 });
 
 test('S9 (v4) counts an evade at its landing, after the shot', () => {
@@ -1319,7 +1342,7 @@ const s17Set = (over = {}) => {
   return { ...out, ...over };
 };
 
-test('S17: strictly more losses at 85% than at 100%; at 70% no loss inside anyone\'s rescue', () => {
+test('S17: strictly more losses at 85% than at 100%; at 70% no rescue and it completes', () => {
   const r = C.checkS17(s17Set(), { seeds: seedsOf });
   assert.equal(r.status, 'PASS', ids(r.details));
   assert.match(r.summary, /mean losses 100% 1, 85% 2, 70% 0/);
@@ -1331,10 +1354,10 @@ test('S17: strictly more losses at 85% than at 100%; at 70% no loss inside anyon
   assert.match(ids(C.checkS17(noBase, { seeds: seedsOf }).details), /missing report s15_hard_c3_seed2/);
   const n = 's17_hard_c3_c70_seed1';
   const inRescue = (row, p) => (p === '3' && row.t >= 700 && row.t < 760 ? { ...row, rescue: true } : row);
-  const wiped = matrixReport(n, { extraRows: inRescue, events: lostAt(720) });
-  assert.match(ids(C.checkS17(s17Set({ [n]: wiped }), { seeds: seedsOf }).details), /tank lost at 720 s while peer 3 was in rescue/);
-  const outside = matrixReport(n, { extraRows: inRescue, events: lostAt(330) });
-  assert.equal(C.checkS17(s17Set({ [n]: outside }), { seeds: seedsOf }).status, 'PASS');
+  const rescued = matrixReport(n, { extraRows: inRescue });
+  assert.match(ids(C.checkS17(s17Set({ [n]: rescued }), { seeds: seedsOf }).details), /peer 3 has rescue rows/);
+  const behind = matrixReport(n, { events: [...lostAt(330), ...lostAt(720, 2)] });
+  assert.equal(C.checkS17(s17Set({ [n]: behind }), { seeds: seedsOf }).status, 'PASS', 'losses at 70% are the game\'s');
   assert.match(ids(C.checkS17(s17Set({ [n]: matrixReport(n, { endReason: 'timeout' }) }), { seeds: seedsOf }).details), /end_reason timeout/);
   assert.match(ids(C.checkS17(s17Set({ [n]: matrixReport(n, { rider: 'erg:compliance=0.85' }) }), { seeds: seedsOf }).details), /rider erg:compliance=0\.85, wanted erg:compliance=0\.70/);
 });

@@ -41,6 +41,15 @@ class ProbeTest(unittest.TestCase):
         self.assertIn("firmware", self.text())
         self.assertEqual(self.backend.ops()[-1], "disconnect")
 
+    def test_inclination_range_is_read_when_offered(self) -> None:
+        self.assertEqual(self.probe(), 0)
+        self.assertIn("inclination  unavailable", self.text(), "the fake KICKR doesn't offer 0x2AD5")
+        self.lines = []
+        self.backend.reads[ftms.expand_uuid(ftms.INCLINATION_RANGE)] = bytes.fromhex("9cffc8000500")
+        self.assertEqual(self.probe(), 0)
+        self.assertIn("'min_pct': -10.0, 'max_pct': 20.0", self.text())
+        self.assertEqual(self.backend.writes, [], "a read, never a write")
+
     def test_explicit_address(self) -> None:
         self.assertEqual(self.probe(address="AA:BB:CC:DD:EE:FF"), 0)
         self.assertIn(("connect", "AA:BB:CC:DD:EE:FF"), self.backend.calls)

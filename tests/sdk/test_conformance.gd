@@ -127,7 +127,7 @@ func test_harness_catches_a_plan_that_breaks_the_rules() -> void:
 		r.cleanup()
 		r.free()
 	assert_eq(errors.size(), 1, 'only the "bad" content is rejected')
-	assert_string_contains(errors[0], "warm-up")
+	assert_string_contains(errors[0], "unknown kind")
 	reg.clear()
 	reg.free()
 

@@ -188,7 +188,7 @@ func _step(tick: int, t: float) -> void:
 			var ps := f.phase_of(p.peer_id)
 			var engine := str(TankInputs.meta_of(plans.get(p.peer_id), ps.index).get("engine", ""))
 			filtered[p.peer_id] = _limiter.filter(p.peer_id, tick, raw[p.peer_id], engine)
-		var inp := TankInputs.from_frame(f, ctx.players, plans, filtered, {}, {})
+		var inp := TankInputs.from_frame(f, ctx.players, plans, filtered, {})
 		evs = TankRules.step(state, inp, Wl.SIM_DT)
 		director.step(state, inp, evs)
 		for e in evs:

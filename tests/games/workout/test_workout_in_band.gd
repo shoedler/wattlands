@@ -1,6 +1,6 @@
 extends GutTest
 ## In band (BRIEF 3.7): ERG power within +-5% of the applied target; Rolling road power
-## within 76-105% FTP; FREE sprints cadence >= 60 rpm; rescue and AFK are out of band.
+## within 76-105% FTP; FREE sprints cadence >= 60 rpm; AFK and disconnects are out of band.
 
 const U := preload("res://tests/games/workout/workout_test_util.gd")
 
@@ -57,7 +57,7 @@ func test_sprint_cadence_edge() -> void:
 func test_erg_uses_the_applied_target() -> void:
 	var p := PlanPhase.erg(Wl.WORK, 90.0, 600.0, "x")
 	var r := _rider()
-	# The governor applied 150 W (for example a slew or a clamp): 150 +- 5% is in band.
+	# The governor applied 150 W (for example its floor or the trainer's maximum): 150 +- 5%.
 	assert_true(WorkoutRules.in_band(p, _ps(p), _tel(155.0, 90.0, Wl.ERG, 150), r, [76.0, 105.0]))
 	assert_false(WorkoutRules.in_band(p, _ps(p), _tel(180.0, 90.0, Wl.ERG, 150), r, [76.0, 105.0]))
 
@@ -68,11 +68,24 @@ func test_erg_falls_back_to_the_planned_target() -> void:
 	# Halfway through the ramp: 57.5% of 200 W = 115 W.
 	assert_true(WorkoutRules.in_band(p, _ps(p, 150.0), _tel(115.0), verified, []))
 	assert_false(WorkoutRules.in_band(p, _ps(p, 150.0), _tel(100.0), verified, []))
-	# Unverified FTP: x0.85 -> 97.75 W.
+	# An unverified FTP rides the same target: the governor has no unverified factor any more.
 	var unverified := _rider(200.0, false)
-	assert_true(WorkoutRules.in_band(p, _ps(p, 150.0), _tel(98.0), unverified, []))
+	assert_true(WorkoutRules.in_band(p, _ps(p, 150.0), _tel(115.0), unverified, []))
+	assert_false(WorkoutRules.in_band(p, _ps(p, 150.0), _tel(98.0), unverified, []), "not x0.85")
 	# Still in SIM during a ramped SIM->ERG switch: the planned target decides.
 	assert_true(WorkoutRules.in_band(p, _ps(p, 150.0), _tel(115.0, 90.0, Wl.SIM, 0), verified, []))
+
+
+## A 0 % rest (an imported Power="0" block) plays as written: the governor holds its 50 W floor
+## and reports it as the applied target, which the rider is judged against.
+func test_a_zero_percent_rest_is_judged_against_the_applied_floor() -> void:
+	var p := PlanPhase.erg(Wl.RECOVERY, 0.0, 60.0, "Steady 0%")
+	var r := _rider()
+	assert_true(WorkoutRules.in_band(p, _ps(p), _tel(50.0, 90.0, Wl.ERG, 50), r, []))
+	assert_false(WorkoutRules.in_band(p, _ps(p), _tel(80.0, 90.0, Wl.ERG, 50), r, []))
+	assert_false(
+		WorkoutRules.in_band(p, _ps(p), _tel(0.0), r, []), "no applied target yet: nothing to hold"
+	)
 
 
 func test_sim_work_and_free_phases() -> void:
@@ -90,13 +103,14 @@ func test_sim_work_and_free_phases() -> void:
 	)
 
 
-func test_rescue_afk_and_disconnects_are_out_of_band() -> void:
+## Telemetry.rescue stays in the wire format but is always false; Workout no longer reads it.
+func test_afk_and_disconnects_are_out_of_band() -> void:
 	var p := PlanPhase.erg(Wl.WORK, 50.0, 600.0, "x")
 	var r := _rider()
 	var t := _tel(100.0, 90.0, Wl.ERG, 100)
 	assert_true(WorkoutRules.in_band(p, _ps(p), t, r, []))
 	t.rescue = true
-	assert_false(WorkoutRules.in_band(p, _ps(p), t, r, []), "rescue at 50% FTP is not compliance")
+	assert_true(WorkoutRules.in_band(p, _ps(p), t, r, []), "no rescue stagger")
 	t.rescue = false
 	t.afk = true
 	assert_false(WorkoutRules.in_band(p, _ps(p), t, r, []))

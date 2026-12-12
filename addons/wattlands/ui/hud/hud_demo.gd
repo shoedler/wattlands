@@ -111,7 +111,7 @@ func _ready() -> void:
 					"ftp_pct": 88.0,
 					"status": {"in_band": false, "text": "Diesel"}
 				},
-				3: {"name": "Cy", "slot_index": 2, "raw_w": 120.0, "ftp_pct": 60.0, "rescue": true},
+				3: {"name": "Cy", "slot_index": 2, "raw_w": 120.0, "ftp_pct": 60.0},
 				-1:
 				{
 					"name": "Bot 1",
@@ -137,7 +137,7 @@ func _ready() -> void:
 	_bus.readout_changed.emit("gate", "1250")
 	_bus.toast_requested.emit("Ram at the north gate", [])
 	_bus.banner_requested.emit("Wave {0}", [2], 3.0)
-	_hud.set_safety_state(true, false, false)
+	_hud.set_paused(false)
 
 
 func _process(delta: float) -> void:

@@ -7,7 +7,7 @@ extends Node
 ## public API frozen after W0. Runs with PROCESS_MODE_ALWAYS and advances only through tick(dt).
 ##
 ## Per tick: device.tick(dt) -> new samples feed gestures, W' balance (on raw power), the
-## governor (rescue/coasting/warm-up) and the recorder (1 Hz); the speed model integrates
+## governor (coasting, pause and AFK) and the recorder (1 Hz); the speed model integrates
 ## P_eff on the current applied grade; the governor ticks; telemetry() reflects the latest
 ## state. Gestures and intents accumulate until taken (take_gestures/take_intents), so a
 ## 5 Hz telemetry send never loses one.
@@ -31,8 +31,9 @@ extends Node
 ## - Telemetry: power_w, cadence_rpm and speed_kmh are the trainer's (raw); effort and
 ##   p_eff_w follow the session's scaling (p_eff_w == power_w x slot.p_eff_per_w exactly);
 ##   distance_m integrates the trainer's reported speed; mode, applied_target_w (0 outside
-##   ERG), applied_grade_pct (0 outside SIM), gear, clamped_by, rescue, coasting, afk,
-##   paused, s_left_105/120 and haptic_pct come from governor.status(); phase_index is the
+##   ERG), applied_grade_pct (0 outside SIM), gear, clamped_by, coasting, afk, paused and
+##   haptic_pct come from governor.status() (Telemetry.rescue stays false and s_left_105/120
+##   keep their defaults: the governor has no rescue or duration limits); phase_index is the
 ##   last start_phase(); cadence_age_s counts from the last sample with a cadence.
 ## - Acks: every directive_applied record from the governor (directives, course grades)
 ##   is re-emitted and queued for take_acks() as {id, kind, applied, clamped_by, refused
@@ -44,7 +45,7 @@ extends Node
 ##   the recorder's timer (FIT timer events, moving time). In a solo session the pause also
 ##   emits pause_requested("stop_5s") (the GameHost pauses the game clock and resumes it on
 ##   ride_paused_changed(false)); in multiplayer it pauses only this rider's ride timer. The
-##   governor's own pause_requested (coasting 10 s, 4.6.4) is forwarded as is. Bots never
+##   governor's own pause_requested (not pedaling for 10 s) is forwarded as is. Bots never
 ##   ride-pause.
 ## - Telemetry.paused: ride-paused, or (solo only) the game or governor paused. In multiplayer
 ##   it is the rider's own pause only, so the host can pause the shared clock while every human
@@ -58,11 +59,11 @@ extends Node
 ## - setup() may be called again (for example to turn the menu rider into a session rider):
 ##   it rebuilds every component around the given device. (W2r2) On the same device object
 ##   the new governor takes over the old one's trainer-connection state
-##   (SafetyGovernor.adopt_connection): the warm-up (BRIEF 4.6.8 counts from the first pedal
-##   stroke after the trainer connects, so it continues from the menus into a session and
-##   across sessions) and what was last written to the trainer (so the next mode change is
-##   ramped from the trainer's real state). (W4) The duration limits and the last ERG/SIM
-##   switch carry over the same way (SAF-2, SAF-6). A different device object starts afresh. The
+##   (SafetyGovernor.adopt_connection): what was last written to the trainer (so the next mode
+##   change is ramped from the trainer's real state), the last ERG/SIM switch (the 30 s
+##   spacing) and a panic, which holds until the rider resumes (BRIEF 4.6.3), so a session that
+##   starts after a panic in the menus or the lobby writes no ERG target before resume(). A
+##   different device object starts afresh. The
 ##   device is never freed here; its creator owns it. A ride still recording is finished (stopped and saved) first, with
 ##   push_warning, so a rebuild never loses a ride. A MockTrainer device gets its bands
 ##   cleared, its phase reset to -1 and (W2) its profile restarted (restart_profile()), so
@@ -84,24 +85,23 @@ extends Node
 ##   values: when setup() gets both a profile and a slot for a human (not a bot), it overwrites
 ##   the slot's ftp, ftp_verified, haptics_on and haptic_intensity from the profile before
 ##   configuring the governor (BRIEF 3.3 "ERG targets always come from each rider's own FTP",
-##   4.6.7 "each client validates and clamps them locally"). A CLIENT's slot comes from the
-##   host's session_start, so the host can never set the client's watt basis, lift the
-##   unverified factor or turn opted-out haptics back on; a difference is logged with
+##   4.6 "each client validates directives locally"). A CLIENT's slot comes from the host's
+##   session_start, so the host can never set the client's watt basis or turn opted-out
+##   haptics back on; a difference is logged with
 ##   push_warning. With a null profile the slot is used as given (tests, in-process riders).
 ## - Lap names: a phase label or lap_marker label that is a strings key is translated (plain
 ##   text passes through); unlabelled lap phases are CORE_LAP_PHASE, the cool-down
 ##   CORE_LAP_COOLDOWN.
 ## - Every set-up rider is listed by LocalRider.live_riders() until shutdown() or freed,
-##   so the app can make every trainer safe on exit (BRIEF 4.6.9).
+##   so the app can make every trainer safe on exit (BRIEF 4.6).
 ## - (W4r2, NET-2) resume_phase(index, elapsed_s) enters a phase that already runs on the host
 ##   (a rejoin, a restarted client): the governor's phase clock starts at elapsed_s
 ##   (SafetyGovernor.resume_phase) and no FIT lap is written unless the phase really changed.
 
 signal telemetry_updated(telemetry: Telemetry)
 signal gesture_detected(gesture_name: StringName)
-signal rescue_changed(active: bool)
 signal afk_changed(afk: bool)
-## Coasting 10 s in SOLO (4.6.4) or 10 s of not pedaling (RidePause): the GameHost pauses
+## Not pedaling for 10 s in SOLO (the governor, or RidePause): the GameHost pauses
 ## the game clock.
 signal pause_requested(reason: String)
 ## The rider's own pause on not pedaling started (true) or ended (false); see RidePause.
@@ -199,8 +199,8 @@ static func live_riders() -> Array[LocalRider]:
 
 
 ## Build the stack. options: {multiplayer (bool), scaling_mode (String), record (bool),
-## game_id, content_id, utc_start_unix (int), seed (int), skip_warmup (bool)}.
-## W1 additions: governor_profile ("normal" | "ramp_test"), rides_dir (where finish_ride
+## game_id, content_id, utc_start_unix (int), seed (int)}.
+## W1 additions: rides_dir (where finish_ride
 ## saves; default Paths.rides_dir()), and for tests and simulations the injections
 ## governor (SafetyGovernor), gestures (GestureRecognizer), cadence (CadenceEstimator),
 ## recorder (RideRecorderApi, or null for none) and bus (WlEventBus).
@@ -214,7 +214,7 @@ func setup(
 ) -> void:
 	_setup_gen += 1
 	# The governor this setup replaces, when it drove the same device object: what belongs to
-	# the trainer connection (warm-up, the trainer's written state) carries over (W2r2).
+	# the trainer connection (the trainer's written state, the last switch) carries over (W2r2).
 	var prev_gov: SafetyGovernor = null
 	if (
 		governor != null
@@ -334,17 +334,16 @@ func start_phase(index: int) -> void:
 
 
 ## Enter plan phase `index` `elapsed_s` game seconds after it began (W4r2, NET-2, additive): a
-## client that rejoins a running phase (GameHost on a `phase` message with elapsed_s; a client
-## that restarted has a new rider). The governor resumes the phase there
-## (SafetyGovernor.resume_phase: a ramp continues, course following continues, the 4.6 warm-up
-## and duration accounting stay as they are). For a "course" phase the governor has no record
-## of (a new rider), the distance already ridden is estimated (estimate_course_distance). FIT
-## laps: none when the rider already rides this phase or rode no phase of the plan yet (a
-## restarted client's new FIT starts at the rejoin, BRIEF 3.6); a real phase change (the phase
-## changed while the socket was down) laps as start_phase() does, so every interval keeps its
-## lap (BRIEF 7.5). The cool-down clears the bands. elapsed_s must be finite and >= 0
-## (push_error otherwise; nothing changes); 0, or a rider without a governor (not set up, a
-## test double that overrides start_phase), is start_phase(index).
+## client that rejoins a running phase (GameHost on a `phase` message with elapsed_s; a client that
+## restarted has a new rider). The governor resumes the phase there (SafetyGovernor.resume_phase: a
+## ramp continues, course following continues). For a "course" phase the governor has no record of
+## (a new rider), the distance already ridden is estimated (estimate_course_distance). FIT laps:
+## none when the rider already rides this phase or rode no phase of the plan yet (a restarted
+## client's new FIT starts at the rejoin, BRIEF 3.6); a real phase change (the phase changed while
+## the socket was down) laps as start_phase() does, so every interval keeps its lap (BRIEF 7.5). The
+## cool-down clears the bands. elapsed_s must be finite and >= 0 (push_error otherwise; nothing
+## changes); 0, or a rider without a governor (not set up, a test double that overrides
+## start_phase), is start_phase(index).
 func resume_phase(index: int, elapsed_s: float) -> void:
 	if not is_finite(elapsed_s) or elapsed_s < 0.0:
 		push_error(
@@ -518,8 +517,7 @@ func resume() -> void:
 		governor.resume()
 
 
-## Re-configure the governor with `extra` merged over the parameters setup() gave it (for
-## example {"profile": "ramp_test"} for the FTP test).
+## Re-configure the governor with `extra` merged over the parameters setup() gave it.
 func configure_governor(extra: Dictionary) -> void:
 	_gov_params.merge(extra, true)
 	if governor != null:
@@ -573,7 +571,7 @@ func rebind_device(p_device: TrainerDevice) -> void:
 
 
 ## The same trainer reconnected on the same device object (FtmsConnectionManager.reconnected):
-## the governor restores the last safe mode through its ramped path (BRIEF 4.4, 4.5, 4.6.2;
+## the governor restores the last safe mode through its ramped path (BRIEF 4.4, 4.5;
 ## SafetyGovernor.on_trainer_reconnected). Plan, phase, time, queues and recorder are kept.
 ## Does nothing before setup() or after shutdown().
 func trainer_reconnected() -> void:
@@ -796,16 +794,13 @@ func _make_governor_params() -> Dictionary:
 		"grade_max_pct": profile.grade_max_pct,
 		"haptics_on": slot.haptics_on,
 		"haptic_intensity": slot.haptic_intensity,
-		"skip_warmup": bool(_options.get("skip_warmup", profile.skip_warmup)),
 		"multiplayer": is_multiplayer,
 		"weight_kg": profile.weight_kg,
 		"trainer_max_w": max_w,
-		"profile": str(_options.get("governor_profile", "normal")),
 	}
 
 
 func _connect_governor() -> void:
-	governor.rescue_changed.connect(_on_rescue_changed)
 	governor.afk_changed.connect(_on_afk_changed)
 	governor.pause_requested.connect(_on_pause_requested)
 	governor.directive_applied.connect(_on_directive_applied)
@@ -814,7 +809,6 @@ func _connect_governor() -> void:
 
 func _disconnect_governor() -> void:
 	for pair: Array in [
-		[governor.rescue_changed, _on_rescue_changed],
 		[governor.afk_changed, _on_afk_changed],
 		[governor.pause_requested, _on_pause_requested],
 		[governor.directive_applied, _on_directive_applied],
@@ -932,15 +926,12 @@ func _build_telemetry() -> Telemetry:
 	if clamps is Array:
 		for c: Variant in clamps:
 			tel.clamped_by.append(str(c))
-	tel.rescue = bool(st.get("rescue", false))
 	tel.coasting = bool(st.get("coasting", false))
 	tel.afk = bool(st.get("afk", false))
 	tel.paused = _ride_pause.paused
 	if not is_multiplayer:
 		tel.paused = tel.paused or bool(st.get("paused", false)) or _game_paused
 	tel.heart_rate_bpm = heart_rate_bpm()
-	tel.s_left_105 = float(st.get("s_left_105", 300.0))
-	tel.s_left_120 = float(st.get("s_left_120", 60.0))
 	tel.haptic_pct = float(st.get("haptic_pct", 0.0))
 	tel.distance_m = _distance_m
 	tel.phase_index = _phase_index
@@ -990,10 +981,6 @@ func _on_directive_applied(record: Dictionary) -> void:
 		_apply_acked = true
 	_queue_ack(record)
 	directive_applied.emit(record)
-
-
-func _on_rescue_changed(active: bool) -> void:
-	rescue_changed.emit(active)
 
 
 func _on_afk_changed(afk: bool) -> void:

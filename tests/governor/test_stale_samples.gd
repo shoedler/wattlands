@@ -1,7 +1,7 @@
 extends "res://tests/governor/gov_test_base.gd"
 ## W4 (SAF-7): the stale-sample watchdog. BRIEF 4.6.4 times coasting "from the first sample that
 ## meets it"; a KICKR that stops notifying (or notifications that stall while the link stays up)
-## sent no such sample, so the coasting floor, pause/AFK and rescue never ran while LocalRider
+## sent no such sample, so coasting and pause/AFK never ran while LocalRider
 ## already showed the rider at 0 W. Now, while the device reports a link, no sample for more
 ## than STALE_SAMPLE_S (3 s) counts as one not_pedaling sample (0 W, no cadence) at the moment
 ## the stream went stale. ADR in docs/decisions/trainer-control.md.
@@ -38,7 +38,7 @@ func _last_sample_t(d: QuietDevice) -> float:
 	return d.sample_times[d.sample_times.size() - 1]
 
 
-func test_a_silent_stream_reaches_the_coasting_floor() -> void:
+func test_a_silent_stream_coasts() -> void:
 	var dev := _quiet()
 	var rig := make_rig({}, dev)
 	rig.start([erg(Wl.WORK, 75.0, 600.0)])
@@ -56,9 +56,6 @@ func test_a_silent_stream_reaches_the_coasting_floor() -> void:
 	assert_time(
 		coast_at, last + 6.0, "the not_pedaling sample at last + 3 s, then the 3 s coasting rule"
 	)
-	rig.run(1.0)
-	assert_eq(rig.applied_w(), GovernorClamps.floor_w(200.0), "the ERG floor (60 W)")
-	assert_has(rig.s()["clamped_by"], Wl.CLAMP_COASTING)
 
 
 ## The W3 proof (build/w3/safety: test_coasting_floor_when_the_sample_stream_stops), with a real
@@ -72,8 +69,7 @@ func test_the_w3_repro_with_a_local_rider() -> void:
 	p.ftp_w = 200.0
 	p.cp_w = 200.0
 	p.ftp_verified = true
-	p.skip_warmup = true
-	r.setup(1, p, p.to_slot(1, Wl.FAIR_FTP), dev, {"multiplayer": false, "skip_warmup": true})
+	r.setup(1, p, p.to_slot(1, Wl.FAIR_FTP), dev, {"multiplayer": false})
 	r.set_plan(plan_with_cooldown([erg(Wl.WORK, 75.0, 120.0)]))
 	r.start_phase(0)
 	for i in roundi(20.0 / DT):
@@ -85,11 +81,6 @@ func test_the_w3_repro_with_a_local_rider() -> void:
 	var st := r.governor.status()
 	assert_eq(tel.power_w, 0.0, "telemetry: the sample is stale")
 	assert_true(bool(st["coasting"]), "the governor coasts too")
-	assert_lte(
-		int(st["applied_target_w"]),
-		60,
-		"15 s with no sample: the ERG floor (60 W); applied %d W" % int(st["applied_target_w"])
-	)
 
 
 func test_pause_after_ten_more_seconds_solo_and_afk_in_multiplayer() -> void:
@@ -116,13 +107,12 @@ func test_samples_coming_back_end_it() -> void:
 	dev.silent = true
 	rig.run(6.5)
 	assert_true(rig.gov.is_coasting())
-	assert_false(rig.gov.is_rescue(), "precondition: before the rescue's 5 s")
 	dev.silent = false
 	rig.run(1.05)
 	assert_false(bool(rig.s()["samples_stale"]))
 	assert_false(rig.gov.is_coasting(), "a pedaling sample ends the stretch")
 	rig.run(10.0)
-	assert_eq(rig.applied_w(), 150, "back to the target (slew from the floor)")
+	assert_eq(rig.applied_w(), 150, "the target held throughout")
 
 
 func test_no_watchdog_while_the_link_is_down() -> void:
@@ -170,20 +160,3 @@ func test_the_watchdog_restarts_at_a_reconnect() -> void:
 	)
 	var coast_at := rig.run_until(func() -> bool: return rig.gov.is_coasting(), 5.0)
 	assert_time(coast_at, t_back + 6.0)
-
-
-func test_the_rescue_power_trigger_sees_it_but_coasting_wins() -> void:
-	var dev := _quiet()
-	var rig := make_rig({}, dev)
-	rig.start([erg(Wl.WORK, 75.0, 600.0)])
-	rig.run(20.0)
-	dev.silent = true
-	rig.run(15.0)
-	assert_true(
-		rig.gov.is_rescue(), "power below 75% of the target for 5 s (from the stale sample)"
-	)
-	assert_eq(
-		rig.applied_w(),
-		GovernorClamps.floor_w(200.0),
-		"the coasting floor wins over rescue's 50% (4.6.12)"
-	)

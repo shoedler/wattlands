@@ -4,13 +4,13 @@ extends RefCounted
 ## ctx.directives, plus the per-rider power band (ctx.hud.power_band). Host / SOLO only; the module
 ## calls step() once per sim_step, right after TankRules.step, with that tick's events. It reads
 ## TankState and never mutates rule state; its own bookkeeping (sub-step schedules, last sent
-## grades, haptic cooldowns, which phases it ended) lives here. Owner: effort.
+## grades, the last jolt per receiver, which phases it ended) lives here. Owner: effort.
 ##
 ## Every per-rider gate reads the receiver's own phase (TankRiderInput phase_index, phase_kind,
 ## phase_mode, grade_source, plan_elapsed_s), never the group's; nothing is sent past the end of
 ## the rider's plan (the cool-down). Timing counts ticks from the rider's phase start, so the
 ## schedules are exact on the 0.05 s grid. Every request carries source "tank" and duration_s 0
-## (held until superseded or the phase ends), except haptics, which carry their own duration.
+## (held until superseded or the phase ends), except jolts, which carry their own duration.
 ##
 ## 1. Bank (dynamo, ERG phases with a range_pct, never the depot or checkpoints): every
 ##    bank.every_s an update toward bank_target_pct (clamped to the phase's range), moving at most
@@ -22,19 +22,26 @@ extends RefCounted
 ##    the share of the last 10 s an enemy stood in range, TankArcState), clamped to the phase's
 ##    range: {mode ERG, target_pct, reason "arc"} (brief 2.3 pattern 2).
 ## 3. Boiler (steam, the rider's SIM phases): {mode SIM, mode_grade, reason "boiler"} with
-##    boiler_grade_pct, at most once per boiler.min_interval_s, rising at most boiler.max_rise_pct
-##    a step, falling (the latch's drop to 0 included) in one step.
+##    boiler_grade_pct, in boiler.notches steps of the pressure (a felt clunk per step, not a slope).
+##    A rise waits at least boiler.min_interval_s after the last send; a fall (the latch's drop to 0
+##    included) goes out at once, so a stowed shell lets go of the rider's legs on the tick it happens.
 ## 4. (Retired in v3 with the Bulwark's gearbox: its hoist grade.)
 ## 5. Terrain: course_grade every terrain.send_every_s (2 Hz) in grade_source "game" phases, the
-##    grade under the tank from the mission terrain (warm-up range in WARMUP kinds); in free roam
-##    the valley's grade under the hull in its travel direction (TankRoam.grade_pct, the same
-##    sampler the drive rolls on: -3..+5%, the warm-up range in the drive-out).
+##    grade under the tank from the mission terrain (Tank's gentler warm-up range in WARMUP kinds); in
+##    free roam the valley's grade under the hull in its travel direction (TankRoam.grade_pct, the
+##    same sampler the drive rolls on: -3..+5%, the warm-up range in the drive-out).
 ## 6. cadence_band default (60, 120) at each phase start; loader (50, 120) while the Loader idles
 ##    (v3: the ready rack is full) in a WORK phase (the in-band rule's cadence 50 applies only
 ##    there), back to the default when it clears.
-## 7. Haptics (2.7): {mode SIM, haptic, duration_s, reason} for hit / boss_hit (every rider in
-##    SIM), never in WARMUP kinds, the first 300 s, the cool-down, ERG, to an opted-out or reserve
-##    rider, nor within haptics.cooldown_s of the end of the last one. (v2 removed the Ram haptic.)
+## 7. Jolts (2.7): a hit on the tank is felt at once and let go at once, sized by what hit it
+##    (stations.json haptics: graze, hit, heavy_hit by the event's damage, boss_hit for the
+##    Behemoth's main gun). A rider in SIM gets {mode SIM, haptic, duration_s, reason}; a rider in
+##    ERG gets {haptic_pull, duration_s, reason} for the kinds that carry a pull (a graze has none).
+##    The rider's governor scales both by its haptic intensity and drops them when it opted out.
+##    Never in WARMUP kinds (Tank's warm-up stays gentle by design; a plan without one waits out
+##    the rider's first 300 s instead), checkpoints, the cool-down, a ramp into or out of SIM, to
+##    an opted-out or reserve rider. After a jolt ends the receiver gets nothing weaker or equal
+##    for haptics.gap_s, so each one reads on its own; a stronger one cuts in at once. (v2 removed the Ram haptic.)
 ## 8. end_phase for every rider of the group's segment in one step once the objective is done,
 ##    the segment's min_s has passed and every rider is past its own phase's min_s (v3: a seat
 ##    switch's split phase may hold it; ADR "Who calls end_phase"); a refused rider is retried.
@@ -57,14 +64,25 @@ extends RefCounted
 ## A rider on reserve (dropped or AFK) gets no bank, arc or boiler request: a dropped peer never
 ## receives them, so the director's idea of the held target would run away from the rider's real
 ## one. Its bank and grade memory is erased, and on the tick it is back the bank restarts from what
-## the rider's governor holds (applied target), the boiler from 0, so the first update after a
-## rejoin is again within the 10-point / 0.5% limits of the rider's real value.
+## the rider's governor holds (applied target), the boiler from 0, so the first bank update after a
+## rejoin is again within 10 points of the rider's real value and the boiler's first notch is
+## counted from the 0 a restarted client rides.
 ## The power band: tanks.json in_band.sim_ftp_pct for Drive and Secondaries riders in WORK SIM
 ## phases, cleared (0, 0) everywhere else, at each phase start.
 
 const HAPTIC_NONE := ""
+## Small arms, splinters and the light guns' shells.
+const HAPTIC_GRAZE := "graze"
+## A tank shell.
 const HAPTIC_HIT := "hit"
+## A heavy shell: a heavy tank, a destroyer, a flank shot.
+const HAPTIC_HEAVY := "heavy_hit"
+## The Behemoth's main gun.
 const HAPTIC_BOSS_HIT := "boss_hit"
+## Weakest to strongest: a stronger jolt cuts into a weaker one's gap, never the other way round.
+const HAPTIC_KINDS: Array[String] = [HAPTIC_GRAZE, HAPTIC_HIT, HAPTIC_HEAVY, HAPTIC_BOSS_HIT]
+## The tank-hit kinds a hit's damage picks from (stations.json haptics.<kind>.min_damage).
+const HIT_KINDS: Array[String] = [HAPTIC_GRAZE, HAPTIC_HIT, HAPTIC_HEAVY]
 
 const SOURCE := "tank"
 const REASON_BANK := "bank"
@@ -78,8 +96,6 @@ const EPS := 1e-6
 const END_MARGIN_S := 0.2
 ## Spacing of end_phase retries after the first one (a refusal is logged by the router).
 const END_RETRY_S := 1.0
-## BRIEF 4.6.1: the governor applies ERG targets x0.85 while FTP is unverified.
-const UNVERIFIED_FACTOR := 0.85
 ## The tick of "never sent".
 const NEVER := -(1 << 40)
 
@@ -109,8 +125,8 @@ var _grade: Dictionary = {}
 var _boiler_tick: Dictionary = {}
 ## peer -> true while the loader band (50, 120) is published.
 var _loader: Dictionary = {}
-## peer -> the game time the receiver's last haptic ends.
-var _haptic_end: Dictionary = {}
+## peer -> {"end": game time the receiver's last jolt ends, "rank": its HAPTIC_KINDS index}.
+var _jolt: Dictionary = {}
 ## peer -> true while the rider is on reserve (bank and boiler memory erased).
 var _reserve: Dictionary = {}
 ## peer -> true on the tick the rider came back from reserve (the bank reseeds from the governor).
@@ -306,12 +322,12 @@ func _bank_step(state: TankState, ri: TankRiderInput, ph: PlanPhase, e: int) -> 
 
 
 ## The ERG target in % FTP the rider's governor holds now, for reseeding the bank after a rejoin:
-## the applied target (undoing the 0.85 unverified factor of BRIEF 4.6.1) clamped to the phase's
-## effective range, or `fallback_pct` (the plan's value) when it holds no ERG target.
+## the applied target clamped to the phase's effective range, or `fallback_pct` (the plan's value)
+## when it holds no ERG target.
 static func held_pct(ri: TankRiderInput, ph: PlanPhase, fallback_pct: float) -> float:
 	if ri.mode != Wl.ERG or ri.applied_target_w <= 0.0:
 		return fallback_pct
-	var pct := ri.applied_pct() / (1.0 if ri.ftp_verified else UNVERIFIED_FACTOR)
+	var pct := ri.applied_pct()
 	var r := ph.effective_range()
 	return clampf(pct, float(r[0]), float(r[1]))
 
@@ -390,34 +406,27 @@ func _boiler_step(state: TankState, ri: TankRiderInput, tick: int) -> void:
 	var steam := state.station(TankIds.ENGINE_STEAM) as TankSteamState
 	if steam == null:
 		return
-	var interval := _ticks(content.num("stations", "boiler.min_interval_s", 1.0))
-	if tick - int(_boiler_tick.get(ri.peer, NEVER)) < interval:
-		return
 	var want := boiler_grade_pct(
 		content, steam.grade_pressure_pct(), ri.in_warmup(), steam.loaded or steam.cycling
 	)
 	if _waits_for_seat(state, ri):
 		want = 0.0  # the rider left the Loader; its trainer switches soon: no boiler grade
 	var last := float(_grade.get(ri.peer, 0.0))
-	var next := boiler_next_pct(content, last, want)
-	if absf(next - last) < EPS:
+	if absf(want - last) < EPS:
 		return
-	var d := {"mode": Wl.SIM, "mode_grade": next, "reason": REASON_BOILER, "source": SOURCE}
+	# A rise waits for the interval (one directive a second at most); a fall lets go at once.
+	var interval := _ticks(content.num("stations", "boiler.min_interval_s", 1.0))
+	if want > last and tick - int(_boiler_tick.get(ri.peer, NEVER)) < interval:
+		return
+	var d := {"mode": Wl.SIM, "mode_grade": want, "reason": REASON_BOILER, "source": SOURCE}
 	if _request(ri.peer, d):
-		_grade[ri.peer] = next
+		_grade[ri.peer] = want
 		_boiler_tick[ri.peer] = tick
 
 
-## The boiler grade to send after `last_pct` toward `want_pct`: a rise of at most
-## boiler.max_rise_pct, a fall in one step.
-static func boiler_next_pct(c: TankContent, last_pct: float, want_pct: float) -> float:
-	if want_pct <= last_pct:
-		return want_pct
-	return minf(want_pct, last_pct + c.num("stations", "boiler.max_rise_pct", 0.5))
-
-
-## Pattern 3: the boiler's mode grade in % before difficulty: grade x min(pressure, 1), with the
-## warm-up grade (3%) in WARMUP-kind phases, 0 while a shell is loaded or the breech cycles.
+## Pattern 3: the boiler's mode grade in % before difficulty: grade x min(pressure, 1) rounded down
+## to boiler.notches steps (with 4 notches and 8%: 0, 2, 4, 6, then 0 at the stow), with Tank's
+## gentler warm-up grade (3%) in WARMUP-kind phases, 0 while a shell is loaded or the breech cycles.
 static func boiler_grade_pct(
 	c: TankContent, pressure_pct: float, warmup: bool, loaded_or_cycling: bool
 ) -> float:
@@ -425,7 +434,9 @@ static func boiler_grade_pct(
 		return 0.0
 	var key := "boiler.warmup_grade_pct" if warmup else "boiler.grade_pct"
 	var grade := c.num("stations", key, 3.0 if warmup else 8.0)
-	return grade * clampf(pressure_pct / 100.0, 0.0, 1.0)
+	var notches := maxf(floorf(c.num("stations", "boiler.notches", 4.0)), 1.0)
+	var share := floorf(clampf(pressure_pct / 100.0, 0.0, 1.0) * notches + 1e-9) / notches
+	return grade * share
 
 
 # --- Pattern 5: terrain --------------------------------------------------------------------------
@@ -479,27 +490,44 @@ func _loader_step(state: TankState, ri: TankRiderInput) -> void:
 	ctx.directives.cadence_band(ri.peer, float(band[0]), float(band[1]))
 
 
-# --- Pattern 7: haptics --------------------------------------------------------------------------
+# --- Pattern 7: jolts ----------------------------------------------------------------------------
 
 
 func _haptics(state: TankState, inputs: TankInputs, events: Array[Dictionary]) -> void:
-	var kind := crew_haptic(events, content.num("stations", "haptics.hit.min_damage", 4.0))
+	var kind := crew_haptic(content, events)
 	if kind == HAPTIC_NONE:
 		return
-	var cool := content.num("stations", "haptics.cooldown_s", 15.0)
+	var rank := HAPTIC_KINDS.find(kind)
+	var gap := content.num("stations", "haptics.gap_s", 1.0)
 	for ri in inputs.riders:
-		if not haptic_allowed(ri, _phase(ri), _haptics_on(state, ri)):
+		var ph := _phase(ri)
+		var on := _haptics_on(state, ri)
+		var warm := plan_has_warmup(plans.get(ri.peer))
+		var d := {}
+		if haptic_allowed(ri, ph, on, warm):
+			d = haptic_directive(content, kind)
+		elif pull_allowed(ri, ph, on, warm):
+			d = pull_directive(content, kind)
+		if d.is_empty():
 			continue
-		if inputs.t + EPS < float(_haptic_end.get(ri.peer, -INF)) + cool:
-			continue  # inside the receiver's 15 s spacing: dropped, never queued
-		var d := haptic_directive(content, kind)
-		if haptic_outlasts_phase(ri, _phase(ri), float(d["duration_s"])):
+		if not jolt_free(_jolt.get(ri.peer, {}), rank, inputs.t, gap):
+			continue  # inside the receiver's gap after an equal or stronger jolt: dropped, never queued
+		if haptic_outlasts_phase(ri, ph, float(d["duration_s"])):
 			continue  # it would still pull in what comes next, the cool-down at worst
 		if _request(ri.peer, d):
-			_haptic_end[ri.peer] = inputs.t + float(d["duration_s"])
+			_jolt[ri.peer] = {"end": inputs.t + float(d["duration_s"]), "rank": rank}
 
 
-## The haptic request of `kind` (hit or boss_hit), exactly as brief 2.7's table.
+## True when a jolt of HAPTIC_KINDS rank `rank` may start at game time `t` after the receiver's
+## last one `last` ({end, rank}, {} for none): once `gap_s` has passed since it ended, or at once
+## when the new one is stronger.
+static func jolt_free(last: Dictionary, rank: int, t: float, gap_s: float) -> bool:
+	if last.is_empty() or rank > int(last.get("rank", -1)):
+		return true
+	return t + EPS >= float(last.get("end", -INF)) + gap_s
+
+
+## The SIM jolt of `kind` (stations.json haptics.<kind>): {mode SIM, haptic, duration_s, reason}.
 static func haptic_directive(c: TankContent, kind: String) -> Dictionary:
 	var cfg: Dictionary = c.value("stations", "haptics." + kind, {})
 	return {
@@ -511,19 +539,67 @@ static func haptic_directive(c: TankContent, kind: String) -> Dictionary:
 	}
 
 
-## The rider may receive a haptic now: in a SIM phase of its plan that is not a WARMUP kind,
-## past its first 300 s, applied mode not ERG, haptics on, not on reserve.
-static func haptic_allowed(ri: TankRiderInput, ph: PlanPhase, haptics_on: bool) -> bool:
+## The ERG jolt of `kind`: {haptic_pull, duration_s: pull_s, reason}, or {} for a kind without a
+## pull (a graze is too small to read through an ERG trainer's own power loop).
+static func pull_directive(c: TankContent, kind: String) -> Dictionary:
+	var cfg: Dictionary = c.value("stations", "haptics." + kind, {})
+	if not cfg.has("pull"):
+		return {}
+	return {
+		"haptic_pull": float(cfg["pull"]),
+		"duration_s": float(cfg.get("pull_s", 0.0)),
+		"reason": kind,
+		"source": SOURCE
+	}
+
+
+## True when `plan` opens with Tank's warm-up: it holds a WARMUP-kind phase (the hangar and the
+## roll-out, a roam's drive-out, the drill's skirmish). Every plan Tank builds does; a split keeps
+## the whole plan, so it still does.
+static func plan_has_warmup(plan: EffortPlan) -> bool:
+	if plan == null:
+		return false
+	for ph in plan.phases:
+		if ph.kind == Wl.WARMUP:
+			return true
+	return false
+
+
+## Jolts wait for the warm-up to end. Tank's warm-up is its WARMUP phases, which no jolt reaches; a
+## plan without one (`has_warmup` false) waits out the rider's first 300 s instead.
+static func past_warmup(ri: TankRiderInput, has_warmup: bool) -> bool:
+	if ri.phase_kind == Wl.WARMUP:
+		return false
+	return has_warmup or not ri.in_first_window()
+
+
+## The rider may receive a SIM jolt now: in a SIM phase of its plan past the warm-up (past_warmup)
+## and not the cool-down, applied mode not ERG, haptics on, not on reserve.
+static func haptic_allowed(
+	ri: TankRiderInput, ph: PlanPhase, haptics_on: bool, has_warmup: bool = true
+) -> bool:
 	if ph == null or not haptics_on or ri.on_reserve():
 		return false
 	if ph.mode != Wl.SIM or ri.phase_mode != Wl.SIM or ri.mode == Wl.ERG:
 		return false
-	if ri.phase_kind == "" or ri.phase_kind == Wl.WARMUP or ri.phase_kind == Wl.COOLDOWN:
+	if ri.phase_kind == "" or ri.phase_kind == Wl.COOLDOWN:
 		return false
-	return not ri.in_first_window()
+	return past_warmup(ri, has_warmup)
 
 
-## True when a haptic of `duration_s` (and a second of the directive's way to the trainer) could outlast
+## The rider may receive an ERG jolt (a haptic pull) now: in a WORK ERG phase of its plan past the
+## warm-up, the trainer in ERG (not in a ramp from SIM), haptics on, not on reserve.
+static func pull_allowed(
+	ri: TankRiderInput, ph: PlanPhase, haptics_on: bool, has_warmup: bool = true
+) -> bool:
+	if ph == null or not haptics_on or ri.on_reserve():
+		return false
+	if ph.mode != Wl.ERG or ri.phase_mode != Wl.ERG or ri.mode != Wl.ERG:
+		return false
+	return ri.phase_kind == Wl.WORK and past_warmup(ri, has_warmup)
+
+
+## True when a jolt of `duration_s` (and a second of the directive's way to the trainer) could outlast
 ## a phase that max_s is about to end: the next phase, the cool-down at worst, must not feel it.
 static func haptic_outlasts_phase(ri: TankRiderInput, ph: PlanPhase, duration_s: float) -> bool:
 	return ph != null and ph.max_s > 0.0 and ri.phase_elapsed_s + duration_s + 1.0 >= ph.max_s
@@ -537,16 +613,26 @@ func _haptics_on(state: TankState, ri: TankRiderInput) -> bool:
 	return r != null and r.haptics_on
 
 
-## The crew-wide haptic this tick's events call for: HAPTIC_BOSS_HIT over HAPTIC_HIT (one per
-## receiver per tick, TankEvents doc), or HAPTIC_NONE.
-static func crew_haptic(events: Array[Dictionary], min_damage: float) -> String:
-	var out := HAPTIC_NONE
+## The crew-wide jolt this tick's events call for: the strongest of them (one per receiver per
+## tick, TankEvents doc), or HAPTIC_NONE.
+static func crew_haptic(c: TankContent, events: Array[Dictionary]) -> String:
+	var best := -1
 	for e in events:
-		if TankEvents.is_boss_main_hit(e):
-			return HAPTIC_BOSS_HIT
-		if TankEvents.is_tank_hit(e, min_damage):
-			out = HAPTIC_HIT
-	return out
+		best = maxi(best, HAPTIC_KINDS.find(haptic_kind(c, e)))
+	return HAPTIC_KINDS[best] if best >= 0 else HAPTIC_NONE
+
+
+## The jolt one event calls for: HAPTIC_BOSS_HIT for the Behemoth's main gun on the tank, else the
+## strongest of HIT_KINDS whose haptics.<kind>.min_damage the hit's damage reaches, else HAPTIC_NONE
+## (a miss, an evaded shot, a round during a breakdown or tow with damage 0).
+static func haptic_kind(c: TankContent, e: Dictionary) -> String:
+	if TankEvents.is_boss_main_hit(e):
+		return HAPTIC_BOSS_HIT
+	for i in range(HIT_KINDS.size() - 1, -1, -1):
+		var floor_dmg := c.num("stations", "haptics.%s.min_damage" % HIT_KINDS[i], INF)
+		if TankEvents.is_tank_hit(e, floor_dmg):
+			return HIT_KINDS[i]
+	return HAPTIC_NONE
 
 
 # --- Power band and end_phase --------------------------------------------------------------------
@@ -554,8 +640,8 @@ static func crew_haptic(events: Array[Dictionary], min_damage: float) -> String:
 
 ## The SIM power band in % FTP to publish for a rider in `ph`: tanks.json in_band.sim_ftp_pct for
 ## Drive (diesel) and Secondaries (feed) in WORK SIM phases (the tempo the in-band rule scores),
-## else [0, 0] (cleared): never a tempo band in the warm-up (BRIEF 4.6.8), checkpoints or ERG, and
-## never for the Loader (its 90% rule stays on the station card).
+## else [0, 0] (cleared): never a tempo band in the warm-up (Tank keeps it gentle), checkpoints or
+## ERG, and never for the Loader (its 90% rule stays on the station card).
 static func power_band_pct(c: TankContent, ph: PlanPhase) -> Array[float]:
 	var engine := str(ph.meta.get("engine", ""))
 	var drives := engine == TankIds.ENGINE_DIESEL or engine == TankIds.ENGINE_FEED

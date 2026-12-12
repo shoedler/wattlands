@@ -109,26 +109,19 @@ func test_work_offset_moves_only_work_targets_and_is_clamped() -> void:
 		assert_eq(plan.phase(0).target_pct, 50.0, "warm-up targets never move")
 
 
-func test_every_content_and_offset_keeps_the_warmup_and_long_phase_limits() -> void:
+func test_every_content_and_offset_builds_lapped_phases_that_validate() -> void:
 	for content_id: String in F.manifest()["contents"]:
 		for offset: int in [-10, 0, 5]:
 			var ctx := F.make_ctx(1, 0, content_id)
 			ctx.players[0].options["work_offset"] = offset
 			var plan: EffortPlan = _game(ctx).build_effort_plans()[1]
-			var start := 0.0
 			for p in plan.phases:
 				var where := "%s offset %d phase %s" % [content_id, offset, p.label]
 				assert_ne(p.kind, Wl.COOLDOWN, where)
 				assert_true(p.lap, where)
-				if start < PlanValidator.WARMUP_S:
-					assert_lte(p.peak_pct(), PlanValidator.WARMUP_MAX_PCT, where + ": BRIEF 4.6.8")
-				assert_lte(
-					p.peak_pct(),
-					PlanValidator.LONG_PHASE_CAP_PCT if p.worst_case_length_s() > 300.0 else 150.0,
-					where
-				)
 				assert_gt(p.duration_s, 0.0, where)
-				start += p.duration_s
+			var v := PlanValidator.validate(plan)
+			assert_true(v["ok"], "%s offset %d: %s" % [content_id, offset, str(v)])
 
 
 func test_a_full_session_sends_exactly_one_hill_per_rider_and_nothing_in_the_cooldown() -> void:

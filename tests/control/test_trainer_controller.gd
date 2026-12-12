@@ -1,7 +1,7 @@
 extends GutTest
 ## TrainerController (BRIEF 4.1, 4.5, 4.6.2, 4.6.5, 4.6.9): coalescing to at most 2 control
-## writes per second with superseded commands dropped and the newest always sent; slew;
-## ramped ERG <-> SIM switches; immediate panic and shutdown writes; RESISTANCE (P1).
+## writes per second with superseded commands dropped and the newest always sent; targets
+## followed at once (no slew); ramped ERG <-> SIM switches; immediate panic and shutdown writes; RESISTANCE (P1).
 
 const ScriptedDevice := preload("res://tests/governor/scripted_device.gd")
 const DT := Wl.SIM_DT
@@ -79,15 +79,15 @@ func test_no_write_without_a_change() -> void:
 	assert_eq(_dev.writes.size(), m, "below the 0.01% FTMS resolution: no write")
 
 
-func test_slew_up_30_w_per_s_and_immediate_decrease() -> void:
+func test_steps_up_and_down_at_once() -> void:
 	_ctl.command_erg(100, 60, 100.0)
 	_run(1.0)
 	assert_eq(_ctl.applied_target_w(), 100, "first command: entry at min(3 s power, target)")
-	_ctl.command_erg(250, 60, 100.0)
-	_run(1.0)
-	assert_eq(_ctl.applied_target_w(), 130, "+30 W in 1 s")
-	_run(4.0)
-	assert_eq(_ctl.applied_target_w(), 250)
+	_ctl.command_erg(400, 60, 100.0)
+	_step()
+	assert_eq(_ctl.applied_target_w(), 400, "100 W -> 400 W in one tick: no slew")
+	_run(0.5)
+	assert_eq(_dev.target_w, 400, "written in the next slot")
 	_ctl.command_erg(120, 60, 100.0)
 	_step()
 	assert_eq(_ctl.applied_target_w(), 120, "decrease at once")
@@ -155,7 +155,7 @@ func test_switch_cancelled_midway() -> void:
 	_ctl.command_erg(200, 60, 120.0)
 	_run(5.0)
 	assert_eq(_dev.mode, Wl.ERG)
-	assert_eq(_dev.target_w, 200, "slews back up from the step")
+	assert_eq(_dev.target_w, 200, "back up from the step")
 	assert_eq(_dev.writes_of("sim").size(), 0)
 
 

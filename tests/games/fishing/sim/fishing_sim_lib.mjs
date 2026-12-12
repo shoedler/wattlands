@@ -35,31 +35,44 @@ export const INT_FIELDS = Object.freeze({
 export const EVENT_TYPES = Object.keys(INT_FIELDS);
 
 /**
- * Governor clamp rules a Fishing directive or trace row may show: slew (4.6.2), the floor and the
- * unverified-FTP factor (4.6.1), rescue (4.6.3), coasting (4.6.4), haptic intensity (4.6.6) and
- * the warm-up clamp (4.6.8). switch_ramp (the ramped ERG<->SIM entry, BRIEF 4.5), paused, the
- * SIM grade bounds and haptic_pull (a surge's ERG pull, the owner-approved 4.6.6 amendment: a
- * row with it may sit above 105 % in a long phase, the pull being exempt from that cap) are
- * allowed and noted. The absolute ceiling, the 105 % long-phase cap and the
- * duration limits fail: the plans must never need them.
+ * Governor clamp rules a Fishing directive or trace row may show: the 50 W floor and haptic
+ * intensity. switch_ramp (the ramped ERG<->SIM entry, BRIEF 4.5), paused, the SIM grade bounds and
+ * haptic_pull (a strike's or a run's ERG pull) are allowed and noted. The trainer maximum
+ * (ceiling) fails: the plans must never need it. Any other name is not a rule the governor has.
  */
-export const ALLOWED_CLAMPS = new Set(['slew', 'floor', 'unverified', 'rescue', 'coasting', 'haptic_intensity', 'warmup']);
-export const NOTED_CLAMPS = new Set(['switch_ramp', 'paused', 'grade_range', 'grade_limit', 'haptic_limit', 'haptic_pull']);
-export const FORBIDDEN_CLAMPS = new Set(['ceiling', 'long_phase', 'limit_105', 'limit_120']);
+export const ALLOWED_CLAMPS = new Set(['floor', 'haptic_intensity']);
+export const NOTED_CLAMPS = new Set(['switch_ramp', 'paused', 'grade_range', 'grade_limit', 'haptic_pull']);
+export const FORBIDDEN_CLAMPS = new Set(['ceiling']);
 
-/** Every ERG directive is {mode: ERG, target_pct, duration_s, reason, source: "fishing"}. */
+/** Every ERG directive is {mode: ERG, target_pct, duration_s, reason, source: "fishing"}; a run's
+ *  or a jump's may add haptic_pull (the run's surge). */
 export const ERG_KEYS = ['duration_s', 'mode', 'reason', 'source', 'target_pct'];
 export const ERG_REASONS = new Set(['pull', 'run', 'jump']);
-/** The Landing's one haptic directive. */
-export const HAPTIC = Object.freeze({ mode: 'SIM', haptic: 3.0, duration_s: 5, reason: 'last_run', source: 'fishing' });
-/** A big fish's surge: the ERG haptic pull (FishingFight.surge_directive). */
-export const SURGE = Object.freeze({ haptic_pull: 50.0, duration_s: 2, reason: 'surge', source: 'fishing' });
-/** True for a surge's haptic_pull request. */
+const RUN_REASONS = new Set(['run', 'jump']);
+const SIM_HAPTIC_KEYS = ['duration_s', 'haptic', 'mode', 'reason', 'source'];
+const STRIKE_PULL_KEYS = ['duration_s', 'haptic_pull', 'reason', 'source'];
+/**
+ * The feel's bounds before the rider's intensity (FishingConst, FishingFight): the strike (a SIM
+ * haptic grade in a Free Roam wait, an ERG haptic pull in a workout Troll), a run's haptic pull for
+ * the run's length, and the Landing's last lunge.
+ */
+export const FEEL = Object.freeze({
+  strikeGrade: [6, 14],
+  strikeSimS: [1, 1.5],
+  strikePull: [60, 120],
+  strikeErgS: [1.5, 2],
+  runPull: [20, 50],
+  runMaxS: 30,
+  lastRunGrade: [3, 7],
+  lastRunS: 5,
+});
+/** True for a request that carries a haptic pull (an ERG strike, or a run with its surge). */
 export const isSurge = (req) => isObj(req) && 'haptic_pull' in req;
-/** Why the governor may drop a surge's pull (BRIEF 4.6.6, Wl.REFUSE_*): the rider's haptics are
- *  off, warm-up, the shared 15 s haptic cooldown, or the rider is unsafe (rescue and its
- *  ramp-back, coasting, AFK, pause, panic). Any other refusal (in SIM, bad fields) fails. */
-export const PULL_REFUSALS = new Set(['haptics_off', 'haptic_in_warmup', 'haptic_cooldown', 'haptic_pull_unsafe']);
+/** True for a strike (the bite's hit). */
+export const isStrike = (req) => isObj(req) && req.reason === 'strike';
+/** Why the governor may drop a haptic pull (Wl.REFUSE_*): the rider's haptics are off, or the
+ *  rider is unsafe (AFK, pause, panic). Any other refusal (in SIM, bad fields) fails. */
+export const PULL_REFUSALS = new Set(['haptics_off', 'haptic_pull_unsafe']);
 export const SELF_CAP_PCT = 110;
 /** The driving load: FishingConst.GRADE_MAX_PCT. */
 export const GRADE_MAX_PCT = 3;
@@ -128,33 +141,49 @@ export function clampProblems(list, allowed = ALLOWED_CLAMPS) {
   return out;
 }
 
-/** Problems with the requested side of one Fishing request (an ERG pull/run/jump, the Landing's
- *  haptic or a surge's haptic pull). */
+const inRange = (x, [lo, hi]) => typeof x === 'number' && x >= lo - EPS && x <= hi + EPS;
+
+function keyProblems(r, want, what) {
+  const keys = Object.keys(r).sort();
+  return JSON.stringify(keys) === JSON.stringify([...want].sort()) ? [] : [`${what} keys ${keys.join(',')}, wanted ${want.join(',')}`];
+}
+
+/** Problems with the requested side of one Fishing request: an ERG pull, run or jump (a run's may
+ *  carry its haptic pull), a strike (SIM haptic or ERG pull) or the Landing's last lunge. */
 export function requestShapeProblems(req) {
   if (!isObj(req)) return ['no requested directive'];
   const r = { ...req };
   delete r.id;
-  if ('haptic_pull' in r) {
-    const probs = [];
-    const keys = Object.keys(r).sort();
-    const want = Object.keys(SURGE).sort();
-    if (JSON.stringify(keys) !== JSON.stringify(want)) probs.push(`surge keys ${keys.join(',')}, wanted ${want.join(',')}`);
-    for (const [k, v] of Object.entries(SURGE)) if (r[k] !== v) probs.push(`surge directive ${k} ${JSON.stringify(r[k])}, wanted ${JSON.stringify(v)}`);
+  const probs = [];
+  if (r.source !== 'fishing') probs.push(`source ${JSON.stringify(r.source)}`);
+  if (r.reason === 'strike') {
+    if ('haptic_pull' in r) {
+      probs.push(...keyProblems(r, STRIKE_PULL_KEYS, 'strike'));
+      if (!inRange(r.haptic_pull, FEEL.strikePull)) probs.push(`strike haptic_pull ${r.haptic_pull} outside ${FEEL.strikePull.join('..')}`);
+      if (!inRange(r.duration_s, FEEL.strikeErgS)) probs.push(`strike duration_s ${r.duration_s} outside ${FEEL.strikeErgS.join('..')}`);
+    } else {
+      probs.push(...keyProblems(r, SIM_HAPTIC_KEYS, 'strike'));
+      if (r.mode !== 'SIM') probs.push(`strike mode ${JSON.stringify(r.mode)}`);
+      if (!inRange(r.haptic, FEEL.strikeGrade)) probs.push(`strike haptic ${r.haptic} outside ${FEEL.strikeGrade.join('..')}`);
+      if (!inRange(r.duration_s, FEEL.strikeSimS)) probs.push(`strike duration_s ${r.duration_s} outside ${FEEL.strikeSimS.join('..')}`);
+    }
     return probs;
   }
   if (r.mode === 'SIM') {
-    const probs = [];
-    for (const [k, v] of Object.entries(HAPTIC)) if (r[k] !== v) probs.push(`haptic directive ${k} ${JSON.stringify(r[k])}, wanted ${JSON.stringify(v)}`);
+    probs.push(...keyProblems(r, SIM_HAPTIC_KEYS, 'haptic'));
+    if (r.reason !== 'last_run') probs.push(`haptic reason ${JSON.stringify(r.reason)} (last_run)`);
+    if (!inRange(r.haptic, FEEL.lastRunGrade)) probs.push(`haptic directive haptic ${r.haptic} outside ${FEEL.lastRunGrade.join('..')}`);
+    if (r.duration_s !== FEEL.lastRunS) probs.push(`haptic directive duration_s ${r.duration_s}, wanted ${FEEL.lastRunS}`);
     return probs;
   }
-  const probs = [];
-  const keys = Object.keys(r).sort();
-  if (JSON.stringify(keys) !== JSON.stringify(ERG_KEYS)) probs.push(`keys ${keys.join(',')}, wanted ${ERG_KEYS.join(',')}`);
+  const run = RUN_REASONS.has(r.reason);
+  probs.push(...keyProblems(r, run && 'haptic_pull' in r ? [...ERG_KEYS, 'haptic_pull'] : ERG_KEYS, 'ERG'));
   if (r.mode !== 'ERG') probs.push(`mode ${JSON.stringify(r.mode)}`);
-  if (r.source !== 'fishing') probs.push(`source ${JSON.stringify(r.source)}`);
   if (!ERG_REASONS.has(r.reason)) probs.push(`reason ${JSON.stringify(r.reason)} (pull, run or jump)`);
   if (typeof r.target_pct !== 'number' || r.target_pct < 50 - EPS || r.target_pct > SELF_CAP_PCT + EPS) probs.push(`target_pct ${r.target_pct} outside 50..${SELF_CAP_PCT}`);
   if (typeof r.duration_s !== 'number' || r.duration_s < 0) probs.push(`duration_s ${r.duration_s}`);
+  if (run && r.duration_s > FEEL.runMaxS + EPS) probs.push(`a ${r.reason} of ${r.duration_s} s (<= ${FEEL.runMaxS})`);
+  if (run && 'haptic_pull' in r && !inRange(r.haptic_pull, FEEL.runPull)) probs.push(`${r.reason} haptic_pull ${r.haptic_pull} outside ${FEEL.runPull.join('..')}`);
   return probs;
 }
 
@@ -168,20 +197,33 @@ export function appliedProblems(rec, allowed = ALLOWED_CLAMPS) {
   return probs;
 }
 
-/** Problems with a surge's outcome: applied as a pull (haptic_pull_s 0..3 s, at most +50 % FTP,
- *  only allowed clamps), or refused for one of PULL_REFUSALS. Returns {probs, applied}. */
+/** Problems with a request that carries a haptic pull: the pull applied (haptic_pull_s up to the
+ *  strike's or the run's length, haptic_pull_pct at most what was asked, only allowed clamps), or
+ *  dropped for one of PULL_REFUSALS. A pull-only request (an ERG strike) may be refused for one of
+ *  them; a run's target must still apply. Returns {probs, applied}. */
 export function surgeProblems(d) {
   const rec = d?.applied;
+  const req = isObj(d?.requested) ? d.requested : {};
+  const what = `${req.reason ?? '?'} pull`;
+  const pullOnly = !('target_pct' in req);
   if (d?.accepted !== true || rec?.refused === true) {
     const why = (isObj(rec) && rec.reason) || d?.reason || '';
-    return { probs: PULL_REFUSALS.has(why) ? [] : [`surge pull refused (${why})`], applied: false };
+    return { probs: pullOnly && PULL_REFUSALS.has(why) ? [] : [`${what} refused (${why})`], applied: false };
   }
   const probs = appliedProblems(rec);
+  const dropped = (isObj(rec) && Array.isArray(rec.dropped) ? rec.dropped : []).find((x) => isObj(x) && x.channel === 'haptic_pull');
+  if (dropped) {
+    if (!PULL_REFUSALS.has(dropped.reason)) probs.push(`${what} dropped (${dropped.reason})`);
+    return { probs, applied: false };
+  }
   const a = isObj(rec) && isObj(rec.applied) ? rec.applied : {};
   const s = Number(a.haptic_pull_s ?? NaN);
   const pct = Number(a.haptic_pull_pct ?? NaN);
-  if (!(s > 0 && s <= 3 + EPS)) probs.push(`surge pull haptic_pull_s ${a.haptic_pull_s} (0..3 s)`);
-  if (!(pct >= 0 && pct <= 50 + EPS)) probs.push(`surge pull haptic_pull_pct ${a.haptic_pull_pct} (0..50)`);
+  const maxS = req.reason === 'strike' ? FEEL.strikeErgS[1] : FEEL.runMaxS;
+  // A whole watt of rounding on a low FTP is up to about 1 % FTP.
+  const maxPct = Number(req.haptic_pull ?? 0) + 1;
+  if (!(s > 0 && s <= maxS + EPS)) probs.push(`${what} haptic_pull_s ${a.haptic_pull_s} (0..${maxS} s)`);
+  if (!(pct >= 0 && pct <= maxPct + EPS)) probs.push(`${what} haptic_pull_pct ${a.haptic_pull_pct} (0..${maxPct})`);
   return { probs, applied: true };
 }
 

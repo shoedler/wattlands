@@ -5,10 +5,11 @@ extends RefCounted
 ## class is ZwoImport now (the file keeps the path BRIEF 3.7 names). No WorkoutImport alias is
 ## left: games and tests call ZwoImport.parse_zwo() / parse_zwo_file() by this class name.
 ## Parses SteadyState, Warmup, Ramp, Cooldown, IntervalsT and FreeRide (as SIM flat) with
-## power as a fraction of FTP. Unsupported tags are skipped with a warning. Inserts a
-## warm-up prefix if missing and clamps each block to BRIEF 4.6 and the warm-up limits
-## before the PlanValidator runs, listing each clamp and its reason for the session
-## preview. Games reuse the parser (Siege waves, fishing bites).
+## power as a fraction of FTP. Unsupported tags are skipped with a warning. The workout's
+## powers are kept as the file gives them (the governor keeps the trainer inside its own
+## limits); only the mode-switch spacing is fixed before the PlanValidator runs, each change
+## listed with its reason for the session preview. Games reuse the parser (Siege waves,
+## fishing bites).
 ##
 ## Blocks become phases in file order, every one with lap = true and a plain-text label
 ## (from content/strings/sim.csv): SteadyState -> ERG, WORK at >= 76% FTP else RECOVERY;
@@ -18,43 +19,15 @@ extends RefCounted
 ## FreeRide -> SIM flat, FREE. Zwift's PowerLow is a ramp's start and PowerHigh its end,
 ## whichever is larger. Tag and attribute names match case-insensitively.
 ##
-## Then, in this order (each change is listed in "clamps" and "clamp_records"):
-## 1. Warm-up prefix: unless the first block is a Warmup or the first 300 s already keep
-##    every ERG value <= 65% FTP, a 300 s ERG ramp 50 -> 65% (WARMUP, "Warm-up") goes first.
-## 2. Mode-switch spacing: every run of SIM (or ERG) phases between two ERG <-> SIM
-##    switches lasts >= 30 s (the appended ERG cool-down counts as a switch after a final
-##    SIM run); a shorter run is extended to 30 s (rule "switch_spacing").
-## 3. Warm-up limits: an ERG phase that starts in the first 300 s keeps every value <= 65%;
-##    one that runs past 300 s with a value above 65% is first split at 300 s (rule
-##    "warmup_split"; the second part continues the lap), then the part inside is clamped
-##    (rule "warmup").
-## 4. 150% absolute cap (rule "ceiling").
-## 5. Phases longer than 300 s cap at 105% (rule "long_phase"); a part split off in step 3
-##    counts its whole block's length, so the split never lifts a long block's cap.
-## 6. Duration limits, walked in order like the PlanValidator: a phase whose peak is above
-##    120% (105%) accrues its whole length; >= 120 consecutive ERG seconds whose peaks are
-##    <= 90% reset both counts; a SIM phase restarts that reset count and accrues nothing.
-##    A phase that would take the 120% count past 60 s is clamped to 120% (rule
-##    "limit_120"); one that would take the 105% count past 300 s is clamped to 105% (rule
-##    "limit_105").
+## Then (each change is listed in "clamps" and "clamp_records"):
+## - Mode-switch spacing: every run of SIM (or ERG) phases between two ERG <-> SIM switches
+##   lasts >= 30 s (the appended ERG cool-down counts as a switch after a final SIM run); a
+##   shorter run is extended to 30 s (rule "switch_spacing").
 ## Percentages are rounded to 0.01 and durations to whole seconds (a duration that rounds to
-## 0 makes the block invalid). Nothing here changes a block's length except step 2.
+## 0 makes the block invalid). Nothing here changes a block's length except the spacing.
 ## Guards against malformed files: an IntervalsT Repeat above MAX_REPEAT is limited to it
 ## (with a warning), and a workout longer than MAX_TOTAL_S is rejected.
 
-const WARMUP_S := 300.0
-const WARMUP_MAX_PCT := 65.0
-const PREFIX_FROM_PCT := 50.0
-const PREFIX_TO_PCT := 65.0
-const ABS_MAX_PCT := 150.0
-const LONG_PHASE_S := 300.0
-const LONG_PHASE_CAP_PCT := 105.0
-const LIMIT_105_PCT := 105.0
-const LIMIT_105_S := 300.0
-const LIMIT_120_PCT := 120.0
-const LIMIT_120_S := 60.0
-const RESET_PCT := 90.0
-const RESET_S := 120.0
 const SWITCH_SPACING_S := 30.0
 ## SteadyState (and Ramp by its upper end) at or above this % FTP is WORK, else RECOVERY.
 const WORK_MIN_PCT := 76.0
@@ -66,13 +39,7 @@ const MAX_REPEAT := 200
 const MAX_TOTAL_S := 86400.0
 const EPS := 1e-6
 
-## clamp_records[].rule values. Shared names match Wl.CLAMP_* where the governor has one.
-const RULE_WARMUP := Wl.CLAMP_WARMUP
-const RULE_WARMUP_SPLIT := "warmup_split"
-const RULE_CEILING := Wl.CLAMP_CEILING
-const RULE_LONG_PHASE := Wl.CLAMP_LONG_PHASE
-const RULE_LIMIT_105 := Wl.CLAMP_LIMIT_105
-const RULE_LIMIT_120 := Wl.CLAMP_LIMIT_120
+## clamp_records[].rule value.
 const RULE_SWITCH_SPACING := Wl.REFUSE_SWITCH_SPACING
 
 const BOM := "\uFEFF"
@@ -95,16 +62,16 @@ const SUPPORTED_TAGS: Array[String] = [
 
 ## Parse .zwo XML text. Returns:
 ## {"ok": bool, "name": String, "description": String,
-##  "phases": Array[PlanPhase] (clamped, warm-up prefixed, no cool-down),
-##  "blocks": Array[Dictionary] (raw parsed blocks before clamping: {tag, duration_s,
+##  "phases": Array[PlanPhase] (spacing fixed, no cool-down),
+##  "blocks": Array[Dictionary] (raw parsed blocks: {tag, duration_s,
 ##     power_lo, power_hi, repeat, on_s, off_s, on_power, off_power, cadence}),
-##  "clamps": Array[String] (human-readable "block 3: 1.30 -> 1.05 (phase > 300 s cap)"),
+##  "clamps": Array[String] (human-readable: a block extended for the switch spacing),
 ##  "warnings": Array[String] (skipped tags, ...), "error": String}
 ## Added in W1: "clamp_records": Array[Dictionary] ({block, phase, rule, from_pct, to_pct,
-## from_s, to_s, text}: block is the 1-based element number inside <workout> (0 for the
-## prefix), phase the index in "phases", from/to_pct the [start, end] % FTP before and
-## after ([] for spacing), from/to_s the lengths for spacing (-1 otherwise));
-## "prefix_inserted": bool; "total_s": float (sum of phase lengths). Each block also
+## from_s, to_s, text}: block is the 1-based element number inside <workout>, phase the index
+## in "phases", from/to_pct [] (kept for the result's shape), from/to_s the lengths);
+## "prefix_inserted": always false (the importer adds no warm-up any more; kept for the
+## result's shape); "total_s": float (sum of phase lengths). Each block also
 ## carries "index" (its element number) and "cadence_resting" (IntervalsT, else -1).
 ## Powers in "blocks" are fractions of FTP as in the file (-1 where a tag has none).
 ## A rejected file (not XML, no <workout_file>, no supported block, longer than 24 h, or a
@@ -145,17 +112,7 @@ static func parse_zwo(xml_text: String) -> Dictionary:
 
 	var ctx := {"next_id": 0, "records": []}
 	var segs := _expand(blocks, ctx)
-	var prefix := false
-	if str(blocks[0]["tag"]) != TAG_WARMUP and not _warmup_within_limits(segs):
-		var p := _seg(ctx, 0, "", Wl.WARMUP, Wl.ERG, PREFIX_FROM_PCT, PREFIX_TO_PCT, WARMUP_S)
-		p["label_key"] = "SIM_ZWO_PREFIX"
-		segs.push_front(p)
-		prefix = true
 	_fix_switch_spacing(segs, ctx)
-	_apply_warmup_limits(segs, ctx)
-	_apply_ceiling(segs, ctx)
-	_apply_long_phase_cap(segs, ctx)
-	_apply_duration_limits(segs, ctx)
 
 	var phases: Array[PlanPhase] = []
 	var index_of := {}
@@ -176,7 +133,7 @@ static func parse_zwo(xml_text: String) -> Dictionary:
 	result["phases"] = phases
 	result["clamps"] = clamps
 	result["clamp_records"] = records
-	result["prefix_inserted"] = prefix
+	result["prefix_inserted"] = false
 	result["total_s"] = total
 	return result
 
@@ -477,9 +434,8 @@ static func _interval_power(
 # ------------------------------------------------------------------------- segments
 
 
-## A working phase: {id, block, part, kind, mode, from, to, dur, span, lap, rep, reps,
-## cadence, label_key, orig}. from/to are % FTP (ERG; equal when steady); span is the
-## phase's length before the warm-up split (the long-phase cap uses it).
+## A working phase: {id, block, part, kind, mode, from, to, dur, lap, rep, reps, cadence,
+## label_key, orig}. from/to are % FTP (ERG; equal when steady).
 static func _seg(
 	ctx: Dictionary,
 	block: int,
@@ -501,7 +457,6 @@ static func _seg(
 		"from": _round_pct(from_pct),
 		"to": _round_pct(to_pct),
 		"dur": dur,
-		"span": dur,
 		"lap": true,
 		"rep": 0,
 		"reps": 0,
@@ -569,18 +524,6 @@ static func _expand(blocks: Array[Dictionary], ctx: Dictionary) -> Array[Diction
 	return segs
 
 
-## True when every ERG phase starting in the first 300 s keeps all its values <= 65%.
-static func _warmup_within_limits(segs: Array[Dictionary]) -> bool:
-	var start := 0.0
-	for s in segs:
-		if start >= WARMUP_S - EPS:
-			break
-		if str(s["mode"]) == Wl.ERG and _peak(s) > WARMUP_MAX_PCT + EPS:
-			return false
-		start += float(s["dur"])
-	return true
-
-
 static func _fix_switch_spacing(segs: Array[Dictionary], ctx: Dictionary) -> void:
 	# Runs of consecutive same-mode phases: first and last index of each.
 	var firsts: Array[int] = []
@@ -605,131 +548,6 @@ static func _fix_switch_spacing(segs: Array[Dictionary], ctx: Dictionary) -> voi
 		var before := float(s["dur"])
 		s["dur"] = before + (SWITCH_SPACING_S - total)
 		_record_len(ctx, s, RULE_SWITCH_SPACING, before, float(s["dur"]), "SIM_ZWO_REASON_SPACING")
-
-
-static func _apply_warmup_limits(segs: Array[Dictionary], ctx: Dictionary) -> void:
-	var start := 0.0
-	var i := 0
-	while i < segs.size():
-		var s: Dictionary = segs[i]
-		if start >= WARMUP_S - EPS:
-			break
-		var d := float(s["dur"])
-		if str(s["mode"]) == Wl.ERG and _peak(s) > WARMUP_MAX_PCT + EPS:
-			if start + d > WARMUP_S + EPS:
-				var cut := WARMUP_S - start
-				var a := float(s["from"])
-				var b := float(s["to"])
-				var mid := _round_pct(lerpf(a, b, cut / d))
-				var tail := s.duplicate()
-				tail["id"] = int(ctx["next_id"])
-				ctx["next_id"] = int(ctx["next_id"]) + 1
-				tail["from"] = mid
-				tail["dur"] = d - cut
-				tail["lap"] = false
-				s["to"] = mid
-				s["dur"] = cut
-				segs.insert(i + 1, tail)
-				_record_pct(
-					ctx,
-					s,
-					RULE_WARMUP_SPLIT,
-					[a, b],
-					[a, mid],
-					"SIM_ZWO_REASON_WARMUP",
-					"SIM_ZWO_SPLIT"
-				)
-			_clamp_to(ctx, s, WARMUP_MAX_PCT, RULE_WARMUP, "SIM_ZWO_REASON_WARMUP")
-		start += float(s["dur"])
-		i += 1
-
-
-static func _apply_ceiling(segs: Array[Dictionary], ctx: Dictionary) -> void:
-	for s in segs:
-		if str(s["mode"]) == Wl.ERG:
-			_clamp_to(ctx, s, ABS_MAX_PCT, RULE_CEILING, "SIM_ZWO_REASON_CEILING")
-
-
-static func _apply_long_phase_cap(segs: Array[Dictionary], ctx: Dictionary) -> void:
-	for s in segs:
-		var length := maxf(float(s["dur"]), float(s["span"]))
-		if str(s["mode"]) == Wl.ERG and length > LONG_PHASE_S + EPS:
-			_clamp_to(ctx, s, LONG_PHASE_CAP_PCT, RULE_LONG_PHASE, "SIM_ZWO_REASON_LONG_PHASE")
-
-
-static func _apply_duration_limits(segs: Array[Dictionary], ctx: Dictionary) -> void:
-	var acc_105 := 0.0
-	var acc_120 := 0.0
-	var reset_run := 0.0
-	for s in segs:
-		if str(s["mode"]) != Wl.ERG:
-			reset_run = 0.0
-			continue
-		var d := float(s["dur"])
-		if _peak(s) > LIMIT_120_PCT + EPS and acc_120 + d > LIMIT_120_S + EPS:
-			_clamp_to(ctx, s, LIMIT_120_PCT, RULE_LIMIT_120, "SIM_ZWO_REASON_LIMIT_120")
-		if _peak(s) > LIMIT_105_PCT + EPS and acc_105 + d > LIMIT_105_S + EPS:
-			_clamp_to(ctx, s, LIMIT_105_PCT, RULE_LIMIT_105, "SIM_ZWO_REASON_LIMIT_105")
-		var peak := _peak(s)
-		if peak > LIMIT_120_PCT + EPS:
-			acc_120 += d
-		if peak > LIMIT_105_PCT + EPS:
-			acc_105 += d
-		if peak <= RESET_PCT + EPS:
-			reset_run += d
-			if reset_run >= RESET_S - EPS:
-				acc_105 = 0.0
-				acc_120 = 0.0
-		else:
-			reset_run = 0.0
-
-
-## Clamps both ends of an ERG phase to <= cap_pct and records it when that changed anything.
-static func _clamp_to(
-	ctx: Dictionary, s: Dictionary, cap_pct: float, rule: String, reason_key: String
-) -> void:
-	var a := float(s["from"])
-	var b := float(s["to"])
-	if maxf(a, b) <= cap_pct + EPS:
-		return
-	s["from"] = minf(a, cap_pct)
-	s["to"] = minf(b, cap_pct)
-	_record_pct(
-		ctx, s, rule, [a, b], [float(s["from"]), float(s["to"])], reason_key, "SIM_ZWO_CLAMP"
-	)
-
-
-static func _record_pct(
-	ctx: Dictionary,
-	s: Dictionary,
-	rule: String,
-	from_pct: Array,
-	to_pct: Array,
-	reason_key: String,
-	text_key: String
-) -> void:
-	var text := _t(
-		text_key,
-		{
-			"block": int(s["block"]),
-			"label": str(s["orig"]),
-			"from": _range_text(float(from_pct[0]), float(from_pct[1])),
-			"to": _range_text(float(to_pct[0]), float(to_pct[1])),
-			"reason": _t(reason_key)
-		}
-	)
-	(ctx["records"] as Array).append(
-		{
-			"seg_id": int(s["id"]),
-			"block": int(s["block"]),
-			"rule": rule,
-			"from_pct": from_pct,
-			"to_pct": to_pct,
-			"from_s": -1.0,
-			"to_s": -1.0,
-			"text": text
-		}
-	)
 
 
 static func _record_len(
@@ -757,10 +575,6 @@ static func _record_len(
 			"text": text
 		}
 	)
-
-
-static func _peak(s: Dictionary) -> float:
-	return maxf(float(s["from"]), float(s["to"]))
 
 
 static func _to_phase(s: Dictionary) -> PlanPhase:

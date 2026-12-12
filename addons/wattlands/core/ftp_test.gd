@@ -4,15 +4,14 @@ extends RefCounted
 ##
 ## Protocol: a 5-minute ramp-in from 50% to 65% FTP, then one-minute ERG steps starting at
 ## 65% of the current FTP and rising by 6% of that FTP per step, each its own 60 s ERG
-## phase, up to min(1000 W, the trainer's max). It runs under the governor's "ramp_test"
-## profile (duration limits, the 150% cap, the long-phase cap and the unverified factor
-## don't apply; slew, the floor, rescue, coasting and panic do).
-## The test ends at once on a rescue or on coasting, after 10 s with power below 90% of the
+## phase, up to min(1000 W, the trainer's max). The governor's trainer limits (the 50 W
+## floor, the trainer maximum) and panic apply as in any session.
+## The test ends at once on coasting, after 10 s with power below 90% of the
 ## applied ERG target, after 5 s with a fresh cadence below 50 rpm (measured, or estimated from
 ## flywheel speed by the rider's CadenceEstimator; while the trainer reports none and nothing
 ## can be estimated, Telemetry.cadence_age_s grows and the rule waits), on back(), or after the
-## last step ("complete"). A 3-minute cool-down at 50% FTP follows at once (rescue's 50%
-## stands; nothing ramps back into a step). FTP = 0.75 x the best 1-minute power so far, for a
+## last step ("complete"). A 3-minute cool-down at 50% FTP follows at once (nothing ramps back
+## into a step). FTP = 0.75 x the best 1-minute power so far, for a
 ## valid result limited to the profile's FTP range (W4r2: WlSettings.PROFILE_RANGES, 30-2000 W).
 ## A result counts only if at least one one-minute step was completed (so never from the
 ## ramp-in) and the test wasn't ended with back(); it is saved after a 10 s countdown (shown at
@@ -20,9 +19,9 @@ extends RefCounted
 ##
 ## The logic is pure: start() builds the plan and step(dt, telemetry) advances it, emitting
 ## phase_requested(index) for the driver. run_on(rider) drives a LocalRider: it sets the
-## governor's ramp_test profile and the plan, follows the rider's telemetry, starts each
-## phase, saves the FTP through WlSettings (ftp_w, cp_w = FTP, ftp_verified) and restores
-## the "normal" profile when the cool-down ends or stop() is called. While it runs, the
+## plan, follows the rider's telemetry, starts each phase and saves the FTP through
+## WlSettings (ftp_w, cp_w = FTP, ftp_verified) until the cool-down ends or stop() is
+## called. While it runs, the
 ## TrainerService holds its rider so the saved profile doesn't rebuild it mid-cool-down.
 ## The app's Settings -> FTP test page (AppFtpTestScreen) is the one driver in the app.
 
@@ -66,7 +65,6 @@ const DONE := "done"
 const END_POWER := "power"
 const END_CADENCE := "cadence"
 const END_COASTING := "coasting"
-const END_RESCUE := "rescue"
 const END_BACK := "back"
 const END_COMPLETE := "complete"
 
@@ -99,14 +97,11 @@ var _last_t: float = -1.0
 
 
 ## Dropped while driving a rider (the screen let go of it without stop()): release the
-## rider's ramp_test profile and the TrainerService hold, so menus never stay held. (Inline:
-## a RefCounted can't call its own methods during PREDELETE; the rider's connection to this
-## object goes away with it.)
+## TrainerService hold, so menus never stay held. (Inline: a RefCounted can't call its own
+## methods during PREDELETE; the rider's connection to this object goes away with it.)
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_PREDELETE:
 		return
-	if _rider != null and is_instance_valid(_rider):
-		_rider.configure_governor({"profile": "normal"})
 	_rider = null
 	if _service != null and is_instance_valid(_service):
 		_service.hold_rider(false)
@@ -128,7 +123,7 @@ static func step_pct(n: int) -> float:
 	return STEP_START_PCT + STEP_INC_PCT * float(n - 1)
 
 
-## The ramp_test plan: ramp-in, the steps and the standard cool-down (cooldown_appended).
+## The test's plan: ramp-in, the steps and the standard cool-down (cooldown_appended).
 static func build_plan(p_ftp_w: float, trainer_max_w: float = 1800.0) -> EffortPlan:
 	var p := EffortPlan.new()
 	p.add(
@@ -234,7 +229,7 @@ func is_running() -> bool:
 	return state == RAMP_IN or state == STEPS or state == COOLDOWN
 
 
-## Drive `rider` (normally TrainerService.local_rider()): ramp_test profile, the plan,
+## Drive `rider` (normally TrainerService.local_rider()): the plan,
 ## phases, telemetry; saves through `p_settings` (default the Settings autoload). Returns
 ## the plan.
 func run_on(
@@ -246,7 +241,6 @@ func run_on(
 	_service = p_service if p_service != null else AutoloadLookup.trainer_service()
 	if _service != null:
 		_service.hold_rider(true)
-	rider.configure_governor({"profile": "ramp_test"})
 	var max_w := float(rider.governor_params().get("trainer_max_w", 1800))
 	phase_requested.connect(_on_phase_requested)
 	saved.connect(_on_saved)
@@ -258,7 +252,7 @@ func run_on(
 	return _begin(p, rider.ftp_w())
 
 
-## Stop driving the rider (leaving Settings mid-test): back to the normal governor profile.
+## Stop driving the rider (leaving Settings mid-test).
 func stop() -> void:
 	if state == RAMP_IN or state == STEPS:
 		end_reason = END_BACK
@@ -296,8 +290,6 @@ func _step_test(dt: float, tel: Telemetry) -> void:
 
 
 func _end_condition(dt: float, tel: Telemetry) -> String:
-	if tel.rescue:
-		return END_RESCUE
 	if tel.coasting:
 		return END_COASTING
 	if (
@@ -433,7 +425,6 @@ func _detach() -> void:
 	if _rider != null and is_instance_valid(_rider):
 		if _rider.telemetry_updated.is_connected(_on_telemetry):
 			_rider.telemetry_updated.disconnect(_on_telemetry)
-		_rider.configure_governor({"profile": "normal"})
 	for pair: Array in [
 		[phase_requested, _on_phase_requested], [saved, _on_saved], [finished, _on_finished]
 	]:

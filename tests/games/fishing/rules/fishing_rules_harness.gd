@@ -34,7 +34,6 @@ var band_offset: Array[float] = []
 var power_pct: Array[float] = []
 var landing_w: Array[float] = []
 var drive_w: Array[float] = []
-var rescue: Array[bool] = []
 var afk: Array[bool] = []
 var paused: Array[bool] = []
 var age_s: Array[float] = []
@@ -156,7 +155,6 @@ func setup(
 		power_pct.append(100.0)
 		landing_w.append(0.0)
 		drive_w.append(p.ftp)
-		rescue.append(false)
 		afk.append(false)
 		paused.append(false)
 		age_s.append(0.0)
@@ -305,7 +303,6 @@ func _fill(i: int) -> void:
 		inp.cadence_rpm = 90.0 + band_offset[i]
 	else:
 		inp.cadence_rpm = cadence[i]
-	inp.rescue = rescue[i]
 	inp.afk = afk[i]
 	inp.paused = paused[i]
 	inp.age_s = age_s[i]

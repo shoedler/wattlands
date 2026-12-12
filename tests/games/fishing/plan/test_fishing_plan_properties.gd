@@ -76,36 +76,33 @@ func test_back_to_back_giants_keep_the_plan_valid() -> void:
 	assert_eq(fails.size(), 0, "\n".join(fails.slice(0, 8)))
 
 
-func test_the_giant_grouper_holds_105_to_110_for_at_most_300_s() -> void:
+func test_the_giant_grouper_holds_105_to_110_for_3_to_4_5_min() -> void:
 	var c := H.content("roam_60")
 	var def: FishingSpeciesDef = c.species["grouper"]
 	for k in 20:
 		var w := k / 19.0
-		var slot := FishingPreroll.roam_slot(def, w, 0, FishingRandom.derive(k, 1, 2), 0.0)
+		var slot := FishingPreroll.roam_slot(def, w, 0, FishingRandom.derive(k, 1, 2))
 		assert_between(slot.base_pct, 105.0, 110.0, "w %.2f" % w)
-		assert_eq(slot.hold_above_105, slot.base_pct > 105.0, "holds whenever above 105")
-		assert_lte(slot.max_s, PlanValidator.LONG_PHASE_S, "never longer than 300 s above 105 %")
 		assert_between(slot.t_nom_s, 180.0, 270.0, "3-4.5 min")
 		assert_lte(slot.range_hi, FishingConst.SELF_CAP_PCT)
 
 
-func test_a_second_giant_caps_at_105_once_300_s_have_accrued() -> void:
+func test_a_second_giant_fights_at_its_full_pull_too() -> void:
 	var c := H.content("roam_60")
 	var def: FishingSpeciesDef = c.species["grouper"]
-	var first := FishingPreroll.roam_slot(def, 1.0, 0, FishingRandom.derive(1, 1, 2), 0.0)
-	var second := FishingPreroll.roam_slot(def, 1.0, 1, FishingRandom.derive(1, 1, 2), first.max_s)
-	assert_gt(first.base_pct, 105.0)
-	assert_eq(second.base_pct, 105.0, "capped")
-	assert_eq(second.range_hi, 105.0)
-	assert_false(second.hold_above_105)
+	var first := FishingPreroll.roam_slot(def, 1.0, 0, FishingRandom.derive(1, 1, 2))
+	var second := FishingPreroll.roam_slot(def, 1.0, 1, FishingRandom.derive(1, 1, 2))
+	assert_almost_eq(first.base_pct, def.pull_hi, 1e-6)
+	assert_almost_eq(second.base_pct, def.pull_hi, 1e-6, "no per-session budget above 105 %")
+	assert_almost_eq(second.range_hi, first.range_hi, 1e-6)
 
 
 func test_a_roam_hint_size_sets_kg_pull_and_t_nom() -> void:
 	var c := H.content("roam_30")
 	for id: String in FishingConst.SPECIES:
 		var def: FishingSpeciesDef = c.species[id]
-		var small := FishingPreroll.roam_slot(def, 0.0, 0, FishingRandom.derive(3, 1, 2), 0.0)
-		var big := FishingPreroll.roam_slot(def, 1.0, 0, FishingRandom.derive(3, 1, 2), 0.0)
+		var small := FishingPreroll.roam_slot(def, 0.0, 0, FishingRandom.derive(3, 1, 2))
+		var big := FishingPreroll.roam_slot(def, 1.0, 0, FishingRandom.derive(3, 1, 2))
 		assert_almost_eq(small.kg, def.kg_lo, 1e-6, id)
 		assert_almost_eq(big.kg, def.kg_hi, 1e-6, id)
 		assert_lte(small.t_nom_s, big.t_nom_s, id)
@@ -200,7 +197,8 @@ func test_the_species_table_covers_every_zone_and_grows_out_to_sea() -> void:
 		assert_eq(d.label, "FISHING_SPECIES_" + id.to_upper())
 		for z in d.zones:
 			zone_kg[z] = maxf(float(zone_kg.get(z, 0.0)), d.kg_hi)
-		if d.max_s > PlanValidator.LONG_PHASE_S:
+		assert_lte(d.pull_hi, FishingConst.SELF_CAP_PCT, "%s: <= 110 %%" % id)
+		if d.max_s > FishingConst.LONG_PHASE_S:
 			assert_lte(d.pull_hi, 105.0, "%s: a long phase stays <= 105 %%" % id)
 	for z in ["shallows", "reef", "shelf", "deep", "abyss"]:
 		assert_true(zone_kg.has(z), "%s has fish" % z)
@@ -285,7 +283,8 @@ func test_the_big_game_biome_holds_only_tuna_and_grouper_inside_the_plan_rules()
 		var d: FishingSpeciesDef = c.species[id]
 		if d.zones.has("bluewater"):
 			in_biome.append(id)
-			if d.max_s > PlanValidator.LONG_PHASE_S:
+			assert_lte(d.pull_hi, FishingConst.SELF_CAP_PCT, "%s: <= 110 %%" % id)
+			if d.max_s > FishingConst.LONG_PHASE_S:
 				assert_lte(d.pull_hi, 105.0, "%s: a long phase stays <= 105 %%" % id)
 	assert_eq(in_biome, ["tuna", "grouper"] as Array[String])
 	assert_true(c.species["grouper"].near_floor, "the grouper holds the floor of the biome")

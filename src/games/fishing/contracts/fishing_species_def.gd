@@ -15,8 +15,8 @@ extends FishingRecord
 ## depth range in metres (near_floor true: the fish holds 3-10 m above the sea floor instead,
 ## the giant grouper); kg: the weight range (a hint's size w in [0, 1] sets kg = lerp(lo, hi, w)
 ## and the fight's base pull and T_nom). sprite: the view's sprite id, fish_<id>.
-## The fight model: T_nom window, max_s (the Fight phase's max_s; above 300 s every target caps at
-## 105 %, BRIEF 4.6.1), pull_pct (base pull window, 50..110), change_pct, runs, band_offset and
+## The fight model: T_nom window, max_s (the Fight phase's max_s), pull_pct (base pull window,
+## 50..110), change_pct, runs (each at most FishingConst.RUN_MAX_S long), band_offset and
 ## d_max (the farthest the fish swims from the boat in a fight, m). runs.kind is "none" (count
 ## [0, 0]), "run" or "jump". A run's peak is either absolute (peak_pct [lo, hi], drawn per run) or
 ## relative (peak_factor x the base pull, with peak_pct [0, 0]). Jumps carry leaps [lo, hi] and
@@ -204,7 +204,7 @@ static func errors(d: Variant) -> Array[String]:
 			out.append("%s: a run peak above 110 %%" % at)
 		if factor > 1.2:
 			out.append("%s: runs.peak_factor above 1.2" % at)
-		if _pair_ok(r.get("dur_s")) and float(r["dur_s"][1]) > FishingConst.RUN_MAX_ABOVE_105_S:
+		if _pair_ok(r.get("dur_s")) and float(r["dur_s"][1]) > FishingConst.RUN_MAX_S:
 			out.append("%s: a run longer than 30 s" % at)
 		if kind == RUN_JUMP and not _pair_ok(r.get("leaps")):
 			out.append("%s: jumps need leaps [lo, hi]" % at)

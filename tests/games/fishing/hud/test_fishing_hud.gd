@@ -304,6 +304,46 @@ func test_the_cruise_box_grows_by_half_without_heart_rate_and_hides_in_a_fight()
 	assert_true(c.shown, "the Landing keeps the cruise box beside the gaff meter")
 
 
+## The platform's RideTotals: a ride box right of the gear and the zone tag, with the kcal over the
+## elapsed time, inside the cruise rect and clear of the PANIC corner.
+func test_the_ride_box_shows_kcal_and_elapsed_time() -> void:
+	var g := FX.make_game(1)
+	add_child_autofree(g)
+	var r := g.state.rider(0)
+	FX.set_drive(r, 2600.0, 12.0)
+	var l := FishingHud.layout(Vector2i(640, 360))
+	var c := _ctl(FishingCruisePanel.make(g, l["cruise"])) as FishingCruisePanel
+	c.set_telemetry(_tm(250.0, 88.0, 0))
+	c.refresh()
+	assert_eq(c.ride_lines, [] as Array[String], "nothing before the platform's totals")
+	var totals := RideTotals.new()
+	for i in 8000:
+		totals.add_tick(200.0)
+	c.set_ride_totals(totals)
+	c.refresh()
+	assert_eq(c.ride_lines, ["80 kcal", "6:40 elapsed"] as Array[String])
+	c.queue_redraw()
+	await wait_physics_frames(2)
+	assert_eq(c.ride_rect.position.x, FishingCruisePanel.ride_x())
+	assert_gt(c.ride_rect.position.x, c.tag_rect.end.x, "right of the zone tag")
+	assert_eq(c.ride_rect.end.y, (l["cruise"] as Rect2i).size.y, "on the rect's bottom")
+	var cruise: Rect2i = l["cruise"]
+	assert_true(Rect2i(Vector2i.ZERO, cruise.size).encloses(c.ride_rect), "inside the cruise rect")
+	assert_false(
+		Rect2i(cruise.position + c.ride_rect.position, c.ride_rect.size).intersects(l["stop"]),
+		"clear of the PANIC corner"
+	)
+	# the longest zone name pushes the box right, never under the tag
+	c.place = "%s 2500 m" % TranslationServer.translate("FISHING_ZONE_EDGE")
+	c.queue_redraw()
+	await wait_physics_frames(2)
+	assert_gt(c.ride_rect.position.x, c.tag_rect.end.x, "right of the longest zone tag")
+	assert_false(
+		Rect2i(cruise.position + c.ride_rect.position, c.ride_rect.size).intersects(l["stop"]),
+		"clear of the PANIC corner beside the longest zone tag"
+	)
+
+
 func test_the_speed_shows_knots_behind_the_stern_and_the_flat_road_speed() -> void:
 	var g := FX.make_game(1)
 	add_child_autofree(g)

@@ -19,8 +19,8 @@ extends RefCounted
 ## to the rider), and the rider counts rounds fired (shells_by_type) and hits (bow_hits). Those two
 ## are results-page counts, never score: accuracy is the main gun's alone (TankScore).
 ##
-## An empty Secondaries seat is silent, and so are the guns on reserve, in a rescue, in a
-## breakdown or with every rider AFK.
+## An empty Secondaries seat is silent, and so are the guns on reserve, in a breakdown or
+## with every rider AFK.
 
 
 static func step(
@@ -38,7 +38,6 @@ static func step(
 		and not st.unpowered
 		and not state.all_afk
 		and not state.hull.out_of_action()
-		and not TankStations.in_rescue(ri)
 	)
 	if not powered or t == null:
 		st.rpm = 0.0

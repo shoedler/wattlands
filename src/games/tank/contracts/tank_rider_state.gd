@@ -56,12 +56,10 @@ var target_pct: float = 0.0
 ## [snap]
 var in_band: bool = false
 ## [snap] (v2) This rider can "Surge to evade" now (brief 2.4): in a SIM WORK phase of its own plan,
-## past its first 300 s, present and not in rescue. Each peer raises its own rider's prompt from it.
+## past its first 300 s and present. Each peer raises its own rider's prompt from it.
 var can_evade: bool = false
 ## [snap] (v2) The rider's sprint rule holds now (>= 1.2 x FTP raw over the trailing 3 s).
 var sprinting: bool = false
-## [snap]
-var rescue: bool = false
 ## [snap] AFK or dropped: the station runs on reserve.
 var afk: bool = false
 ## [snap]

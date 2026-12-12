@@ -100,8 +100,8 @@ func test_surge_to_evade_shows_only_to_a_sim_work_rider_past_300_s() -> void:
 	s.seg.kind = Wl.WARMUP
 	assert_eq(_line(s, r, Wl.SIM)["kind"], TankHudModel.DO_SPIN, "never in a warm-up")
 	s.seg.kind = Wl.WORK
-	r.rescue = true
-	assert_ne(_line(s, r, Wl.SIM)["kind"], TankHudModel.DO_SURGE, "not in a rescue")
+	r.afk = true
+	assert_ne(_line(s, r, Wl.SIM)["kind"], TankHudModel.DO_SURGE, "not on reserve")
 
 
 func test_the_behemoths_main_gun_counts_down_for_an_evader() -> void:

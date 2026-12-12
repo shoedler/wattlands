@@ -307,7 +307,7 @@ func test_grade_follows_the_share_of_cruise_speed_capped_at_3() -> void:
 	assert_almost_eq(FishingBoat.grade_for(7.5), 1.0, 1e-6)
 	assert_almost_eq(FishingBoat.grade_for(15.0 * 1.07, 1.0), 2.5, 1e-6, "planing is no heavier")
 	assert_eq(FishingBoat.grade_for(24.0), FishingConst.GRADE_MAX_PCT)
-	assert_lte(FishingConst.GRADE_MAX_PCT, PlanValidator.WARMUP_GRADE_MAX, "inside the warm-up")
+	assert_eq(FishingConst.GRADE_MAX_PCT, 3.0, "the boat's own top grade")
 
 
 func test_the_same_inputs_give_the_same_boat() -> void:

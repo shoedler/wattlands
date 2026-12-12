@@ -132,7 +132,7 @@ func effective_range() -> Array:
 	return [lo, hi]
 
 
-## Length the safety rules use (BRIEF 4.6.1): max_s for open-ended phases, else duration_s.
+## The longest the phase can run: max_s for open-ended phases, else duration_s.
 func worst_case_length_s() -> float:
 	return max_s if open_ended else duration_s
 

@@ -1,7 +1,7 @@
 extends "res://tests/scenarios/lib/scenario_test.gd"
-## BRIEF 7.4, coasting (4.6.4): a 0 W rider's applied target reaches the ERG floor
-## max(30 % FTP, 50 W) no later than 3 s (plus one 0.05 s tick) after the first sample that meets
-## not_pedaling (power < 15 W and cadence < 20 rpm); the rider is paused (solo, BRIEF 3.5, the
+## BRIEF 7.4, coasting: a 0 W rider is coasting 3 s (plus one 0.05 s tick) after the first sample
+## that meets not_pedaling (power < 15 W and cadence < 20 rpm), and coasting changes no load: the
+## applied ERG target stays on the plan, above the 50 W floor; the rider is paused (solo, BRIEF 3.5, the
 ## pause on not pedaling) or AFK (with others) 10 s (plus one tick) after that sample. None
 ## happens a tick early.
 ## Owned by qa; a W2 gate (needs GameSimRunner, Workout, LocalRider and the governor). Riders:
@@ -9,18 +9,19 @@ extends "res://tests/scenarios/lib/scenario_test.gd"
 ## rider, which is SOLO with one human slot and HOST (multiplayer) with two.
 
 const TICK := 0.05
-const FLOOR_S := 3.0
+const COAST_S := 3.0
 const SOLO_PAUSE_S := RidePause.ENTER_S
 const AFK_S := 10.0
 const STOP_AFTER_PEDALING := "ramp:from_w=130,to_w=0,over_s=60,rpm=85"
 
 
 ## Steps the run until both moments were seen (or 30 s after not_pedaling). Returns
-## {first_np, t_floor, t_pause, t_afk, floor_w, ok}.
+## {first_np, t_coast, coast_w, t_pause, t_afk, floor_w}.
 func _watch(runner: GameSimRunner, rider: LocalRider) -> Dictionary:
 	var obs := {
 		"first_np": -1.0,
-		"t_floor": -1.0,
+		"t_coast": -1.0,
+		"coast_w": -1,
 		"t_pause": -1.0,
 		"t_afk": -1.0,
 		"floor_w": S.floor_w(rider.slot.ftp if rider.slot != null else S.FTP)
@@ -40,13 +41,10 @@ func _watch(runner: GameSimRunner, rider: LocalRider) -> Dictionary:
 		if first_np < 0.0:
 			continue
 		var st := rider.governor.status()
-		if (
-			float(obs["t_floor"]) < 0.0
-			and str(st.get("mode", "")) == Wl.ERG
-			and int(st.get("applied_target_w", -1)) == int(obs["floor_w"])
-			and (bool(st.get("coasting", false)) or S.clamped(st, Wl.CLAMP_COASTING))
-		):
-			obs["t_floor"] = t
+		if float(obs["t_coast"]) < 0.0 and bool(st.get("coasting", false)):
+			obs["t_coast"] = t
+			if str(st.get("mode", "")) == Wl.ERG:
+				obs["coast_w"] = int(st.get("applied_target_w", -1))
 		if (
 			float(obs["t_pause"]) < 0.0
 			and (runner.host.is_paused() or bool(st.get("paused", false)))
@@ -79,6 +77,16 @@ func _assert_timing(label: String, first_np: float, t: float, after_s: float) ->
 	)
 
 
+## Coasting starts at 3 s and keeps the load: the ERG target is still the plan's, not the floor.
+func _assert_coasting(obs: Dictionary) -> void:
+	_assert_timing("coasting", float(obs["first_np"]), float(obs["t_coast"]), COAST_S)
+	assert_gt(
+		int(obs["coast_w"]),
+		int(obs["floor_w"]),
+		"coasting changes no load: %d W, not the %d W floor" % [obs["coast_w"], obs["floor_w"]]
+	)
+
+
 func _coast(players: int, riders: Array[String]) -> Dictionary:
 	var extra: Array = ["--players=%d" % players, "--bots=0", "--max-sim-seconds=600"]
 	for r in riders:
@@ -95,11 +103,11 @@ func _coast(players: int, riders: Array[String]) -> Dictionary:
 	return obs
 
 
-func test_zero_rider_solo_floors_then_pauses() -> void:
+func test_zero_rider_solo_coasts_then_pauses() -> void:
 	var obs := _coast(1, ["zero"])
 	if obs.is_empty():
 		return
-	_assert_timing("the coasting floor", float(obs["first_np"]), float(obs["t_floor"]), FLOOR_S)
+	_assert_coasting(obs)
 	_assert_timing("the solo pause", float(obs["first_np"]), float(obs["t_pause"]), SOLO_PAUSE_S)
 	assert_lt(float(obs["t_afk"]), 0.0, "a solo rider pauses instead of going AFK")
 	var runner: GameSimRunner = obs["runner"]
@@ -111,15 +119,15 @@ func test_rider_who_stops_pedaling_solo() -> void:
 	if obs.is_empty():
 		return
 	assert_gte(float(obs["first_np"]), 59.0, "not_pedaling starts once the ramp reaches 0 W")
-	_assert_timing("the coasting floor", float(obs["first_np"]), float(obs["t_floor"]), FLOOR_S)
+	_assert_coasting(obs)
 	_assert_timing("the solo pause", float(obs["first_np"]), float(obs["t_pause"]), SOLO_PAUSE_S)
 
 
-func test_zero_rider_with_others_floors_then_goes_afk() -> void:
+func test_zero_rider_with_others_coasts_then_goes_afk() -> void:
 	var obs := _coast(2, ["zero", "erg"])
 	if obs.is_empty():
 		return
-	_assert_timing("the coasting floor", float(obs["first_np"]), float(obs["t_floor"]), FLOOR_S)
+	_assert_coasting(obs)
 	_assert_timing("AFK", float(obs["first_np"]), float(obs["t_afk"]), AFK_S)
 	var runner: GameSimRunner = obs["runner"]
 	assert_false(
@@ -131,5 +139,5 @@ func test_rider_who_stops_pedaling_with_others() -> void:
 	var obs := _coast(2, [STOP_AFTER_PEDALING, "erg"])
 	if obs.is_empty():
 		return
-	_assert_timing("the coasting floor", float(obs["first_np"]), float(obs["t_floor"]), FLOOR_S)
+	_assert_coasting(obs)
 	_assert_timing("AFK", float(obs["first_np"]), float(obs["t_afk"]), AFK_S)

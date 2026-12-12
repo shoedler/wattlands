@@ -116,9 +116,11 @@ func test_preconditions() -> void:
 	assert_eq(
 		SiegeOverdrive.blocked_reason(_state, _human, _work(29.95)), SiegeOverdrive.WHY_TOO_LATE
 	)
-	_human.rescue = true
-	assert_eq(SiegeOverdrive.blocked_reason(_state, _human, work), SiegeOverdrive.WHY_RESCUE)
-	_human.rescue = false
+	_human.cadence_rpm = 40.0
+	assert_eq(
+		SiegeOverdrive.blocked_reason(_state, _human, work), "", "a low cadence blocks nothing"
+	)
+	_human.cadence_rpm = 90.0
 	_human.afk = true
 	assert_eq(SiegeOverdrive.blocked_reason(_state, _human, work), SiegeOverdrive.WHY_AFK)
 	_human.afk = false
@@ -180,8 +182,8 @@ func test_prompt_needs_an_enemy_in_range_of_the_target_or_a_rush() -> void:
 	_state.wave.rush_s = 12.0
 	assert_true(SiegeOverdrive.prompt(_state, _human, work), "a rush is on")
 	assert_false(SiegeOverdrive.prompt(_state, _human, _work(29.0)), "< 30 s left")
-	_human.rescue = true
-	assert_false(SiegeOverdrive.prompt(_state, _human, work), "rescue")
+	_human.afk = true
+	assert_false(SiegeOverdrive.prompt(_state, _human, work), "AFK")
 
 
 func test_triggers() -> void:
@@ -314,10 +316,8 @@ func test_governor_refusal_after_acceptance_cancels() -> void:
 	assert_eq(SiegeOverdrive.multiplier(_state, _human, 500.0), 1.0)
 
 
-func test_cancel_on_phase_change_rescue_or_afk_starts_the_full_cooldown() -> void:
-	for why: String in [
-		SiegeOverdrive.END_PHASE, SiegeOverdrive.END_RESCUE, SiegeOverdrive.END_AFK
-	]:
+func test_cancel_on_phase_change_or_afk_starts_the_full_cooldown() -> void:
+	for why: String in [SiegeOverdrive.END_PHASE, SiegeOverdrive.END_AFK]:
 		_human.od_state = SiegeIds.OD_READY
 		SiegeOverdrive.try_start(_state, _human, _work(), _intent("action"))
 		_state.take_od_requests()

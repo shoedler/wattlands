@@ -174,28 +174,23 @@ func test_low_cadence_needs_erg_at_sixty_percent() -> void:
 		tm.applied_target_w = 119
 		n.feed(tm)
 		t += 0.05
-	assert_false(n.rescue_armed(), "119 W is under 60% of 200 W")
+	assert_false(n.low_cadence_armed(), "119 W is under 60% of 200 W")
 	assert_false(n.low_cadence())
 	var at := _tm(t, 100.0, 50.0)
 	at.applied_target_w = 120
 	n.feed(at)
-	assert_true(n.rescue_armed(), "exactly 60% arms it")
+	assert_true(n.low_cadence_armed(), "exactly 60% arms it")
 	var sim := _tm(t + 0.05, 100.0, 50.0)
 	sim.mode = Wl.SIM
 	n.feed(sim)
-	assert_false(n.rescue_armed(), "SIM never arms rescue")
+	assert_false(n.low_cadence_armed(), "SIM never arms it")
 
 
-func test_low_cadence_steps_aside_for_rescue_and_coasting() -> void:
+func test_low_cadence_steps_aside_for_coasting() -> void:
 	var n := HudRiderNumbers.new()
 	_ride(n, 0.0, 2.0, 190.0, 50.0)
 	assert_true(n.low_cadence())
-	var r := _tm(2.05, 100.0, 50.0)
-	r.rescue = true
-	n.feed(r)
-	assert_false(n.low_cadence(), "rescue has its own line")
-	_ride(n, 2.1, 4.5, 190.0, 50.0)
-	var c := _tm(4.55, 0.0, 0.0)
+	var c := _tm(2.05, 0.0, 0.0)
 	c.coasting = true
 	n.feed(c)
 	assert_false(n.low_cadence(), "coasting has its own line")

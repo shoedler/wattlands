@@ -1,13 +1,12 @@
 extends GutTest
 ## Shared helpers for the governor suites (not collected by GUT: no test_ prefix).
-## Default rider: FTP 200 W verified, warm-up skipped, so each suite isolates its own rule;
-## suites that test warm-up or the unverified factor configure them explicitly.
+## Default rider: FTP 200 W verified.
 
 const Rig := preload("res://tests/governor/gov_rig.gd")
 const ScriptedDevice := preload("res://tests/governor/scripted_device.gd")
 const DT := Wl.SIM_DT
 
-const BASE_PARAMS := {"ftp_w": 200.0, "ftp_verified": true, "skip_warmup": true}
+const BASE_PARAMS := {"ftp_w": 200.0, "ftp_verified": true}
 
 
 ## A rig with BASE_PARAMS overridden by `params`, around `device` (a ScriptedDevice when null).

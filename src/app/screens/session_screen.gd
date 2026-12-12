@@ -8,7 +8,9 @@ extends AppScreen
 ## On top: a pause overlay with its own pedal-scan menu over a dimming scrim. Panic (BRIEF
 ## 4.6.5; EventBus.panic_requested plus LocalRider.panic(): the governor goes safe at once)
 ## is Backspace held 1 s, gamepad View + Menu, or the overlay's Panic item; the overlay's hint
-## line says so (APP_SESSION_PANIC_HINT). There is no on-screen panic button.
+## line says so (APP_SESSION_PANIC_HINT). There is no on-screen panic button. A panic from
+## before the session (the lobby, the menus) holds into it: the session opens with the panic
+## overlay, and only the rider's Resume the trainer leaves it.
 ## params: role (Wl.SOLO/HOST/CLIENT), game_id, content_id, quick (solo zero-touch start: set
 ## up the offline lobby here), session_start (CLIENT), rejoin + replay (a restarted client:
 ## messages that arrived before the GameHost existed are re-emitted to it).
@@ -18,7 +20,7 @@ extends AppScreen
 ## Discard the ride, under End/Leave on every overlay menu but the error one, opens a confirm with
 ## Keep riding first (discard_ride(): end_ride() with this machine's ride thrown away, then the
 ## title). Pedals can never pick Yes: the confirm does not scan or auto-pick and a surge does
-## nothing there, since a surge can fire from riding alone (a rescue's recovery, a hard effort) and
+## nothing there, since a surge can fire from riding alone (a hard effort, a sprint) and
 ## the ride can't be had back. Yes takes a keyboard or controller pick. A coast still backs out
 ## (never in ERG, BRIEF 3.5), so a pedal-only rider can leave it.
 
@@ -153,6 +155,12 @@ func _start_session() -> void:
 		services.input.solo = role == Wl.SOLO
 	host.start()
 	_start_metronome()
+	var mine := local_rider()
+	if mine != null and mine.governor != null and mine.governor.is_panic():
+		# A panic from before the session (the lobby, the menus, the last session) still holds
+		# (BRIEF 4.6.3): the overlay shows it with Resume the trainer, as after a panic here.
+		panicked = true
+		_show_overlay()
 	for r in AppSessionLauncher.replay_messages(params, services.net):
 		services.net.game_message.emit(int(r["from"]), r["data"])
 
@@ -379,7 +387,7 @@ func panic() -> void:
 	_show_overlay()
 
 
-## Leave the panic state (the governor resumes from the floor with slew).
+## Leave the panic state (the governor resumes through the ERG entry at the floor).
 func resume_trainer() -> void:
 	panicked = false
 	var r := local_rider()

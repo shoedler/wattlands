@@ -108,6 +108,7 @@ async def _read_static(backend: GattBackend, out: Callable[[str], None]) -> None
     for uuid, label, parse in (
         (ftms.FEATURE, "features", ftms.parse_feature),
         (ftms.POWER_RANGE, "power range", ftms.parse_power_range),
+        (ftms.INCLINATION_RANGE, "inclination", ftms.parse_inclination_range),
         (ftms.RESISTANCE_RANGE, "resistance", ftms.parse_resistance_range),
     ):
         try:
