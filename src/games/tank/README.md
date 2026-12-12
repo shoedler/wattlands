@@ -11,7 +11,7 @@ Version 0.7.0, 1 to 4 riders, bots, presentation `2d` at 960 x 540 art px (`pixe
 | `ashfall_road` (default, zero-input) | hangar 180 s, roll-out 120 s, 3 x (Advance 90-300 s, holding action 60-180 s, checkpoint 60 s), Behemoth 120-360 s, cool-down 180 s. 30 min nominal, 41 min at most | Normal | 13 |
 | `ambush_15` (featured) | hangar 180 s, roll-out 120 s, Advance 80-160 s, holding action 60-120 s, checkpoint 60 s, Behemoth 100-190 s, cool-down 180 s. 15 min nominal, 13-17 min | Hard | 7 |
 | `roam_10`, `roam_20`, `roam_30` (featured), `roam_45`, `roam_60` | drive-out 300 s, one open roam phase (`min_s` minutes x 60 - 300, `max_s` + 300), cool-down 180 s | Normal | 3 |
-| `drill` (e2e) | hangar 30 s, skirmish 70 s (both WARMUP), checkpoint 30 s, cool-down 180 s. No haptics, at most one mode switch per rider | Easy | 4 |
+| `drill` (e2e) | hangar 30 s, skirmish 70 s (both WARMUP), checkpoint 30 s, cool-down 180 s. No jolts, at most one mode switch per rider | Easy | 4 |
 
 Every phase is a FIT lap, so a ride reads Hangar, Roll-out, Stage 1: Advance and so on. Advances, holding actions and the boss are open-ended: once the objective is done and `min_s` has passed ("Regroup" until then) the director ends the phase for every rider in one step; the platform cuts it at `max_s`, which is an overrun and costs score (an Advance tows the tank to the halt line, a holding force is barraged, the Behemoth withdraws). The ride itself never fails.
 
@@ -119,13 +119,13 @@ Hull HP rises and heals at each checkpoint (`hull.checkpoint_hp`). The berm abso
 
 ## Effort
 
-Every load change goes through `ctx.directives`, sent only by `TankDirector`; the governor applies the trainer limits (BRIEF 4.6) and ramps every ERG / SIM switch (BRIEF 4.5). Grades are before the rider's difficulty setting. Targets are % FTP.
+Every load change goes through `ctx.directives`, sent only by `TankDirector`; the governor applies the trainer limits (BRIEF 4.6: the 50 W floor and the trainer's own maximum) and ramps every ERG / SIM switch (BRIEF 4.5). Everything else in the tables below is the game's own design, held by `TankContentSchema`: the warm-up stays gentle, the seats' loads climb as trends, and hits land as jolts. Grades are before the rider's difficulty setting. Targets are % FTP.
 
 | Seat | Hangar and roll-out (WARMUP) | Advance | Holding action | Boss | Checkpoint | Roam |
 | --- | --- | --- | --- | --- | --- | --- |
 | Drive | SIM flat in the hangar, SIM terrain 0..+2 on the roll-out | SIM terrain -3..+6 | SIM flat (dig) | SIM flat | ERG 50 | SIM valley grade -3..+5 |
 | Gun | ERG 50 -> 59 -> 65 (one ramp) | ERG 55, bank [55, 100] | same | same | ERG 50 | bank [55, 85] |
-| Loader | SIM flat, boiler 3 x p | SIM flat, boiler 8 x min(p, 1) | same | same | ERG 50 | same |
+| Loader | SIM flat, boiler 3 x p in 4 notches | SIM flat, boiler 8 x min(p, 1) in 4 notches | same | same | ERG 50 | same |
 | Lights | ERG 50 -> 59 -> 65 | ERG 65, [65, 80] | same | same | ERG 50 | same |
 | Secondaries | SIM flat | SIM flat | SIM flat | SIM flat | ERG 50 | SIM flat |
 | Repairs | ERG 50 -> 59 -> 65 | ERG 55, [55, 70] | same | same | ERG 50 | same |
@@ -138,14 +138,14 @@ The drill's skirmish keeps ERG seats in [55, 65]. The cool-down is the platform'
 | 2 | Arc (Lights) | 65 + 15 x duty, the share of the last 10 s an enemy stood in range |
 | 10 | Repair (Repairs) | 55 + 15 x duty, the share of the last 10 s the hull was below its maximum |
 | 1, 2, 10 | Their schedule | Every 5 s, at most 10 points, as three sub-steps 1 s apart (at most 3.3 % FTP/s); never in the hangar, the roll-out or checkpoints |
-| 3 | Boiler (Loader) | SIM `mode_grade` 8 % x min(pressure, 1) (3 % in WARMUP), at most once a second, rises at most 0.5 % a step, drops at once at a stow; 0 with the rack full |
+| 3 | Boiler (Loader) | SIM `mode_grade` 8 % x min(pressure, 1) (3 % in WARMUP), rounded down to `boiler.notches` (4) steps: 0, 2, 4, 6 % and 0 at the stow, so each step is felt. A rise at most once a second; a fall at once; 0 with the rack full |
 | 5 | Terrain | `course_grade` at 2 Hz in `grade_source: game` phases; 0 under a tow |
 | 6 | Bands | `cadence_band(60, 120)`, (50, 120) while the Loader idles; `power_band` 76-105 % for Drive and the Secondaries in WORK SIM |
-| 7 | Haptics | A hit (`haptics.hit.min_damage`, read before the difficulty) +2.0 % for 1.5 s, a Behemoth main-gun hit +3.0 % for 2 s, to riders in SIM; never in WARMUP, the first 300 s, the cool-down, ERG or opted out; 15 s apart |
+| 7 | Jolts | A hit on the tank, on at once and off at once, sized by its damage (read before the difficulty): a graze (1-2) +3 % for 0.5 s, a hit (3-4) +6 % for 0.5 s, a heavy hit (5+) +9 % for 1 s, the Behemoth's main gun +12 % for 1.5 s, as `haptic` to riders in SIM; the hit, heavy hit and boss hit also as `haptic_pull` +25, +40, +60 % FTP for 1, 1.5, 2 s to riders in ERG. The rider's intensity scales them and the opt-out drops them. Never in WARMUP, the first 300 s, checkpoints or the cool-down. After one ends, nothing as strong or weaker for 1 s; a stronger one cuts in at once |
 | 8 | `end_phase` | Objective done, `min_s` passed, every rider past its own phase's `min_s` |
 | 9 | The trainer follows the seat | See "Moving seats" |
 
-Evade and Overpressure sprints send nothing: the rider sprints inside the phase's own SIM. In band: SIM seats 76-105 % FTP, the Loader 90 % while building, ERG seats 95 % of the target at cadence 60. Reserve: a rider who stops pedalling is AFK at 10 s (a dropped peer at once); the seat runs as if 60 W, never in band, and keeps its plan. All riders stopped: the host pauses the game.
+Evade and Overpressure sprints send nothing: the rider sprints inside the phase's own SIM. In band: SIM seats 76-105 % FTP, the Loader 90 % while building, ERG seats 95 % of the target at cadence 60 (cadence alone while a jolt's pull lifts the target). Reserve: a rider who stops pedalling is AFK at 10 s (a dropped peer at once); the seat runs as if 60 W, never in band, and keeps its plan. All riders stopped: the host pauses the game.
 
 ## Free roam
 
@@ -224,9 +224,9 @@ bash assets/tank/v4/tools_src/enemy_bake.sh
 | S1 compliant, crews 1-4, seeds 1-3 | T1 phase times, grade, losses; T2 the bank's climb (crews 2-4); T3 shells per stage (crews 3-4); T4 the solo loop; T6 telegraphs and duels; T7 the Lights' load (crew 4); T8 near threats (crews 2-4); T9 no fire in checkpoints, every loss in WORK and followed by a restart |
 | S2 zero riders | The shared pause; a 10 W crew overruns every stage |
 | S3 compliance 100 / 85 / 70 % | T5: the mean score falls strictly |
-| S4 every content and crew | **Every directive, plan and trace rule of BRIEF 4.5 and 4.6.** Reads S14-S18 too. Append-only |
+| S4 every content and crew | **Every directive, plan and trace rule of BRIEF 4.5 and 4.6, and Tank's own effort and jolt table.** Reads S14-S18 too. Append-only |
 | S5, S10 | AFK: stagger, the plan continues, a client's intents, no tank lost inside an AFK span |
-| S6, S7 | Haptics off; the same seed twice is identical |
+| S6, S7 | Haptics off (no jolt, haptic or pull, reaches that rider); the same seed twice is identical |
 | S8 (`tests/games/tank/sim/test_tank_s8.gd`) | Counts x 3: at most 16 enemies, snapshots under 4 KB |
 | S9 | A scripted sprinter evades; a holding action entered after a sprint |
 | S11, S12 | Free roam: time up, laps, nothing behind, the grade; the zero crew |
