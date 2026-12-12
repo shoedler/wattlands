@@ -107,8 +107,11 @@ func test_every_phase_needs_lap_and_label() -> void:
 
 func test_targets_and_durations() -> void:
 	var d := _valid()
-	d["phases"][1]["target_pct"] = 151
-	_rejects(d, "phases[1].target_pct")
+	d["phases"][1]["target_pct"] = -1
+	_rejects(d, "phases[1].target_pct: must be a number >= 0")
+	var g := _valid()
+	g["phases"][1]["target_pct"] = "hard"
+	_rejects(g, "phases[1].target_pct")
 	var e := _valid()
 	e["phases"][1]["duration_s"] = 0
 	_rejects(e, "phases[1].duration_s")
@@ -171,39 +174,36 @@ func test_course_phases_need_a_course() -> void:
 	_rejects(f, "grades must stay within")
 
 
-func test_sessions_open_with_the_warmup_ramp() -> void:
+## No 150 % ceiling any more: an authored target plays as written (the governor keeps the trainer
+## inside its own maximum), and 0 % is a rest the governor holds at its 50 W floor.
+func test_targets_above_150_and_zero_are_accepted() -> void:
+	var d := _valid()
+	d["phases"][1]["target_pct"] = 180
+	d["phases"][0]["ramp_to_pct"] = 200
+	var s := WorkoutSession.parse(d, "x")
+	assert_not_null(s)
+	if s != null:
+		assert_eq([s.phases[0].ramp_to_pct, s.phases[1].target_pct], [200.0, 180.0])
+	d["phases"][1]["target_pct"] = 0
+	assert_not_null(WorkoutSession.parse(d, "x"), "a 0 % rest is valid, like in the PlanValidator")
+
+
+## The 5-minute ramp is each built-in session's own warm-up (test_workout_sessions checks it), not
+## a load rule: a session that opens otherwise is valid.
+func test_a_session_may_open_without_the_warmup_ramp() -> void:
 	var d := _valid()
 	d["phases"][0]["ramp_to_pct"] = 70
-	_rejects(d, "phases[0]: must be the 5-minute WARMUP")
+	assert_not_null(WorkoutSession.parse(d, "x"), "a warm-up to 70 %")
 	var e := _valid()
 	e["phases"].remove_at(0)
-	_rejects(e, "phases[0]: must be the 5-minute WARMUP")
+	assert_not_null(WorkoutSession.parse(e, "x"), "no warm-up at all")
 
 
-func test_warmup_only_sessions_stay_inside_the_limits() -> void:
-	var d := {
-		"id": "x",
-		"label": "WORKOUT_CONTENT_X",
-		"summary": "WORKOUT_SUMMARY_X",
-		"warmup_only": true,
-		"phases":
-		[
-			{
-				"kind": "WORK",
-				"mode": "ERG",
-				"target_pct": 70,
-				"duration_s": 60,
-				"lap": true,
-				"label": "WORKOUT_LBL_STEADY"
-			}
-		],
-	}
-	_rejects(d, "warmup_only")
-	d["phases"][0]["target_pct"] = 65
-	d["phases"][0]["duration_s"] = 400
-	_rejects(d, "warmup_only: the session lasts")
-	d["phases"][0]["duration_s"] = 60
-	assert_not_null(WorkoutSession.parse(d, "x"), "65% for 60 s is fine")
+## warmup_only is gone with the warm-up rule: e2e no longer needs it, so it is an unknown key.
+func test_warmup_only_is_no_longer_a_key() -> void:
+	var d := _valid()
+	d["warmup_only"] = true
+	_rejects(d, "warmup_only: unknown key")
 
 
 func test_phases_or_zwo_exactly_once() -> void:
@@ -219,6 +219,12 @@ func test_band_pct() -> void:
 	var d := _valid()
 	d["band_pct"] = [105, 76]
 	_rejects(d, "band_pct")
+	var e := _valid()
+	e["band_pct"] = [0, 120]
+	_rejects(e, "band_pct: must be [lo, hi] with 0 < lo < hi")
+	var f := _valid()
+	f["band_pct"] = [120, 170]
+	assert_not_null(WorkoutSession.parse(f, "x"), "a band above 150 % is the session's to choose")
 
 
 func test_errors_are_reported_together() -> void:

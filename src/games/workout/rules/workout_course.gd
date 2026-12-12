@@ -59,8 +59,11 @@ static func spec_errors(spec: Variant) -> Array[String]:
 		errs.append("course.length_m: must be >= 1000")
 	if float(d["step_m"]) < 50.0 or float(d["step_m"]) > 1000.0:
 		errs.append("course.step_m: must be within 50..1000")
+	# Workout's own course range, kept as design after BRIEF 4.6 dropped its fixed SIM caps: a
+	# group interval ride stays on roads everyone can ride (the trainer's own inclination range
+	# still limits what the governor applies).
 	if float(d["min_grade_pct"]) < -10.0 or float(d["max_grade_pct"]) > 16.0:
-		errs.append("course: grades must stay within -10..+16 % (BRIEF 4.6.6)")
+		errs.append("course: grades must stay within -10..+16 %")
 	if float(d["min_grade_pct"]) >= float(d["max_grade_pct"]):
 		errs.append("course: min_grade_pct must be below max_grade_pct")
 	if d.has("window_m") and errs.is_empty():

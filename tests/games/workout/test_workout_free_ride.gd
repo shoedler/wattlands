@@ -81,7 +81,7 @@ func test_the_strip_draws_a_long_free_phase_low_and_hatched() -> void:
 	assert_gt(free_top, sprint_top, "the free ride sits lower than a sprint")
 
 
-## The built-in zwo_sample's 60 s FreeRide rides as free riding (WO-6) and is previewed so.
+## The built-in zwo_sample's 60 s FreeRides ride as free riding (WO-6) and are previewed so.
 func test_zwo_sample_previews_its_free_ride_as_free_riding() -> void:
 	var s := WorkoutSession.load_id("zwo_sample")
 	assert_not_null(s)
@@ -98,4 +98,4 @@ func test_zwo_sample_previews_its_free_ride_as_free_riding() -> void:
 		assert_false(line.to_lower().contains("sprint"), "preview: %s" % line)
 		assert_has(s.preview()["lines"], line)
 		assert_eq(WorkoutArt.phase_color(p), WorkoutArt.ZONE_FREE)
-	assert_eq(found, 1, "the sample has one FreeRide")
+	assert_eq(found, 2, "the sample has two FreeRides")
