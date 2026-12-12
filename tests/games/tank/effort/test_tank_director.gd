@@ -272,8 +272,9 @@ func test_bank_restarts_from_the_held_target_after_a_reserve() -> void:
 
 
 ## The bank restarts from the plan when the returning rider's governor reports no ERG target, and
-## reseeds undoing the 0.85 unverified factor.
-func test_held_pct_falls_back_to_the_plan_and_undoes_the_unverified_factor() -> void:
+## else from the applied target as it is: the governor scales nothing for an unverified FTP, so
+## nothing is undone (an unverified rider's 65% is 65%, not 76%).
+func test_held_pct_falls_back_to_the_plan_and_reads_the_applied_target_as_is() -> void:
 	var h := _h()
 	var ph: PlanPhase = h.plan(2).phase(ADV1)
 	var ri := TankRiderInput.new()
@@ -284,10 +285,9 @@ func test_held_pct_falls_back_to_the_plan_and_undoes_the_unverified_factor() -> 
 	ri.applied_target_w = 130.0  # 65%
 	assert_almost_eq(TankDirector.held_pct(ri, ph, 55.0), 65.0, 1e-9)
 	ri.ftp_verified = false
-	ri.applied_target_w = 0.85 * 130.0
-	assert_almost_eq(TankDirector.held_pct(ri, ph, 55.0), 65.0, 1e-9, "x0.85 undone")
-	ri.applied_target_w = 100.0  # 50% (rescue): clamped into the phase's range
-	assert_almost_eq(TankDirector.held_pct(ri, ph, 55.0), 58.8, 0.1)
+	assert_almost_eq(TankDirector.held_pct(ri, ph, 55.0), 65.0, 1e-9, "unverified: the same 65%")
+	ri.applied_target_w = 100.0  # 50%: clamped into the phase's range
+	assert_almost_eq(TankDirector.held_pct(ri, ph, 55.0), 55.0, 1e-9, "the range's floor")
 	ri.mode = Wl.SIM
 	assert_eq(TankDirector.held_pct(ri, ph, 55.0), 55.0, "not in ERG: the plan")
 
