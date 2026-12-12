@@ -234,6 +234,12 @@ func test_on_a_short_canvas_the_speed_plate_stays_off_the_riders_panel() -> void
 	assert_false(sr.intersects(Rect2(mine)), "off the panel")
 	assert_true(TankHudTags.clear_of(sr, body), "off the tank")
 	assert_true(near.encloses(sr), "in the near panel")
+	var ride := TankHud.anchored(TankHud.LAYOUT["ride"], cv)
+	var sr2 := TankHudTags.speed_rect(
+		v.hud_tank_point("rear"), 60.0, false, body, near, float(ride.position.y)
+	)
+	assert_false(sr2.intersects(Rect2(ride)), "off the ride plate on top of the panel")
+	assert_true(TankHudTags.clear_of(sr2, body), "off the tank, under the ride plate's top too")
 
 
 # --- The near threats ---------------------------------------------------------------------------------------

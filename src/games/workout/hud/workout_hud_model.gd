@@ -436,7 +436,11 @@ static func crew(game: WorkoutGame) -> Array[Dictionary]:
 
 ## The score plate. `peak_w` is the local rider's peak this phase (the Control tracks it from the
 ## telemetry). A warm-up sprint shows no peak: nothing there asks for one.
-static func score(game: WorkoutGame, t: Telemetry, peak_w: float) -> Dictionary:
+## `totals` is the local rider's RideTotals (the platform's kcal and elapsed ride time; null: those
+## lines stay empty).
+static func score(
+	game: WorkoutGame, t: Telemetry, peak_w: float, totals: RideTotals = null
+) -> Dictionary:
 	var state := game.state
 	var r := state.rider(game.view_peer())
 	if r == null:
@@ -467,4 +471,7 @@ static func score(game: WorkoutGame, t: Telemetry, peak_w: float) -> Dictionary:
 		"km": tx(game, "WORKOUT_HUD_KM", ["%.1f" % (r.distance_m() / 1000.0)]),
 		"grade_pct": "%+.1f%%" % t.applied_grade_pct if graded else "",
 		"peak": tx(game, "WORKOUT_HUD_PEAK", [roundi(peak_w)]) if sprint else "",
+		"kcal": tx(game, "WORKOUT_HUD_KCAL", [totals.kcal()]) if totals != null else "",
+		"elapsed":
+		tx(game, "WORKOUT_HUD_ELAPSED", [totals.elapsed_text()]) if totals != null else "",
 	}

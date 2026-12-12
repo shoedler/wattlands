@@ -1399,3 +1399,35 @@ func test_overflow_scale() -> void:
 		HudLayer.overflow_scale(Vector2(300, 106), Vector2(213, 42)), 42.0 / 106.0, 0.001
 	)
 	assert_eq(HudLayer.overflow_scale(Vector2(300, 106), Vector2.ZERO), 1.0)
+
+
+## GAME_SDK 10.5: set_ride_totals() reaches kit readouts with the source kcal or elapsed and every
+## game Control with set_ride_totals(), a HudArtControl among them.
+func test_ride_totals_reach_readouts_and_game_controls() -> void:
+	var art := HudArtControl.new()
+	var plain := Control.new()
+	var spec := (
+		HudSpec
+		. new()
+		. add(HudSpec.READOUT, HudSpec.TOP_RIGHT, {"source": "kcal"})
+		. add(HudSpec.READOUT, HudSpec.TOP_RIGHT, {"source": "elapsed"})
+		. add_control(art, HudSpec.TOP_LEFT)
+		. add_control(plain, HudSpec.TOP_LEFT)
+	)
+	_hud.build(spec, _ctx)
+	var readouts := _hud.widgets_of(HudSpec.READOUT)
+	assert_eq(readouts.size(), 2)
+	assert_eq((readouts[0] as HudReadout).value_text(), "0", "kcal before any totals")
+	assert_eq((readouts[1] as HudReadout).value_text(), "0:00", "elapsed before any totals")
+	var caption := readouts[0].find_child("Caption", true, false) as Label
+	assert_eq(caption.text, String(TranslationServer.translate("UI_HUD_KCAL")), "its caption")
+	var totals := RideTotals.new()
+	for i in 12100:
+		totals.add_tick(250.0)
+	_hud.set_ride_totals(totals)
+	assert_same(_hud.ride_totals(), totals)
+	assert_eq((readouts[0] as HudReadout).value_text(), "151", "151.25 kJ is 150.6 kcal")
+	assert_eq((readouts[1] as HudReadout).value_text(), "10:05")
+	assert_same(art.totals, totals, "a game's art Control holds them")
+	_hud.set_ride_totals(null)
+	assert_same(art.totals, totals, "null hands nothing on")

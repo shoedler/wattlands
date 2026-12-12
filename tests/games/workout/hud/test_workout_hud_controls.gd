@@ -220,6 +220,22 @@ func test_the_peak_tracks_power_and_resets_on_a_new_phase() -> void:
 	assert_eq(score.m["peak"], "", "no longer a sprint")
 
 
+## The platform's RideTotals reach the score plate: its foot shows the ride's kcal and elapsed time.
+func test_the_score_plate_shows_the_rides_kcal_and_elapsed_time() -> void:
+	var g := _game_at("easy_30", 400.0)
+	var score := _controls(g)[3] as WorkoutHudScore
+	score.refresh()
+	assert_eq(score.m["kcal"], "", "no totals yet: no line")
+	var totals := RideTotals.new()
+	for i in 8000:
+		totals.add_tick(200.0)
+	score.set_ride_totals(totals)
+	score.refresh()
+	assert_eq(score.m["kcal"], "80 KCAL", "80 kJ is 79.7 kcal")
+	assert_eq(score.m["elapsed"], "ELAPSED 6:40")
+	assert_eq(WorkoutHudScore.H, WorkoutHud.LAYOUT["score"].size.y, "the plate fills its rect")
+
+
 func test_the_timeline_cache_follows_a_clients_late_timeline() -> void:
 	var g := _game_at("easy_30", 400.0)
 	var tl := _controls(g)[0] as WorkoutHudTimeline

@@ -78,6 +78,23 @@ func test_grade_rows_xp_and_unlocks() -> void:
 	assert_true(s.ride_label.text.contains("2026-10-21_workout.fit"))
 
 
+## Every game's results show each rider's kcal beside the kJ, at 24 % gross efficiency
+## (RideTotals.kcal_from_kj), and the local rider's summary line leads with it.
+func test_kcal_for_every_rider_and_in_the_summary() -> void:
+	var s := _open()
+	var cells := s.rows_grid.get_children()
+	assert_eq((cells[2] as Label).text, AppScreen.t("APP_COL_KCAL"), "a kcal column after kJ")
+	var cols := s.rows_grid.columns
+	assert_eq((cells[cols + 1] as Label).text, "412", "Ada's kJ")
+	assert_eq((cells[cols + 2] as Label).text, "411", "412.4 kJ / (4.184 x 0.24) = 410.7 kcal")
+	assert_eq((cells[2 * cols + 2] as Label).text, "378", "the bot's 380 kJ")
+	var me := s.find_child("MeLine", true, false) as Label
+	assert_not_null(me)
+	if me != null:
+		assert_true(me.text.begins_with("411 kcal"), "the summary: %s" % me.text)
+		assert_true(me.text.contains("412 kJ"), "the kJ stays: %s" % me.text)
+
+
 func test_upload_offered_only_when_strava_is_connected() -> void:
 	var s := _open()
 	assert_eq(menu(s).ids(), ["continue"])
@@ -162,7 +179,7 @@ func test_a_session_without_results_shows_no_grade() -> void:
 	var s := _open({"results": null, "host_left": true})
 	assert_false(s.has_results)
 	assert_eq(s.grade_label.text, "—", "never a D for a session that had no results")
-	assert_eq(s.rows_grid.get_child_count(), 7, "only the column headers")
+	assert_eq(s.rows_grid.get_child_count(), s.rows_grid.columns, "only the column headers")
 	assert_eq(
 		s.ride_label.text,
 		AppScreen.t("APP_RESULTS_SAVED").format(["C:/rides/2026-10-21_workout.fit"])

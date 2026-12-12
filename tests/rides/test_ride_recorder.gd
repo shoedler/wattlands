@@ -337,6 +337,30 @@ func test_fit_totals_equal_the_summary() -> void:
 	assert_eq(Reader.of(d, 34).size(), 1, "activity")
 
 
+## The ride's and each lap's kcal (24 % gross efficiency, RideTotals.kcal_from_kj) are in the
+## summary and in the FIT's session and lap total_calories (field 11).
+func test_kcal_in_the_summary_and_the_fit() -> void:
+	var rec := RideRecorder.new()
+	rec.start("workout", "c", START, 0.0)
+	_ride_20hz(rec, 0.0, 600.0, 250.0, 90.0, 36.0)
+	rec.lap("Second", 600.0)
+	var t_end := _ride_20hz(rec, 600.0, 300.0, 100.0, 90.0, 30.0)
+	rec.stop(t_end)
+	var s := rec.summary()
+	# 250 W x 600 s = 150 kJ -> 149.38 kcal; 100 W x 300 s = 30 kJ -> 29.88; the ride 180 kJ.
+	assert_eq(int(s["kcal"]), 179, "the ride: 180 kJ / 1.00416")
+	assert_eq(int((s["laps"] as Array)[0]["kcal"]), 149)
+	assert_eq(int((s["laps"] as Array)[1]["kcal"]), 30)
+	var d := Reader.read(rec.fit_bytes())
+	assert_eq(d["errors"], [])
+	assert_eq(Reader.of(d, 18)[0]["fields"][11], 179, "session total_calories")
+	var laps := Reader.of(d, 19)
+	assert_eq(laps.size(), 2)
+	if laps.size() == 2:
+		assert_eq(laps[0]["fields"][11], 149, "lap 1 total_calories")
+		assert_eq(laps[1]["fields"][11], 30, "lap 2 total_calories")
+
+
 func test_ten_minute_synthetic_ride() -> void:
 	# Warm-up ramp 120 s, work 120 s, recovery 60 s, work 120 s, cool-down 180 s, each a lap,
 	# fed at 20 Hz like LocalRider's ticks. Written to build/rides_test/ for tools/fit_check.

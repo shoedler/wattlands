@@ -82,7 +82,7 @@ func test_results_menu_and_ftp_column_fit_on_a_1080p_screen() -> void:
 			% [col.get_global_rect().position.x, col.get_global_rect().end.x, vp_w]
 		)
 	)
-	var ftp_header := s.rows_grid.get_child(3) as Control
+	var ftp_header := s.rows_grid.get_child(4) as Control
 	assert_eq((ftp_header as Label).text, AppScreen.t("APP_COL_FTP"))
 	assert_true(
 		ftp_header.get_global_rect().end.x <= vp_w,

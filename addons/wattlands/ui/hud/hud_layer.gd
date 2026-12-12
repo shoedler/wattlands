@@ -72,6 +72,9 @@ extends CanvasLayer
 ##   _process advances them by frame time only while no telemetry time moves (a HUD used on
 ##   its own, before the first tick, or after FRAME_FALLBACK_S without one).
 ## - Toasts and banners in a corner anchor line up with that side of the screen (set_side).
+## - Ride totals (GAME_SDK 10.5): set_ride_totals() hands the local rider's RideTotals (work,
+##   kcal, elapsed ride time), which the GameHost keeps, to every kit readout with the source
+##   `kcal` or `elapsed` and to every game Control that defines set_ride_totals(t: RideTotals).
 
 const LAYER := 10
 const BASE_SIZE := Vector2(1920, 1080)
@@ -112,6 +115,7 @@ var _mock_keys: HudMockKeys = null
 var _help: HudHelp = null
 var _local_peer: int = 0
 var _readouts: Dictionary = {}
+var _ride_totals: RideTotals = null
 ## The latest power and cadence bands per peer (Vector2(lo, hi)) and the local teammate
 ## statuses, kept so widgets built later (a band published in configure(), before build) or
 ## rebuilt show them.
@@ -265,6 +269,26 @@ func update(telemetry: Telemetry, phase: PhaseState, plan: EffortPlan) -> void:
 	if phase != null:
 		for w in _widgets:
 			w.set_phase(phase, plan)
+
+
+## The local rider's running totals (the GameHost's RideTotals, read only), every tick: kit
+## readouts with the source `kcal` or `elapsed` show them, and every game Control (HudSpec.controls)
+## that defines set_ride_totals(t: RideTotals) gets them.
+func set_ride_totals(totals: RideTotals) -> void:
+	_ride_totals = totals
+	if totals == null:
+		return
+	for w in _widgets:
+		if w is HudReadout:
+			(w as HudReadout).set_ride_totals(totals)
+	for c: Control in _game_controls:
+		if is_instance_valid(c) and c.has_method("set_ride_totals"):
+			c.call("set_ride_totals", totals)
+
+
+## The latest set_ride_totals() (null before the first).
+func ride_totals() -> RideTotals:
+	return _ride_totals
 
 
 ## Toasts and banners follow the session's platform time (see the class doc).

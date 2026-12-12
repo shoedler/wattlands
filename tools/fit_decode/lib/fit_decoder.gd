@@ -16,7 +16,8 @@ extends RefCounted
 ##    messages: {name: count}, file_id: {...}, records, record_span_s, record_gaps,
 ##    first_record_ts, last_record_ts, laps: [{index, name, start_time, start_s, duration_s,
 ##    timer_s, distance_m, work_kj, avg_power_w, max_power_w, avg_cadence_rpm,
-##    max_cadence_rpm}], session: {...} or {}, sessions, activity: {...} or {}, events,
+##    max_cadence_rpm, total_calories (kcal, null when absent)}], session: {...} (total_calories
+##    too) or {}, sessions, activity: {...} or {}, events,
 ##    timer_starts, timer_stops (every timer event that isn't a start), device_infos}
 ## tests/scenarios/unit/test_fit_decoder_vs_sdk.gd checks it against @garmin/fitsdk on real
 ## rides-encoder files.
@@ -352,11 +353,12 @@ static func format_text(f: Dictionary) -> PackedStringArray:
 		var l: Dictionary = lap
 		lines.append(
 			(
-				"    %d: start %s s, duration %s s"
+				"    %d: start %s s, duration %s s%s"
 				% [
 					int(l.get("index", 0)) + 1,
 					_num(float(l.get("start_s", 0.0))),
-					_num(float(l.get("duration_s", 0.0)))
+					_num(float(l.get("duration_s", 0.0))),
+					_kcal_text(l.get("total_calories", null))
 				]
 			)
 		)
@@ -372,23 +374,31 @@ static func format_text(f: Dictionary) -> PackedStringArray:
 			lines
 			. append(
 				(
-					line
-					% [
-						str(ses.get("sport", "?")),
-						str(ses.get("sub_sport", "?")),
-						_num(float(ses.get("elapsed_s", 0.0))),
-						_num(float(ses.get("timer_s", 0.0))),
-						_num(float(ses.get("distance_m", 0.0))),
-						_num(float(ses.get("work_kj", 0.0))),
-						_num(float(ses.get("avg_power_w", 0.0))),
-						_num(float(ses.get("max_power_w", 0.0))),
-						_num(float(ses.get("avg_cadence_rpm", 0.0))),
-						_num(float(ses.get("max_cadence_rpm", 0.0))),
-					]
+					(
+						line
+						% [
+							str(ses.get("sport", "?")),
+							str(ses.get("sub_sport", "?")),
+							_num(float(ses.get("elapsed_s", 0.0))),
+							_num(float(ses.get("timer_s", 0.0))),
+							_num(float(ses.get("distance_m", 0.0))),
+							_num(float(ses.get("work_kj", 0.0))),
+							_num(float(ses.get("avg_power_w", 0.0))),
+							_num(float(ses.get("max_power_w", 0.0))),
+							_num(float(ses.get("avg_cadence_rpm", 0.0))),
+							_num(float(ses.get("max_cadence_rpm", 0.0))),
+						]
+					)
+					+ _kcal_text(ses.get("total_calories", null))
 				)
 			)
 		)
 	return lines
+
+
+## ", 412 kcal" for a total_calories value, "" when absent.
+static func _kcal_text(v: Variant) -> String:
+	return ", %d kcal" % int(v) if v != null else ""
 
 
 # ---------------------------------------------------------------------------------------------
@@ -873,6 +883,7 @@ static func _summarize(s: Dictionary, messages: Array[Dictionary], opts: Diction
 			"timer_s": _scaled(sf, 8, 1000.0),
 			"distance_m": _scaled(sf, 9, 100.0),
 			"work_kj": _scaled(sf, 48, 1000.0),
+			"total_calories": _opt_value(sf, 11),
 			"avg_power_w": _scaled(sf, 20, 1.0),
 			"max_power_w": _scaled(sf, 21, 1.0),
 			"avg_cadence_rpm": _scaled(sf, 18, 1.0),
@@ -932,6 +943,7 @@ static func _summarize(s: Dictionary, messages: Array[Dictionary], opts: Diction
 					"timer_s": _scaled(lf, 8, 1000.0),
 					"distance_m": _scaled(lf, 9, 100.0),
 					"work_kj": _scaled(lf, 41, 1000.0),
+					"total_calories": _opt_value(lf, 11),
 					"avg_power_w": _scaled(lf, 19, 1.0),
 					"max_power_w": _scaled(lf, 20, 1.0),
 					"avg_cadence_rpm": _scaled(lf, 17, 1.0),
@@ -997,6 +1009,7 @@ static func rides_contract(s: Dictionary) -> Dictionary:
 					"total_timer_time": l["timer_s"],
 					"total_distance": l["distance_m"],
 					"total_work": float(l["work_kj"]) * 1000.0,
+					"total_calories": l.get("total_calories", null),
 					"avg_power": l["avg_power_w"],
 					"name": l.get("name", ""),
 				}
@@ -1028,6 +1041,7 @@ static func rides_contract(s: Dictionary) -> Dictionary:
 			"total_timer_time": ses["timer_s"],
 			"total_distance": ses["distance_m"],
 			"total_work": float(ses["work_kj"]) * 1000.0,
+			"total_calories": ses.get("total_calories", null),
 			"avg_power": ses["avg_power_w"],
 			"max_power": ses["max_power_w"],
 			"avg_cadence": ses["avg_cadence_rpm"],

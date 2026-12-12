@@ -224,7 +224,8 @@ func layout() -> Dictionary:
 	var speed := Rect2()
 	if float(m["speed"]) > 0.5:
 		var txt := speed_text(m)
-		var under := float(TankHud.anchored(TankHud.LAYOUT["mine"], canvas()).position.y)
+		# the ride plate on top of my numbers is the rider's panel's top
+		var under := float(TankHud.anchored(TankHud.LAYOUT["ride"], canvas()).position.y)
 		speed = speed_rect(m["rear"], D.tall_w(txt) + 16.0, bool(m["mirrored"]), body, near, under)
 		out["speed"] = speed
 	var gy := float(m["ground"])

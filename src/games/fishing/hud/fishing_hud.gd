@@ -6,8 +6,9 @@ extends RefCounted
 ##    leaves) and FishingBoard (time left, the leaderboard) at the right, with FishingCrewStrips
 ##    stacked under the board: one strip per other rider with a fish on;
 ##  - bottom left: FishingCruisePanel (watts, cadence, %FTP, heart rate, a power graph, the zone
-##    tag bottom-aligned right of it) outside a fight, the kit gear (shown in SIM) right above
-##    the tag, and in a workout the kit timeline above them;
+##    tag bottom-aligned right of it, the ride box with the kcal and elapsed time right of the
+##    tag) outside a fight, the kit gear (shown in SIM) right above the tag, and in a workout the
+##    kit timeline above them;
 ##  - FishingFightPanel under the boat in a fight and the Landing, FishingJigPanel in its place
 ##    while the lure is out in Free Roam; FishingSpeedTag on the water
 ##    behind the stern; FishingChips over the view (the stopped menu next to the boat);
@@ -21,7 +22,8 @@ const PANIC_H := 44
 const MINIMAP_H := 30
 const BOARD_W := 212
 const BOARD_H := 42
-const CRUISE_W := 300
+## Wide enough for the power panel, the gear over the zone tag and the ride box right of them.
+const CRUISE_W := 400
 const CRUISE_H := 52
 const GEAR_W := 98
 const GEAR_H := 15
