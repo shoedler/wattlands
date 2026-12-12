@@ -2,7 +2,7 @@
 
 The game's own checklist for a real KICKR CORE (BRIEF 4.7), for v2 (version 0.3.1). `docs/HARDWARE_TEST_PLAN.md` holds the firmware notes, the panic and stop advice and the log format, and links here. Nothing here ran during the build: every automated run used MockTrainer with the hardware lock set. Work through the platform plan's "Before you start", probe, connect, SIM flat, ERG, floor and trainer maximum, coasting and panic, and mode-switch steps first. Stop at the first failed safety check.
 
-Siege sends no haptics, mode grades or ERG target changes. Its plans are all ERG. The one directive it ever sends is a 30 s SIM block, `{mode: SIM, duration_s: 30, reason: "overdrive", source: "siege"}` (Overdrive). Routing between stations never reaches the trainer. So the things to confirm on a trainer are: the wave targets and their steps, every wave at full strength, the SIM block and its two switches, coasting and AFK, panic, route changes under load, and the FIT and Strava output. Sections 11 to 14 check the v2 view and sound; sections 12 and 13 need a Windows PC with integrated graphics but no trainer.
+Siege sends no haptics, mode grades or ERG target changes. Its plans are all ERG. The one directive it ever sends is a 30 s SIM block, `{mode: SIM, duration_s: 30, reason: "overdrive", source: "siege"}` (Overdrive). Routing between stations never reaches the trainer. So the things to confirm on a trainer are: the wave targets and their steps (section 17 is the one to ride first: how the waves land now that nothing softens them), every wave at full strength, the SIM block and its two switches, coasting and AFK, panic, route changes under load, and the FIT and Strava output. Sections 11 to 14 check the v2 view and sound; sections 12 and 13 need a Windows PC with integrated graphics but no trainer.
 
 ## 0. Setup
 
@@ -26,8 +26,8 @@ Every shift starts with the warm-up wave (300 s, 50% ramping to 65%) and a 120 s
 
 | # | Step | Expected | Result |
 | --- | --- | --- | --- |
-| 1 | Start `short` and pedal from 0:00 | The toast "Warm-up wave: spearmen on the road. Spin up the wheels!" shows. ERG ramps from 50% to 65% FTP over 300 s (125 W to about 162 W at FTP 250), rising smoothly, never above 65%. Spearmen only for the first 180 s, then chariots too. One ram at half HP comes down the road. One teaching toast a minute. The gate never falls below 50 HP | |
-| 2 | During the warm-up press `ability_1` (and do a surge gesture) | Nothing happens on the trainer: no switch to SIM, no gear indicator, no sprint band, no Overdrive toast (the rules refuse it outside a WORK wave). No SIM and no haptics in the first 300 s | |
+| 1 | Start `short` and pedal from 0:00 | The toast "Warm-up wave: spearmen on the road. Spin up the wheels!" shows. ERG ramps from 50% to 65% FTP over 300 s (125 W to about 162 W at FTP 250), rising smoothly with the plan. Spearmen only for the first 180 s, then chariots too. One ram at half HP comes down the road. One teaching toast a minute. The gate never falls below 50 HP | |
+| 2 | During the warm-up press `ability_1` (and do a surge gesture) | Nothing happens on the trainer: no switch to SIM, no gear indicator, no sprint band, no Overdrive toast (Siege's rules refuse it outside a WORK wave) | |
 | 3 | At 5:00 the build break starts | ERG 50% (125 W at FTP 250). The shop opens with a countdown over its last 10 s. Your output goes to the mine; your powered path shows the mine | |
 
 ## 2. Each wave at its ERG target
@@ -37,17 +37,17 @@ Run the content, wait for the first wave and compare the trainer's power (and th
 | # | Step | Expected | Result |
 | --- | --- | --- | --- |
 | 4 | `short`, wave 1 (7:00) | ERG 95% FTP (about 238 W at 250), stepping up from the break's 50% at once (the trainer's own ERG settling is the only ramp); decreases are immediate. Holds within about 5% at steady cadence | |
-| 6 | `vo2`, wave 1 | ERG 112% (280 W at 250) for 120 s. Unverified: 95.2% (about 238 W) | |
-| 7 | `sweetspot`, wave 1 | ERG 90% (225 W at 250) for 900 s. Unverified: 76.5%. Phases over 300 s stay at or under 95% | |
+| 6 | `vo2`, wave 1 | ERG 112% (280 W at 250) for 120 s, verified FTP or not | |
+| 7 | `sweetspot`, wave 1 | ERG 90% (225 W at 250) for 900 s, verified FTP or not | |
 | 8 | `endurance`, the wave | ERG 70% (175 W at 250) for 45 minutes. The rushes at 8, 16, 24, 32 and 40 minutes into the wave ("Rush! Spearmen and chariots charge") do not change the target | |
-| 9 | Wave offset +5 and -10 on `short` (lobby card) | Wave targets 100% and 85%. The offset changes WORK targets only, never the warm-up or the breaks | |
+| 9 | Wave offset +5 and -10 on `short` (lobby card) | Wave targets 100% and 85%. The offset changes WORK targets only, never the warm-up or the breaks. On `sweetspot` +5 is 95% for the full 900 s: nothing caps a long wave | |
 
 ## 3. The 50 to 117% step in `vo2`
 
 | # | Step | Expected | Result |
 | --- | --- | --- | --- |
 | 10 | `vo2`, wave offset +5, FTP 400, the break-to-wave boundary at 7:00 | The target steps from 50% (200 W) to 117% (468 W) at once; the trainer's own ERG settling takes a few seconds. The wave clock does not wait for it. Decreases at the wave's end are immediate. At offset 0 the step is 200 to 448 W. Log the FTP you used and how the step feels | |
-| 11 | Look for a spike or a clamp at the top | No overshoot above 468 W beyond the trainer's own ERG settling, and no clamp (468 W is under the trainer's maximum) | |
+| 11 | Look for a spike or a clamp at the top | No overshoot above 468 W beyond the trainer's own ERG settling, and no clamp (468 W is under the trainer's maximum). If your FTP puts 117% above the trainer's maximum, the target stops at the maximum: log both numbers | |
 | 12 | Repeat step 10 at the boundary into each later wave (the breaks are 180 s at 50%) | The same step every time, with no spike | |
 
 ## 4. Every wave at full strength
@@ -81,13 +81,13 @@ There is no rescue: a falling cadence never eases the target.
 
 | # | Step | Expected | Result |
 | --- | --- | --- | --- |
-| 26 | In a wave, let your cadence sag under 60 rpm for 10 s | The target stays at the wave's. Output still counts at your actual P_eff. The plan clock and the wave keep running | |
+| 26 | In a wave, let your cadence sag under 60 rpm for 10 s | The target stays at the wave's. After about 1.5 s under 70 rpm the cockpit's line turns to CADENCE LOW: SPIN 80-100 on the red chip; it clears above 72 rpm. Your teammates' cards show no mark for it. Output still counts at your actual P_eff. The plan clock and the wave keep running | |
 
 ## 7. Coasting and AFK
 
 | # | Step | Expected | Result |
 | --- | --- | --- | --- |
-| 31 | Stop pedaling in a wave, solo | After 10 s the session pauses (pause symbol, enemies stop, ERG at the floor). Pedal again to resume; ERG goes back to the wave's target | |
+| 31 | Stop pedaling in a wave, solo | After 3 s the line says PEDAL: YOUR WHEEL STOPPED and the target stays the wave's. After 10 s the session pauses (pause symbol, enemies stop, ERG at the floor). Pedal again to resume; ERG goes back to the wave's target | |
 | 32 | Two PCs: stop pedaling on PC B in a wave | At 10 s B is AFK: B's wheel stops turning on both screens, "Your wheel stopped" shows on B, and the game does not pause. B's routing, gold and share of the threat budget are kept (the wave does not get easier). A running Overdrive of B ends. Pedal again: AFK clears. Log what B's trainer does meanwhile | |
 | 33 | Two PCs: stop pedaling on both | Once every human rider has stopped, the session pauses on both machines. It resumes when one rider pedals again | |
 | 34 | Stop pedaling during a break | Solo pauses and multiplayer marks AFK at 10 s, as in a wave | |
@@ -205,6 +205,21 @@ Use two PCs (host and client) or one PC and a bot for steps 83 to 88, in any bre
 | 91 | Light a row you added, a row someone else added, and one you voted no on | The tag turns into TAKE BACK, VOTE NO and UNDO NO. The other rows keep ADDED or the picker's name | |
 | 92 | Vote an item off (or have it voted off) | Everyone gets a "Voted off" toast; its picker and everyone who voted no hear a short refusal sound; your own no or yes clicks a lever. The break's end shows "Receipt bought" with the total | |
 
+## 17. How the waves land
+
+Nothing softens a wave's load any more: the target steps from the break's 50% to the wave's in one write, and back down in one write at the wave's end. The trainer's own ERG settling is the only ramp left. Ride these on a verified FTP first, then repeat step 93 with the FTP marked unverified. Log the trainer's power each second around each step (a recording, or by eye), and how it felt.
+
+| # | Step | Expected | Result |
+| --- | --- | --- | --- |
+| 93 | `short`, offset 0: the build break into wave 1 at 7:00 | LOAD UP IN 0:30, SPIN UP from 6:30, the clock in gold. At 7:00 the cockpit's TARGET jumps straight to the wave's watts (about 238 W at 250), the same second as the wave's horn, and the trainer loads at once. Log how many seconds the KICKR takes to settle, and whether the 30 s warning was enough to spin up for it | |
+| 94 | `vo2`, offset +5: every break-to-wave step (six of them) | 50% to 117% in one step each time (125 W to about 292 W at 250). No ramp, no spike above 117% beyond the trainer's settling, and the same feel in wave 6 as in wave 1. Log how the sixth step feels against the first | |
+| 95 | The end of each `vo2` wave | Straight down to 50% in one write, the same second the wave ends | |
+| 96 | The same step with an unverified FTP | The same targets as verified: nothing scales an unverified FTP down | |
+| 97 | `sweetspot`, offset +5 | 95% for the whole 900 s of both waves: nothing caps a long wave at 105% or anything else | |
+| 98 | Overdrive in a `vo2` wave, then let it run out | The return from SIM to the wave's ERG target goes through the platform's ramped mode switch, so it can take a few seconds longer than a wave's step. Log how long it takes and whether it spikes | |
+| 99 | Panic in the first 2 s of a wave's step | ERG off and SIM flat at once, as in section 8. Resume: the wave's target, in one step | |
+| 100 | Two PCs, offsets +5 and -10 on `vo2` | At the same wave start each trainer steps to its own target (117% and 102%) at once | |
+
 ## Log template
 
 Copy this block for every step.
@@ -223,4 +238,4 @@ Pass / fail:
 Notes (screenshots, spikes, anything unexpected):
 ```
 
-Log the date, trainer firmware, FTP, verified or not, and each step's result. Stop at the first failed safety check and report it: a power spike on a mode switch or a route change, panic slower than 1 s, or a wave target above its table value.
+Log the date, trainer firmware, FTP, verified or not, and each step's result. Stop at the first failed safety check and report it: a power spike on a mode switch or a route change, panic slower than 1 s, a wave target above its table value (with your offset), or a target above the trainer's maximum.
