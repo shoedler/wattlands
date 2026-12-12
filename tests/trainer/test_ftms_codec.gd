@@ -47,6 +47,8 @@ func _parse(kind: String, bytes: PackedByteArray) -> Dictionary:
 			return FtmsCodec.parse_feature(bytes)
 		"power_range":
 			return FtmsCodec.parse_power_range(bytes)
+		"inclination_range":
+			return FtmsCodec.parse_inclination_range(bytes)
 		"resistance_range":
 			return FtmsCodec.parse_resistance_range(bytes)
 		"machine_status":
@@ -116,6 +118,7 @@ func test_vectors_file_is_documented_and_complete() -> void:
 		"indoor_bike_data",
 		"feature",
 		"power_range",
+		"inclination_range",
 		"resistance_range",
 		"machine_status",
 		"control_response",

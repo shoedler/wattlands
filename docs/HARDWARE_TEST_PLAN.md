@@ -30,7 +30,7 @@ Notes (power numbers, timings, screenshots):
 
 How to start the app for these tests: the exported build (`node tools/export_windows.mjs`, then `build/windows/Wattlands.exe`) never sets the locks. From source, use `tools/godot.ps1 --allow-hw --allow-network --timeout=14400 --path .` (PowerShell) or `tools/godot.sh --allow-hw --allow-network --timeout=14400 --path .` (Git Bash; without `--timeout` the wrappers stop a run after 20 minutes); without those two flags the wrappers keep the hardware and network locks on.
 
-- [ ] Run the read-only probe: `cd tools/trainer_bridge`, then `uv run --with bleak --with websockets python -m trainer_bridge probe --seconds 30` (bleak needs Python 3.12-3.14 on Windows; it has no wheels for 3.15 yet). Exit codes: 0 done, 2 no adapter or no trainer, 4 connect failed. Expected: the trainer is found by service 0x1826 or a name containing KICKR; device information, Fitness Machine Feature, Supported Power Range (max about 1800 W) and Supported Resistance Level Range print; Indoor Bike Data prints for 30 s with power, cadence and speed that match your pedaling.
+- [ ] Run the read-only probe: `cd tools/trainer_bridge`, then `uv run --with bleak --with websockets python -m trainer_bridge probe --seconds 30` (bleak needs Python 3.12-3.14 on Windows; it has no wheels for 3.15 yet). Exit codes: 0 done, 2 no adapter or no trainer, 4 connect failed. Expected: the trainer is found by service 0x1826 or a name containing KICKR; device information, Fitness Machine Feature, Supported Power Range (max about 1800 W), the Supported Inclination Range (or `inclination unavailable` when the trainer doesn't offer it) and Supported Resistance Level Range print; Indoor Bike Data prints for 30 s with power, cadence and speed that match your pedaling.
 
 ## 2. Connect and read-only data in the app
 
@@ -52,6 +52,7 @@ How to start the app for these tests: the exported build (`node tools/export_win
 
 - [ ] Set FTP so a recovery's target falls under 50 W (for example FTP 80 W and a 50% recovery), then ride that recovery. Expected: the trainer holds 50 W.
 - [ ] Note the Supported Power Range max the probe prints (section 1). The app never asks for more ERG power than that; the unit tests cover it on MockTrainer, so don't ride a target that high to check it.
+- [ ] Note whether the probe printed a Supported Inclination Range (section 1), and its min, max and step. If it did, the app keeps SIM grade inside it. Set your profile's grade range wider than that range, then ride a SIM climb steeper than its max. Expected: the climb stops getting harder at the max. If the range is 0 to 0, or narrower than the grades you ride outdoors, write that down: SIM would then feel flat or capped.
 
 ## 6. Target changes
 

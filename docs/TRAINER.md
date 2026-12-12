@@ -65,6 +65,7 @@ Little-endian. 16-bit UUIDs sit on the base `0000xxxx-0000-1000-8000-00805f9b34f
 | `1826` | Fitness Machine | Required |
 | `2ACC` | Feature (read) | Required. uint32 machine features, uint32 target-setting features |
 | `2AD2` | Indoor Bike Data (notify) | Telemetry |
+| `2AD5` | Supported Inclination Range (read) | Optional, no default. sint16 min, sint16 max, uint16 increment, each 0.1 %. When read, the governor keeps SIM grade inside it; when missing or unreadable, only the FTMS encoding range limits grade |
 | `2AD6` | Supported Resistance Level Range (read) | Optional; default 0–100, step 0.1 |
 | `2AD8` | Supported Power Range (read) | Optional; default 0–1800 W, step 1. Its max feeds the governor's ceiling |
 | `2AD9` | Control Point (write with response + indicate) | Subscribed last, so indications are on before Request Control |
@@ -126,7 +127,7 @@ Encoders round half away from zero and clamp to the field's range. Safety limits
 2. **Connect.** `transport.connect_device(address)`, with a 30 s timeout.
 3. **`FtmsClient.begin()`** runs states `discovering` → `reading` → `subscribing` → `requesting_control` → `setting_sim` → `ready`:
    - discover services (10 s timeout, then `failed`);
-   - read `2ACC` (required), `2AD8` and `2AD6` (optional), and Device Information (optional), one at a time, each with a 2 s timeout and two retries;
+   - read `2ACC` (required), `2AD8`, `2AD6` and `2AD5` (optional, each only when offered), and Device Information (optional), one at a time, each with a 2 s timeout and two retries;
    - subscribe `2AD2`, `2ADA`, `2A63` (CPS fallback only), then `2AD9` last; btleplug writes the CCCD as Indicate where supported;
    - wait 0.25 s (`SUBSCRIBE_SETTLE_S`; the transport has no subscribe acknowledgement);
    - Request Control. Success goes on; `0x05` means control lost; any other result means `failed`;
@@ -233,13 +234,15 @@ One `FtmsTrainer` is kept per trainer address, so a reconnect hands back the sam
 | `band` | `offset_rpm` 0 | Cadence follows the published cadence band's centre + offset: first-order lag τ 2 s plus Ornstein-Uhlenbeck noise (sd 0.6 rpm, τ 4 s) clamped to ±1.5 rpm. No band: the profile's rpm or the preferred cadence. ±(half the band width + n) holds the rider n rpm outside the band |
 | `cadence_drop` | `rpm` (required); a start: `at_s`, or `at_phase` [+ `after_s`], or `at_target_pct` [+ `at_phase`, `after_s`]; `for_s` (rest of run) | Cadence becomes `rpm` (the lowest active drop wins; `rpm=0` means the rider stops at 0 W, otherwise power stays with the follower). `at_target_pct` waits until the commanded ERG target is ≥ n % FTP. Each instance fires once; leaving `at_phase` before the drop starts re-arms it |
 | `surge` | `every_s` 60, `for_s` 2, `lift` 0.2, `sim_pct` | Every `every_s` (first at `every_s`), cadence and reported speed × (1 + `lift`), extended until at least two notifications carried it, so the ERG surge gesture fires every time. `sim_pct=n` rides n % FTP whenever the trainer is in SIM |
+| `hr` | `rest_bpm` 60, `max_bpm` 185 | A mock heart rate sensor following power with a 20 s lag |
+| `incline` | `min_pct`, `max_pct` (both required, −100…100, `min_pct` < `max_pct`) | The mock reports this Supported Inclination Range (as `2AD5` would) through `inclination_range()`, so the governor keeps SIM grade inside it. Without `incline` it reports none. The first `incline` wins |
 
 **Precedence.**
 
 - Power: the first scripted profile (`zero`, `const`, `ramp`, `intervals`) > `surge`'s `sim_pct` in SIM > the `erg` follower.
 - Cadence: an active `cadence_drop` > `surge`'s lift (multiplies) > `band` > the profile's `rpm` > the preferred cadence.
 
-Examples: `erg:compliance=0.85+band`; `erg+band:offset_rpm=-18`; `erg+cadence_drop:rpm=30,at_phase=4,after_s=20,for_s=30`; `erg+cadence_drop:rpm=30,at_phase=1,at_target_pct=60,for_s=30`; `erg+surge:every_s=60,for_s=2,lift=0.2,sim_pct=130`; `const:w=150,rpm=85+noise:sd_w=8`; `intervals:on_w=300,off_w=120,on_s=30,off_s=90`.
+Examples: `erg:compliance=0.85+band`; `erg+band:offset_rpm=-18`; `erg+cadence_drop:rpm=30,at_phase=4,after_s=20,for_s=30`; `erg+cadence_drop:rpm=30,at_phase=1,at_target_pct=60,for_s=30`; `erg+surge:every_s=60,for_s=2,lift=0.2,sim_pct=130`; `const:w=150,rpm=85+noise:sd_w=8`; `intervals:on_w=300,off_w=120,on_s=30,off_s=90`; `erg+incline:min_pct=-10,max_pct=20`.
 
 ### 5.2 Options and rider model
 
@@ -444,7 +447,7 @@ The automated runs cover everything below only against MockTrainer, `fake_kickr_
 
 - **GDBLE.** `initialize()`, scanning (and the stop before each rescan), connecting, CCCD writes and notifications on a real Windows adapter; the dedup of device and manager signals; adapter power-off; GATT reset recovery.
 - **The bridge.** Its bleak backend, the probe on a real trainer and the PyInstaller exe with bleak.
-- **The KICKR itself.** Feature bits, the ranges' real values and Device Information; whether its Indoor Bike Data sets More Data; Request Control and `0x05` with Zwift or the Wahoo app holding control; Machine Status `0xFF`; response latency against the 2 s timeout and the 0.25 s settle delay.
+- **The KICKR itself.** Feature bits, the ranges' real values (and whether it offers the Supported Inclination Range `2AD5` at all) and Device Information; whether its Indoor Bike Data sets More Data; Request Control and `0x05` with Zwift or the Wahoo app holding control; Machine Status `0xFF`; response latency against the 2 s timeout and the 0.25 s settle delay.
 - **ERG behaviour.** Settling and overshoot against the mock's τ ≈ 2 s model; the ramped switches against the documented pre-1.5.5 firmware spike; how target changes at once feel.
 - **SIM feel.** Virtual gear steps on a real flywheel, haptic wind and the 0.5 s write slots.
 - **Cadence.** The KICKR's cadence estimate and its lag after sprints; the `CadenceEstimator` ratio on real speed.

@@ -19,6 +19,7 @@ BASE_UUID_SUFFIX = "-0000-1000-8000-00805f9b34fb"
 FTMS_SERVICE = "1826"
 FEATURE = "2acc"
 INDOOR_BIKE_DATA = "2ad2"
+INCLINATION_RANGE = "2ad5"
 RESISTANCE_RANGE = "2ad6"
 POWER_RANGE = "2ad8"
 CONTROL_POINT = "2ad9"
@@ -238,6 +239,20 @@ def parse_power_range(data: bytes) -> dict:
     if r.truncated:
         return {"truncated": True}
     return {"min_w": lo, "max_w": hi, "step_w": step, "truncated": False}
+
+
+def parse_inclination_range(data: bytes) -> dict:
+    """Supported Inclination Range (0x2AD5): sint16 min, sint16 max, uint16 step, 0.1 %."""
+    r = _Reader(data)
+    lo, hi, step = r.take("h", 2), r.take("h", 2), r.take("H", 2)
+    if r.truncated:
+        return {"truncated": True}
+    return {
+        "min_pct": round(lo * 0.1, 4),
+        "max_pct": round(hi * 0.1, 4),
+        "step_pct": round(step * 0.1, 4),
+        "truncated": False,
+    }
 
 
 def parse_resistance_range(data: bytes) -> dict:

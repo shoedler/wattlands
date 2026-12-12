@@ -26,6 +26,7 @@ const SERVICE_FTMS := "1826"
 const CHAR_FEATURE := "2acc"
 const CHAR_INDOOR_BIKE_DATA := "2ad2"
 const CHAR_TRAINING_STATUS := "2ad3"
+const CHAR_INCLINATION_RANGE := "2ad5"
 const CHAR_RESISTANCE_RANGE := "2ad6"
 const CHAR_POWER_RANGE := "2ad8"
 const CHAR_CONTROL_POINT := "2ad9"
@@ -164,6 +165,15 @@ static func parse_power_range(data: PackedByteArray) -> Dictionary:
 		return _error("power range", "needs 6 bytes, got %d" % data.size())
 	var r := ByteReader.new(data)
 	return {"min_w": r.s16(), "max_w": r.s16(), "step_w": r.u16()}
+
+
+## Supported Inclination Range (0x2AD5): {"min_pct", "max_pct", "step_pct"} in % (sint16 min,
+## sint16 max, uint16 minimum increment, each in 0.1 %).
+static func parse_inclination_range(data: PackedByteArray) -> Dictionary:
+	if data.size() < 6:
+		return _error("inclination range", "needs 6 bytes, got %d" % data.size())
+	var r := ByteReader.new(data)
+	return {"min_pct": r.s16() / 10.0, "max_pct": r.s16() / 10.0, "step_pct": r.u16() / 10.0}
 
 
 ## Supported Resistance Level Range (0x2AD6): {"min", "max", "step"} in level units (0.1).

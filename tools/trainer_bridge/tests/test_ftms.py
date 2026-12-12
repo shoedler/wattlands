@@ -81,6 +81,7 @@ SHARED_ENCODERS = {
 SHARED_PARSERS = {
     "feature": ftms.parse_feature,
     "power_range": ftms.parse_power_range,
+    "inclination_range": ftms.parse_inclination_range,
     "resistance_range": ftms.parse_resistance_range,
     "control_response": ftms.parse_control_response,
     "machine_status": ftms.parse_machine_status,
