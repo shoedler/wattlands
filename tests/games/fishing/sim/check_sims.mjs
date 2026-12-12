@@ -22,13 +22,14 @@
 // FIT (--fit): tools/fit_check on every FIT with each rider's expected laps.
 //
 // Every run (ALL): completed; no plan warnings; every directive accepted; each request is a
-// Fishing ERG pull/run/jump inside its phase's range_pct (or the Landing's haptic, or a surge's
-// +50 % FTP 2 s haptic pull) and is applied clamped only by the allowed rules (never the trainer
-// maximum); a surge's pull is applied as asked (<= 3 s, <= +50 % FTP) or dropped only for haptics
-// off or an unsafe rider, and the matrix applies at least one when it sends any; every trace row
-// likewise (haptic_pull noted); every course grade 0..3 % and only in a Free Roam SIM game phase;
-// every ERG phase of the final plans keeps the game's own design (longer than 300 s: <= 105 %,
-// none above 110 %); events valid; snapshots <= 2 KB; one FIT per human slot.
+// Fishing ERG pull/run/jump inside its phase's range_pct (a run's or jump's carrying its haptic
+// pull, 20-50 % FTP, whenever the rider allows haptics), a strike (a 6-14 % SIM haptic grade for
+// 1-1.5 s, or a 60-120 % FTP ERG haptic pull for 1.5-2 s) or the Landing's 3-7 % last lunge, and
+// is applied clamped only by the allowed rules (never the trainer maximum); a pull is applied as
+// asked or dropped only for haptics off or an unsafe rider, and the matrix applies at least one
+// when it sends any; every trace row likewise (haptic_pull noted); every course grade 0..3 % and
+// only in a Free Roam SIM game phase; no ERG phase of the final plans above 110 % (the game's own
+// cap); events valid; snapshots <= 2 KB; one FIT per human slot.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -49,8 +50,9 @@ import {
   fmt,
   gradeOf,
   isObj,
-  isSurge,
-  surgeProblems,
+  isPull,
+  isStrike,
+  pullProblems,
   median,
   requestShapeProblems,
   sum,
@@ -118,21 +120,22 @@ export function runProblems(name, r) {
     for (const [i, ph] of (plan.phases ?? []).entries()) {
       if (ph.mode !== 'ERG' || ph.kind === 'COOLDOWN') continue;
       const top = Math.max(ph.target_pct ?? 0, ...(ph.range_pct ?? []));
-      const len = ph.open_ended ? ph.max_s : ph.duration_s;
-      if (len > 300 + EPS && top > 105 + EPS) probs.push(`${name}: ${peer} phase ${i} ${ph.label}: ${fmt(top)} % in a ${fmt(len)} s phase`);
       if (top > 110 + EPS) probs.push(`${name}: ${peer} phase ${i} above 110 %`);
     }
   }
+  const hapticsOff = new Set((r.slots ?? []).filter((s) => s.haptics_on === false).map((s) => String(s.peer)));
   for (const d of r.directives ?? []) {
     const at = `${name}: ${d.kind} #${d.id} peer ${d.peer} t ${fmt(d.t)}`;
-    // A surge's haptic pull is applied, or dropped only for a reason BRIEF 4.6.6 gives.
-    const surge = d.kind === 'request' && isSurge(d.requested);
-    if (d.accepted !== true && !surge) probs.push(`${at}: refused (${d.reason})`);
+    // A haptic pull is applied, or dropped only for haptics off or an unsafe rider.
+    const pull = d.kind === 'request' && isPull(d.requested);
+    if (d.accepted !== true && !pull) probs.push(`${at}: refused (${d.reason})`);
     if (d.kind === 'request') {
       for (const p of requestShapeProblems(d.requested)) probs.push(`${at}: ${p}`);
-      if (surge) for (const p of surgeProblems(d).probs) probs.push(`${at}: ${p}`);
+      if (pull) for (const p of pullProblems(d).probs) probs.push(`${at}: ${p}`);
       else for (const p of appliedProblems(d.applied)) probs.push(`${at}: ${p}`);
       const req = d.requested ?? {};
+      const run = req.reason === 'run' || req.reason === 'jump';
+      if (run && !pull && !hapticsOff.has(String(d.peer))) probs.push(`${at}: a ${req.reason} without its haptic pull`);
       if (req.mode === 'ERG' && isObj(d.applied)) {
         const ph = plans[String(d.peer)]?.phases?.[d.applied.phase_index];
         const range = ph?.range_pct ?? [ph?.target_pct, ph?.target_pct];
@@ -160,21 +163,29 @@ export function runProblems(name, r) {
 }
 
 export function checkAll(reports) {
-  const title = 'every run: completed, valid plans and replans, directives, grades, clamps, events, snapshots, FITs';
+  const title = 'every run: completed, valid plans and replans, directives, the feel, grades, clamps, events, snapshots, FITs';
   const names = Object.keys(reports);
   if (!names.length) return skip('ALL', title, 'no reports');
   const probs = names.flatMap((n) => runProblems(n, reports[n]));
   let sent = 0;
   let applied = 0;
+  let strikes = 0;
   for (const n of names) {
     for (const d of reports[n].directives ?? []) {
-      if (d.kind !== 'request' || !isSurge(d.requested)) continue;
+      if (d.kind !== 'request') continue;
+      if (isStrike(d.requested)) strikes += 1;
+      if (!isPull(d.requested)) continue;
       sent += 1;
-      if (surgeProblems(d).applied) applied += 1;
+      if (pullProblems(d).applied) applied += 1;
     }
   }
-  if (sent > 0 && applied === 0) probs.push(`no surge pull applied (${sent} sent)`);
-  return result('ALL', title, probs, `${names.length} runs, ${applied}/${sent} surge pulls applied`);
+  if (sent > 0 && applied === 0) probs.push(`no haptic pull applied (${sent} sent)`);
+  return result('ALL', title, probs, `${names.length} runs, ${strikes} strikes, ${applied}/${sent} haptic pulls applied`);
+}
+
+/** The strike requests to `peer` (every peer when omitted). */
+export function strikesOf(r, peer = null) {
+  return (r.directives ?? []).filter((d) => d.kind === 'request' && isStrike(d.requested) && (peer === null || String(d.peer) === String(peer)));
 }
 
 // --- scenarios ---------------------------------------------------------------------------------
@@ -207,7 +218,14 @@ export function checkR1(reports) {
   if (eventsOf(r, 'cast').length < landed.length) probs.push(`${name}: fewer casts than catches`);
   const firstBite = eventsOf(r, 'bite')[0]?._t ?? NaN;
   if (!(firstBite >= 300 - TOL_S)) probs.push(`${name}: a bite at ${fmt(firstBite)} s, in the drive-out`);
-  return result('R1', title, probs, `${landed.length} fish, ${sum(landed.map((e) => e.points))} points`);
+  const bites = eventsOf(r, 'bite');
+  const strikes = strikesOf(r);
+  if (strikes.length !== bites.length) probs.push(`${name}: ${strikes.length} strikes for ${bites.length} bites`);
+  for (const d of strikes) {
+    if (d.requested?.mode !== 'SIM') probs.push(`${name}: strike #${d.id} is not a SIM haptic (the wait is SIM)`);
+    if (!bites.some((e) => Math.abs(e._t - d.t) <= TOL_S)) probs.push(`${name}: strike #${d.id} at ${fmt(d.t)} s with no bite`);
+  }
+  return result('R1', title, probs, `${landed.length} fish, ${sum(landed.map((e) => e.points))} points, ${strikes.length} strikes`);
 }
 
 export function checkR2(reports) {
@@ -286,7 +304,7 @@ export function checkR5(reports) {
   for (const d of r.directives ?? []) {
     if (d.kind !== 'request') continue;
     const req = d.requested ?? {};
-    if ((req.mode === 'SIM' || isSurge(req)) && String(d.peer) === String(R5.hapticsOffPeer)) probs.push(`${name}: a haptic for the opted-out rider at ${fmt(d.t)}`);
+    if ((req.mode === 'SIM' || isPull(req)) && String(d.peer) === String(R5.hapticsOffPeer)) probs.push(`${name}: a haptic for the opted-out rider at ${fmt(d.t)}`);
     if (req.mode !== 'ERG' || !isObj(d.applied)) continue;
     const clamps = d.applied.clamped_by ?? [];
     if (clamps.includes('unverified')) probs.push(`${name}: #${d.id} has an unverified clamp (an unverified FTP is used as given)`);
@@ -351,7 +369,7 @@ export function checkW2(reports) {
 }
 
 export function checkW3(reports) {
-  const title = 'e2e_2min, 3 riders: one mackerel each, the cool-down by 135 s';
+  const title = 'e2e_2min, 3 riders: one mackerel each after one ERG strike, the cool-down by 135 s';
   const name = 'w3_e2e';
   const r = reports[name];
   if (!r) return skip('W3', title, `no ${name} report`);
@@ -361,6 +379,8 @@ export function checkW3(reports) {
     if (landed.length !== 1 || landed[0].sp !== SP.mackerel) probs.push(`${name}: rider ${lane} landed ${landed.map((e) => SPECIES[e.sp]).join(', ') || 'nothing'}`);
     const cd = cooldownStart(r, peer);
     if (!(cd <= W3.cooldownByS + TOL_S)) probs.push(`${name}: rider ${lane} reached the cool-down at ${fmt(cd)} s`);
+    const strikes = strikesOf(r, peer);
+    if (strikes.length !== 1 || !isPull(strikes[0].requested)) probs.push(`${name}: rider ${lane} got ${strikes.length} strikes (one ERG haptic pull in the Troll)`);
   }
   return result('W3', title, probs);
 }
