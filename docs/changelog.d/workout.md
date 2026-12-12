@@ -1,2 +1,0 @@
-- Workout plays every session and imported .zwo file as written: a block above 150% FTP or a 0% rest keeps its target, the trainer holds at least 50 W, and the session preview lists only the blocks the importer stretched so ERG and SIM switches stay 30 s apart. The sample .zwo shows that now instead of clamps.
-- A sprint early in a session (the E2E ride's at 1:30) is a real sprint: its power band, the SPRINT line, a crowd and a cheer. The crew card no longer shows RESCUE.

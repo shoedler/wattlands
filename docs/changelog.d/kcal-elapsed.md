@@ -1,3 +1,0 @@
-- Every game now shows a live kcal counter and how long you've been riding. Workout has them at the foot of the score plate, Fishing in a small box beside the gear, Siege at the foot of the session plate and Tank on a plate above your numbers. Paused time doesn't count. The kcal is worked out from your measured power at the usual 24% efficiency, so it comes to about one kcal per kJ.
-- The results screen shows each rider's kcal next to the kJ, and your own line starts with it. The saved FIT file carries the kcal too, for each lap and for the whole ride.
-- For game makers: `RideTotals` (GAME_SDK 10.5) holds the local rider's work, kcal and elapsed time. A `HudArtControl` gets it as `totals`, and the kit readout takes the sources `kcal` and `elapsed`.

@@ -1,5 +1,0 @@
-- The trainer now does what the ride asks. Targets above your FTP, long efforts near threshold and big haptic hits are no longer trimmed. The only limits left are a 50 W floor and what your trainer itself supports. There is no warm-up hold, no 30 W/s ramp, no rescue drop when your cadence falls, and an unverified FTP is used as you entered it.
-- Your own settings still apply: difficulty, haptic strength, haptics on or off, and the grade range you pick in your profile. Panic still sets the trainer safe at once. Leaving a ride still sets it flat, then stops.
-- Workout files (.zwo) now import as written, apart from the 30 s spacing between ERG and SIM switches.
-- For contributors: a commit with a `Floor-Reset: <reason>` trailer that sets `tests/green_count_floor.txt` starts the test-count floor again from that value.
-- Panic now holds until you resume, also when a session starts meanwhile: if you hold Backspace in the lobby and the host starts the ride, your trainer stays on a flat road and the ride opens on "Trainer safe" until you pick Resume the trainer. The FTP test offers the same Resume the trainer while panic holds.

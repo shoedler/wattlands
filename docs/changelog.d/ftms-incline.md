@@ -1,2 +1,0 @@
-- When your trainer reports the range of grades it supports, SIM climbs now stay inside it. A trainer that doesn't report one works as before.
-- For contributors: the mock trainer's `incline:min_pct=..,max_pct=..` profile reports such a range, and the trainer probe prints it.

@@ -2,6 +2,38 @@
 
 Releases, newest first. Modules and games write fragments in `docs/changelog.d/<module or game id>.md`; they are merged here at each release and the fragments are emptied.
 
+## v1.2.0 (2026-12-12)
+
+The trainer now does what the ride asks. Everyone in a room needs this release: v1.2.0 and v1.1.0 can't ride together, and the lobby says so with both versions.
+
+### Read this before you ride
+
+**Most of the old safety limits are gone.** There is no warm-up hold, no 30 W/s ramp and no rescue that eases the load when your cadence drops. Targets above your FTP and long efforts near threshold are no longer trimmed, and an FTP you haven't tested is used as you entered it. If your legs give out in ERG, the load stays until you panic, pause or leave: **hold Backspace for 1 s** (View + Menu on a controller) and the trainer goes to a flat road at once.
+
+What stays: a 50 W floor in ERG, your trainer's own maximum, panic, a flat road when you leave a ride, and the rule that other riders' machines can only ask while yours decides. Your own settings still count too: difficulty, haptic strength, haptics on or off, and your grade range.
+
+### For riders
+
+- **Live kcal and elapsed time in every game.** Workout has them at the foot of the score plate, Castellum Rotae at the foot of the session plate, Torque Company on a plate above your numbers and Turbo Reel in a small box beside the gear, between fights. Paused time doesn't count. The kcal is worked out from your measured power at the usual 24% efficiency, so it comes to about one kcal per kJ.
+- **kcal on the results screen and in the FIT file.** Each rider's kcal stands next to the kJ, and the FIT file carries it for each lap and the whole ride.
+- **Turbo Reel: the fish hits.** Every bite strikes through the pedals at once, a short hard knock that grows with the fish. Every run and jump steps straight to its peak and pulls for the whole run, then lets go at once. The last lunge at the gaff grows with the fish too, and every giant grouper fights at its full 105-110% of FTP.
+- **Torque Company: you feel what hits you.** A tap from small arms, a thump from a tank shell, a shove from a heavy gun and a wall from the Behemoth's main gun, each one sudden and gone at once. Gun, Lights and Repairs riders feel the hits too, as a short pull on the target. They start with the first fight, once the hangar and the roll-out are behind you.
+- **Torque Company:** the Loader's boiler climbs in four distinct steps and lets go at once when a shell is stowed. The first holding action fields one light tank fewer for crews of three and four. An unverified FTP no longer makes the Gun's load come back too high after you rejoin.
+- **Castellum Rotae: a wave lands at once,** at your shift's target plus your offset. A low cadence shows "Cadence low: spin 80-100" and keeps your target. The enemies of the vo2, sweetspot and endurance shifts, and those a two-rider team meets, were balanced again for it.
+- **Workout plays every session and `.zwo` file as written.** A block above 150% FTP or a 0% rest keeps its target (your trainer still holds at least 50 W). Only the 30 s spacing between ERG and SIM switches can still stretch a block, and the preview lists those. A sprint early in a session is a real sprint now.
+- **Panic holds until you resume,** also when a session starts meanwhile. Hold Backspace in the lobby and the ride opens on "Trainer safe", on a flat road, until you pick Resume the trainer. The FTP test has the same way back.
+- When your trainer reports the range of grades it supports, climbs stay inside it.
+
+### For contributors
+
+- BRIEF 4.6 is now "Trainer limits". `tests/governor/test_trainer_limits.gd` holds the rules that stayed.
+- `RideTotals` (GAME_SDK 10.5) holds the local rider's work, kcal and elapsed time. A `HudArtControl` gets it as `totals`, and the kit readout takes the sources `kcal` and `elapsed`.
+- The mock trainer's `incline:min_pct=..,max_pct=..` profile reports a grade range, and the trainer probe prints it.
+- `tools/gate fast` uses more of your machine, runs its suites side by side, and runs only the tests your change can reach. `tools/gate wait --for=fast` follows a gate you started in the background and reports only its verdict. `tools/gate fmt` takes seconds.
+- `check` stops one game's code from naming another game's files, classes or text keys. A commit with a `Floor-Reset: <reason>` trailer that lowers `tests/green_count_floor.txt` starts the test-count floor again from that value.
+- The test suite takes less time: tests that read the same whole session play it once. The audio scorecard reuses passes from `build/test_cache`; delete that folder to score every bank afresh.
+- `node tools/e2e/faults.mjs --jobs=6` plays the multiplayer fault scenarios six at a time, and `tools/run_game_sim` starts about two seconds sooner.
+
 ## v1.1.0 (2026-11-11)
 
 From a two-rider playtest. Everyone in a room needs this release: v1.1.0 and v1.0.0 can't ride together, and the lobby says so with both versions.
