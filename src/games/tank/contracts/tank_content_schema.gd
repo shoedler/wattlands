@@ -40,9 +40,10 @@ extends RefCounted
 ##                  tanks.json engines, in slot order; the mission's plan table and its
 ##                  segment types, 90% ERG phases <= 180 s, warm-up terrain inside the warm-up grades)
 ##
-## Safety envelope: besides types, the validators hold every number that carries a brief 2.3 check
-## (BRIEF 4.6.1, 4.6.2, 4.6.6, 4.6.8) to the brief's bounds below, so G2's +/-50% tuning can move a
-## number only inside them. A bound here is never loosened to pass a check (CLAUDE.md, BRIEF 4.6).
+## Effort design: besides types, the validators hold every number that carries a brief 2.3 or 2.7
+## check to Tank's own bounds below, so tuning can move a number only inside them. These are the
+## game's design (how hard a seat rides, how gentle its warm-up is, how a jolt reads), not platform
+## limits: the trainer's own limits are the platform's (BRIEF 4.6). Change one only with the brief.
 
 const TANKS_SPEC := {
 	"tanks": "obj",
@@ -170,16 +171,22 @@ const STATIONS_SPEC := {
 	"repair.max_step_pts": "pos",
 	"boiler.grade_pct": "nonneg",
 	"boiler.warmup_grade_pct": "nonneg",
-	"boiler.max_rise_pct": "pos",
+	"boiler.notches": "pos",
 	"boiler.min_interval_s": "pos",
 	"cadence_band.default": "pair",
 	"cadence_band.loader": "pair",
-	"haptics.hit.min_damage": "nonneg",
+	"haptics.gap_s": "pos",
+	"haptics.graze.min_damage": "pos",
+	"haptics.graze.haptic": "pos",
+	"haptics.graze.duration_s": "pos",
+	"haptics.hit.min_damage": "pos",
 	"haptics.hit.haptic": "pos",
 	"haptics.hit.duration_s": "pos",
+	"haptics.heavy_hit.min_damage": "pos",
+	"haptics.heavy_hit.haptic": "pos",
+	"haptics.heavy_hit.duration_s": "pos",
 	"haptics.boss_hit.haptic": "pos",
 	"haptics.boss_hit.duration_s": "pos",
-	"haptics.cooldown_s": "nonneg",
 }
 ## What every enemy kind has.
 const ENEMY_SPEC := {
@@ -346,67 +353,74 @@ const VALLEY_SPEC := {
 const ROAM_MINUTES_MIN := 10
 const ROAM_MINUTES_MAX := 120
 
-# --- The brief's safety envelope (brief 2.3 checks, 2.7; BRIEF 4.6) ---------------------------------
-## 4.6.1: every ERG target, ramp and range bound in % FTP.
+# --- Tank's effort design (brief 2.3 checks, 2.7) --------------------------------------------------
+## Every ERG target, ramp and range bound in % FTP: a seat's load stays a working effort, never a
+## sprint the plan asks for (sprints are the rider's own).
 const ERG_MIN_PCT := 50.0
 const ERG_MAX_PCT := 100.0
-## 4.6.8: ERG in WARMUP-kind segments at most 65%; SIM grades 0..+3% before difficulty.
+## Tank's warm-up (the hangar, the roll-out, the drive-out, the drill's skirmish) stays gentle by
+## design: ERG at most 65%, SIM grades 0..+3% before difficulty, no jolts.
 const WARMUP_ERG_MAX_PCT := 65.0
 ## The Loader's below-band trickle stops at most this far into a shell (steam.below_band_cap_pct).
 const STEAM_TRICKLE_CAP_MAX_PCT := 90.0
 const WARMUP_SIM_MAX_PCT := 3.0
-## Checkpoints: ERG 50% for everyone.
+## Checkpoints: ERG 50% for everyone (a breather between stages).
 const CHECKPOINT_PCT := 50.0
-## 4.6.1: an ERG phase at or above 90% lasts at most 180 s (gun lines).
+## An ERG phase at or above 90% lasts at most 180 s (a holding action is a hard minute or three, not
+## a threshold block).
 const HARD_ERG_PCT := 90.0
 const HARD_ERG_MAX_S := 180.0
-## The SIM in-band power band never reaches past 105% FTP (no duration counter runs).
+## The SIM in-band power band never reaches past 105% FTP: in band is tempo, not a sprint.
 const SIM_BAND_MAX_PCT := 105.0
-## Terrain (diesel, Bulwark) in WORK segments, and in WARMUP-kind ones.
+## Terrain (diesel) in WORK segments, and in WARMUP-kind ones: rolling hills a seated rider holds.
 const TERRAIN_MIN_PCT := -3.0
 const TERRAIN_MAX_PCT := 6.0
 const WARMUP_TERRAIN_MIN_PCT := 0.0
 const WARMUP_TERRAIN_MAX_PCT := 2.0
-## Pattern 4 at most 2 Hz.
+## Pattern 4 at most 2 Hz (the platform keeps only the newest course grade per 0.5 s anyway).
 const TERRAIN_MIN_EVERY_S := 0.5
-## Pattern 2: mode grades before difficulty, and how fast they may rise. (v3 retired the Bulwark's
-## hoist pattern and its bounds with its gearbox.)
+## Pattern 3: the boiler's mode grade before difficulty, a load the Loader holds seated at 90% FTP,
+## and its warm-up grade. At most one rise a second keeps the Loader's directives near one a second.
+## (v3 retired the Bulwark's hoist pattern and its bounds with its gearbox.)
 const BOILER_MAX_PCT := 8.0
 const BOILER_WARMUP_MAX_PCT := 3.0
-const BOILER_MAX_RISE_PCT := 0.5
 const BOILER_MIN_INTERVAL_S := 1.0
-## Pattern 1 (4.6.2): <= 10 points per update, sub-steps >= 1 s apart, targets inside 50..100%.
+## Patterns 1, 2 and 10: <= 10 points per update in sub-steps >= 1 s apart, so the Gun's bank, the
+## searchlights and the repair load climb and fall as a trend the rider rides, not a jolt (jolts are
+## pattern 7's).
 const BANK_MAX_STEP_PTS := 10.0
 const BANK_MIN_SUBSTEP_S := 1.0
-## 4.6.2: one bank update's largest sub-step, 10 points over the 3 s the rule spreads it across (3.3%/s).
+## One update's largest sub-step: 10 points over the 3 s the rule spreads it across (3.3%/s).
 const BANK_MAX_SUBSTEP_PTS := 10.0 / 3.0
-## 2.7: the largest haptic +3% for at most 8 s; the game's own cooldown at least 15 s.
-const HAPTIC_MAX := 3.0
-const HAPTIC_MAX_S := 8.0
-const HAPTIC_MIN_COOLDOWN_S := 15.0
+## Pattern 7, the jolts. A jolt or pull lasts at least the trainer's write slot (the platform writes
+## the trainer at most twice a second, so a shorter one may never reach it) and at most 3 s (longer
+## and it rides like a climb, not a hit). The gap after one is at least a write slot too, so its
+## let-go reaches the trainer before the next one comes on. Each kind of HIT_HAPTICS is stronger
+## than the one below it and no shorter, so a bigger hit never feels smaller.
+const JOLT_MIN_S := 0.5
+const JOLT_MAX_S := 3.0
+const JOLT_MIN_GAP_S := 0.5
+## Weakest to strongest (TankDirector.HAPTIC_KINDS); the first three are picked by damage.
+const HIT_HAPTICS: Array[String] = ["graze", "hit", "heavy_hit", "boss_hit"]
 ## Every stations.json number that carries a check: [path, ">=" or "<=", bound, why].
 const STATION_BOUNDS: Array = [
 	["terrain.send_every_s", ">=", TERRAIN_MIN_EVERY_S, "pattern 4 at most 2 Hz"],
 	["terrain.warmup_grade_pct.0", ">=", WARMUP_TERRAIN_MIN_PCT, "warm-up terrain 0..+2%"],
 	["terrain.warmup_grade_pct.1", "<=", WARMUP_TERRAIN_MAX_PCT, "warm-up terrain 0..+2%"],
-	["bank.base_pct", ">=", ERG_MIN_PCT, "bank targets inside 50..100% (4.6.1)"],
-	["bank.max_step_pts", "<=", BANK_MAX_STEP_PTS, "<= 10 points per update (4.6.2)"],
-	["bank.substep_s", ">=", BANK_MIN_SUBSTEP_S, "sub-steps >= 1 s apart (4.6.2)"],
-	["arc.base_pct", ">=", ERG_MIN_PCT, "arc targets inside 50..100% (4.6.1)"],
-	["arc.max_step_pts", "<=", BANK_MAX_STEP_PTS, "<= 10 points per update (4.6.2)"],
-	["arc.substep_s", ">=", BANK_MIN_SUBSTEP_S, "sub-steps >= 1 s apart (4.6.2)"],
-	["repair.base_pct", ">=", ERG_MIN_PCT, "repair targets inside 50..100% (4.6.1)"],
-	["repair.max_step_pts", "<=", BANK_MAX_STEP_PTS, "<= 10 points per update (4.6.2)"],
-	["repair.substep_s", ">=", BANK_MIN_SUBSTEP_S, "sub-steps >= 1 s apart (4.6.2)"],
-	["boiler.grade_pct", "<=", BOILER_MAX_PCT, "boiler 8% x difficulty <= +8% (4.6.6)"],
-	["boiler.warmup_grade_pct", "<=", BOILER_WARMUP_MAX_PCT, "warm-up SIM <= +3% (4.6.8)"],
-	["boiler.max_rise_pct", "<=", BOILER_MAX_RISE_PCT, "boiler rises <= 0.5% a step"],
-	["boiler.min_interval_s", ">=", BOILER_MIN_INTERVAL_S, "boiler <= once a second"],
-	["haptics.hit.haptic", "<=", HAPTIC_MAX, "haptics <= +3% (2.7, 4.6.6)"],
-	["haptics.hit.duration_s", "<=", HAPTIC_MAX_S, "haptics <= 8 s (2.7)"],
-	["haptics.boss_hit.haptic", "<=", HAPTIC_MAX, "haptics <= +3% (2.7, 4.6.6)"],
-	["haptics.boss_hit.duration_s", "<=", HAPTIC_MAX_S, "haptics <= 8 s (2.7)"],
-	["haptics.cooldown_s", ">=", HAPTIC_MIN_COOLDOWN_S, "haptic cooldown >= 15 s (2.7)"],
+	["bank.base_pct", ">=", ERG_MIN_PCT, "bank targets inside 50..100%"],
+	["bank.max_step_pts", "<=", BANK_MAX_STEP_PTS, "<= 10 points per update"],
+	["bank.substep_s", ">=", BANK_MIN_SUBSTEP_S, "sub-steps >= 1 s apart"],
+	["arc.base_pct", ">=", ERG_MIN_PCT, "arc targets inside 50..100%"],
+	["arc.max_step_pts", "<=", BANK_MAX_STEP_PTS, "<= 10 points per update"],
+	["arc.substep_s", ">=", BANK_MIN_SUBSTEP_S, "sub-steps >= 1 s apart"],
+	["repair.base_pct", ">=", ERG_MIN_PCT, "repair targets inside 50..100%"],
+	["repair.max_step_pts", "<=", BANK_MAX_STEP_PTS, "<= 10 points per update"],
+	["repair.substep_s", ">=", BANK_MIN_SUBSTEP_S, "sub-steps >= 1 s apart"],
+	["boiler.grade_pct", "<=", BOILER_MAX_PCT, "boiler 8% x difficulty <= +8%"],
+	["boiler.warmup_grade_pct", "<=", BOILER_WARMUP_MAX_PCT, "warm-up SIM <= +3%"],
+	["boiler.notches", ">=", 1.0, "at least one notch"],
+	["boiler.min_interval_s", ">=", BOILER_MIN_INTERVAL_S, "boiler rises <= once a second"],
+	["haptics.gap_s", ">=", JOLT_MIN_GAP_S, "a jolt lets go before the next (a write slot)"],
 ]
 
 
@@ -448,9 +462,7 @@ static func validate_tanks(d: Variant) -> Array[String]:
 			and float(band[0]) <= float(band[1])
 			and float(band[1]) <= SIM_BAND_MAX_PCT
 		):
-			errors.append(
-				"tanks.json in_band.sim_ftp_pct: must lie in 50..105%% FTP (brief 2.3, 4.6.1)"
-			)
+			errors.append("tanks.json in_band.sim_ftp_pct: must lie in 50..105%% FTP (brief 2.3)")
 	return errors
 
 
@@ -582,12 +594,13 @@ static func _check_table(tbl: Dictionary, table: String, errors: Array[String]) 
 		errors.append("stations.json %s.checkpoint: must be exactly ERG 50%% (brief 2.3)" % table)
 
 
-## A WARMUP-kind entry (the hangar, the roll-out, the depot, the drill's skirmish): ERG at most 65% (BRIEF 4.6.8).
+## A WARMUP-kind entry (the hangar, the roll-out, the depot, the drill's skirmish): ERG at most 65%,
+## Tank's gentle warm-up.
 static func _check_warmup_entry(e: Variant, where: String, errors: Array[String]) -> void:
 	if not (e is Dictionary) or str(e.get("mode", "")) != Wl.ERG:
 		return
 	if _peak_pct(e) > WARMUP_ERG_MAX_PCT:
-		errors.append("%s: warm-up ERG must stay at or below 65%% FTP (BRIEF 4.6.8)" % where)
+		errors.append("%s: warm-up ERG must stay at or below 65%% FTP (Tank's warm-up)" % where)
 
 
 ## The highest ERG % an entry can ask for (target, ramp end, range top).
@@ -601,8 +614,8 @@ static func _peak_pct(e: Dictionary) -> float:
 	return hi
 
 
-## The highest planned ERG % (target and ramp end; the range is the bank's span, which a 300 s
-## Advance or the 360 s boss may reach under the 105% cap, brief 2.3 4.6.1).
+## The highest planned ERG % (target and ramp end; the range is the bank's span, which the bank
+## only reaches when the Gun lets it drain).
 static func _planned_peak_pct(e: Dictionary) -> float:
 	var hi := float(e.get("target_pct", 0.0)) if _num(e.get("target_pct")) else 0.0
 	if _num(e.get("ramp_to_pct")):
@@ -623,19 +636,60 @@ static func _check_station_bounds(d: Dictionary, errors: Array[String]) -> void:
 	for k: String in ["bank", "arc", "repair"]:
 		var sub_pts := float(d[k]["max_step_pts"]) / maxf(float(d[k]["substeps"]), 1.0)
 		if sub_pts > BANK_MAX_SUBSTEP_PTS + 1e-9:
-			var why := "%s.max_step_pts / %s.substeps: must be <= 10/3, got %s (3.3%%/s, 4.6.2)"
+			var why := "%s.max_step_pts / %s.substeps: must be <= 10/3, got %s (3.3%%/s)"
 			errors.append("stations.json " + why % [k, k, sub_pts])
 	for k: String in ["bank", "arc", "repair"]:
 		if float(d[k]["base_pct"]) + float(d[k]["span_pct"]) > ERG_MAX_PCT:
-			errors.append("stations.json %s: base_pct + span_pct must be <= 100 (4.6.1)" % k)
+			errors.append("stations.json %s: base_pct + span_pct must be <= 100" % k)
 	if not bool(d["bank"]["clamp_to_range"]):
 		errors.append("stations.json bank.clamp_to_range: must be true (targets stay in range_pct)")
 	if float(d["terrain"]["warmup_grade_pct"][1]) > WARMUP_SIM_MAX_PCT:
-		errors.append("stations.json terrain.warmup_grade_pct: must be <= +3% (4.6.8)")
+		errors.append("stations.json terrain.warmup_grade_pct: must be <= +3% (Tank's warm-up)")
 	for k: String in ["default", "loader"]:
 		var b: Array = d["cadence_band"][k]
 		if float(b[0]) > float(b[1]):
 			errors.append("stations.json cadence_band.%s: [lo, hi] with lo <= hi" % k)
+	var notches: Variant = dig(d, "boiler.notches")
+	if _num(notches) and float(notches) != floorf(float(notches)):
+		errors.append("stations.json boiler.notches: a whole number")
+	_check_jolts(d["haptics"], errors)
+
+
+## Pattern 7 (stations.json haptics): every kind's jolt and pull last JOLT_MIN_S..JOLT_MAX_S, a pull
+## is > 0 % FTP with its pull_s (a graze has none: it needs no pull), and along HIT_HAPTICS each kind
+## is picked by more damage, is stronger and lasts no shorter than the one below it.
+static func _check_jolts(h: Dictionary, errors: Array[String]) -> void:
+	var prev: Dictionary = {}
+	for k: String in HIT_HAPTICS:
+		var j: Dictionary = h[k]
+		var at := "stations.json haptics.%s" % k
+		for key: String in ["duration_s", "pull_s"]:
+			if not j.has(key):
+				continue
+			var s: Variant = j[key]
+			if not _num(s) or float(s) < JOLT_MIN_S or float(s) > JOLT_MAX_S:
+				errors.append(
+					"%s.%s: %s..%s s (a jolt, not an effort)" % [at, key, JOLT_MIN_S, JOLT_MAX_S]
+				)
+		if j.has("pull") != j.has("pull_s"):
+			errors.append("%s: pull and pull_s come together" % at)
+		elif j.has("pull") and not (_num(j["pull"]) and float(j["pull"]) > 0.0):
+			errors.append("%s.pull: > 0 %% FTP" % at)
+		if k == "graze" and j.has("pull"):
+			errors.append("%s: a graze has no pull" % at)
+		if k != "boss_hit" and not prev.is_empty():
+			if float(j["min_damage"]) <= float(prev["min_damage"]):
+				errors.append("%s.min_damage: more than the kind below it" % at)
+		if not prev.is_empty():
+			if float(j["haptic"]) <= float(prev["haptic"]):
+				errors.append("%s.haptic: stronger than the kind below it" % at)
+			if float(j["duration_s"]) < float(prev["duration_s"]):
+				errors.append("%s.duration_s: no shorter than the kind below it" % at)
+			if prev.has("pull") and not j.has("pull"):
+				errors.append("%s: a pull like the kind below it" % at)
+			elif prev.has("pull") and float(j.get("pull", 0.0)) <= float(prev["pull"]):
+				errors.append("%s.pull: stronger than the kind below it" % at)
+		prev = j
 
 
 static func validate_enemies(d: Variant) -> Array[String]:
@@ -694,7 +748,7 @@ static func _frame_spec(type: String) -> Dictionary:
 
 
 ## v4: enemies.json difficulty: every level, its multipliers and tank_loss, and no other key: the
-## table may never carry an effort number (BRIEF 4.6; TankDifficulty).
+## table may never carry an effort number (brief 2.4: difficulty never touches effort; TankDifficulty).
 static func _check_difficulty(table: Variant, errors: Array[String]) -> void:
 	if not (table is Dictionary):
 		errors.append("enemies.json difficulty: expected an object")
@@ -781,8 +835,8 @@ static func validate_roam(d: Variant, mission_id: String = "") -> Array[String]:
 
 
 ## The free-roam valley (roam/valley.json, brief 2.10): VALLEY_SPEC, every zone of TankIds.ZONES with
-## its len_m and terrain_pct inside the valley's terrain_pct, which lies inside the brief's -3..+6%
-## (BRIEF 4.6.6), a drive-out of at least the first 300 s (BRIEF 4.6.8: the roam's ERG ranges start
+## its len_m and terrain_pct inside the valley's terrain_pct, which lies inside Tank's terrain range
+## -3..+6%, a drive-out of at least the first 300 s (Tank's warm-up: the roam's ERG ranges start
 ## after it), patrol kinds with known enemies and positive weights, and the grade cut-offs falling.
 static func validate_valley(d: Variant) -> Array[String]:
 	var errors: Array[String] = []
@@ -794,9 +848,9 @@ static func validate_valley(d: Variant) -> Array[String]:
 		return errors
 	var tp: Array = d["terrain_pct"]
 	if float(tp[0]) < TERRAIN_MIN_PCT or float(tp[1]) > TERRAIN_MAX_PCT or tp[0] > tp[1]:
-		errors.append("%s terrain_pct: must lie in -3..+6%% (BRIEF 4.6.6)" % at)
+		errors.append("%s terrain_pct: must lie in -3..+6%%" % at)
 	if float(d["drive_out_s"]) < TankConst.FIRST_S:
-		errors.append("%s drive_out_s: must be >= 300 (the warm-up, BRIEF 4.6.8)" % at)
+		errors.append("%s drive_out_s: must be >= 300 (the warm-up)" % at)
 	var zones: Dictionary = d["zones"]
 	for z: String in TankIds.ZONES:
 		if not zones.has(z):
@@ -986,7 +1040,7 @@ static func validate_cross(files: Dictionary) -> Array[String]:
 				and _planned_peak_pct(e) >= HARD_ERG_PCT
 			)
 			if hard and longest > HARD_ERG_MAX_S:
-				errors.append("%s: %s rides ERG >= 90%% for over 180 s (4.6.1)" % [where, engine])
+				errors.append("%s: %s rides ERG >= 90%% for over 180 s" % [where, engine])
 		_check_hold_m(s, files.get("enemies", {}), where, errors)
 		if str(SEGMENT_KINDS.get(type, "")) == Wl.WARMUP and s.get("terrain") is Array:
 			for pt: Array in s["terrain"]:
@@ -1082,7 +1136,7 @@ static func _check_segment(s: Variant, where: String, errors: Array[String]) -> 
 				errors.append("%s %s: min_crew is 1..%d" % [where, key, TankIds.MAX_CREW])
 	if type == TankIds.SEG_GUN_LINE and _num(s.get("max_s")):
 		if float(s["max_s"]) > HARD_ERG_MAX_S:
-			errors.append("%s max_s: a 90%% gun line lasts at most 180 s (4.6.1)" % where)
+			errors.append("%s max_s: a 90%% gun line lasts at most 180 s" % where)
 	if s.has("terrain"):
 		_check_terrain(s["terrain"], str(SEGMENT_KINDS[type]) == Wl.WARMUP, where, errors)
 

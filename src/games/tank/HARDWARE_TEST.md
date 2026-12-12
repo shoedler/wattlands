@@ -10,12 +10,12 @@ Tank reaches the trainer only through `ctx.directives`, so everything below is t
 | --- | --- | --- | --- | --- | --- |
 | Drive | SIM flat in the hangar, SIM terrain 0 to +2% on the roll-out | SIM terrain -3 to +6% (2 Hz) | SIM flat (dig) | SIM flat | SIM valley grade -3 to +5% |
 | Gun | ERG 50 ramping to 59 (hangar), 59 to 65 (roll-out) | ERG 55 to 100 (the bank) | same | same | ERG 55 to 85 |
-| Loader | SIM flat, boiler 3% x pressure | SIM flat, boiler up to 8% x pressure | same | same | same |
+| Loader | SIM flat, boiler 3% x pressure in 4 notches | SIM flat, boiler 0, 2, 4, 6% by pressure, 0 at each stow | same | same | same |
 | Lights | ERG 50 ramping to 59, then 59 to 65 | ERG 65 to 80 (the searchlight load) | same | same | same |
 | Secondaries | SIM flat | SIM flat | SIM flat | SIM flat | SIM flat |
 | Repairs | ERG 50 ramping to 59, then 59 to 65 | ERG 55 to 70 (the repair load) | same | same | same |
 
-Checkpoints are ERG 50% for everybody; the platform appends a 180 s cool-down at 50% (Tank sends nothing in it). Haptics (hit +2.0% for 1.5 s, boss hit +3.0% for 2 s) go only to riders in a SIM phase, never in the first 300 s, a warm-up or the cool-down. Sprints ("Surge to evade", "Surge to overpressure") send nothing: they are your own effort in the phase's SIM. **The difficulty option changes none of this** (section 10).
+Checkpoints are ERG 50% for everybody; the platform appends a 180 s cool-down at 50% (Tank sends nothing in it). Hits are jolts sized by what hit the tank, felt by every rider in a WORK phase (section 9): on a SIM seat as grade on top of yours, on an ERG seat as a pull on top of your target. Never in the warm-up, a checkpoint or the cool-down. Sprints ("Surge to evade", "Surge to overpressure") send nothing: they are your own effort in the phase's SIM. **The difficulty option changes none of this** (section 10).
 
 ## 0. Setup
 
@@ -39,7 +39,7 @@ Checkpoints are ERG 50% for everybody; the platform appends a 180 s cool-down at
 | Evade sprint (the sprint rule) | 120 or more | 300 |
 | Floor (never below) | 50 W | 50 |
 
-- [ ] SIM grades are stacked by the governor: (terrain or boiler) x difficulty setting (default 50%) + gear offset, clamped to your grade range (default -5 to +10%), plus the haptic (x its intensity setting, for its length; Tank keeps them at most +3%, 15 s apart). Only the trainer's own grade range limits the total. Note your settings before you start.
+- [ ] SIM grades are stacked by the governor: (terrain or boiler) x difficulty setting (default 50%) + gear offset, clamped to your grade range (default -5 to +10%), plus a jolt's haptic (x your haptic intensity, default 70%, for its length). Only the trainer's own grade range limits the total. An ERG seat's jolt is a pull: % FTP x your intensity on top of the target. Note your settings before you start.
 - [ ] Use the log template of the platform plan per step, plus this running log for a full ride (one line per segment start, per seat move, per switch and per event worth noting):
 
 ```text
@@ -55,7 +55,7 @@ The hangar is 180 s, the roll-out the 120 s after it. The ramp is one: 50% at th
 | 1 | Start Ashfall Road on Drive and pedal from 0:00 | SIM flat from the first second (the hull is on its stand): no road grade, the trainer feels like the flat. Never above +3% total in the first 300 s, never below -2%. No haptic. The tracks turn on screen and the tank does not move | |
 | 2 | Sprint at 130% FTP in the hangar | Nothing happens on the trainer, no "Surge to evade" prompt: evade and Overpressure are off in WARMUP phases and the first 300 s | |
 | 3 | Repeat on the Gun, the Lights and Repairs | ERG 50% rising smoothly (125 to 148 W at FTP 250 by 3:00 and on to 162 W at 5:00), never above 65%. No pattern, no haptic. No step, no dip at the hangar's end | |
-| 4 | Repeat on the Loader | SIM flat. The boiler grade rises with pressure to +3% (before your setting) and never above it, even if you sprint; it drops to 0 at once at a stow and stays 0 with the rack full. Pedal a little under 90% FTP: the shell still creeps on, slowly | |
+| 4 | Repeat on the Loader | SIM flat. The boiler grade steps up with pressure in notches of 0.75% to +3% (before your setting) and never above it, even if you sprint; it drops to 0 at once at a stow and stays 0 with the rack full. Pedal a little under 90% FTP: the shell still creeps on, slowly | |
 | 5 | Repeat on the Secondaries | SIM flat, no pattern | |
 | 6 | Move seat in the hangar, ERG to SIM and back, 30 s or more apart | Ramped switches, each within the game's warm-up numbers: grade never above +3%, ERG never above 65% | |
 | 6a | The last 10 s of the hangar on Drive | The ceiling bars go dark, red beacons turn, a soft klaxon sounds three times, the hull comes down and the door opens. The trainer does nothing different: still SIM flat, no jolt when the hull lands | |
@@ -86,9 +86,9 @@ The hangar is 180 s, the roll-out the 120 s after it. The ramp is one: 50% at th
 
 | # | Step | Expected | Result |
 | --- | --- | --- | --- |
-| 18 | Advance on the Loader, ride 90% FTP with the rack not full | SIM flat, mode grade 8% x min(pressure, 1) before your setting. It rises at most 0.5% a step, at most once a second. One shell about every 7 s at 250 W | |
+| 18 | Advance on the Loader, ride 90% FTP with the rack not full | SIM flat, then the boiler in notches: 2% at a quarter of a shell, 4% at half, 6% at three quarters (before your setting: +1, +2, +3% at the default 50%). Each notch should land as one distinct step in your legs, not a slope; a rise never comes sooner than a second after the last. One shell about every 7 s at 250 W, so a notch about every 1.75 s | |
 | 18a | Advance on the Loader, ride 70% FTP (under the band) with the rack not full | The shell still builds, about five times slower than in band (a fifth of your power); the room lamp stays off and the glow, score and band read out of band. The boiler grade follows the pressure as before | |
-| 19 | A shell stows | The grade resets at the stow; with the rack full the grade is 0 and the cadence band 50-120 | |
+| 19 | A shell stows | The grade lets go at once, in the same moment as the stow sound, even if the last notch came a moment before; with the rack full the grade is 0 and the cadence band 50-120. Say whether the release reads as the steam venting | |
 | 20 | Surge in the 5 s "Surge to overpressure" window after a stow (past 5:00, SIM WORK) | Sprinting builds the shell 100 to 150%; the grade holds; a double-damage shell stows at 150% | |
 | 21 | Checkpoints | The trainer is in ERG 50% with no boiler grade | |
 
@@ -108,7 +108,7 @@ The hangar is 180 s, the roll-out the 120 s after it. The ramp is one: 50% at th
 | 26 | A recon car or a tankette bursts from the bushes (crews of 2 or more) | "Ambush: Secondaries". Nothing changes on any trainer | |
 | 27 | Move to the Secondaries | SIM flat. The bow guns fire 6 rounds per pedal revolution (the dial reads 6 x your cadence: 540/min at 90 rpm), a fast rattle that follows your legs. It reads as a machine gun: the muzzles flicker, they do not strobe, and the rattle is not ear-piercing. In band (76-105% FTP) they slew faster and hit more. Once they are on it at 90 rpm, a recon car falls in about 7 s, a tankette or a barricade in about 4 s. Say whether that feels like a weapon worth the seat. With no target the crank clacks twice a revolution, no casings, and it should not read as a typewriter over a long stay. On another seat, a mate's burst is a few rounds over a faint rattle, and your other mates' machines keep going | |
 | 28 | Leave the threat alone | It flees; "It got away"; no score penalty, no effort change | |
-| 29 | Its rounds hit the hull | Chip damage. The trainer changes only if a hit reaches the haptic's `min_damage` (step 39) | |
+| 29 | Its rounds hit the hull | Chip damage, and on a SIM seat a graze (step 39): a short small tap. On an ERG seat nothing | |
 
 ## 7. Repairs
 
@@ -129,17 +129,29 @@ The hangar is 180 s, the roll-out the 120 s after it. The ramp is one: 50% at th
 | 37 | Every SIM -> ERG entry | Grade 0, then ERG at min(your 3 s power, the planned target), then the target itself | |
 | 38 | Every ERG -> SIM entry | ERG target set to min(applied, your 3 s power), then SIM at grade 0, then the stacked grade: no jolt. Log every switch of a full ride: each 30 s or more from the next | |
 
-## 9. Haptics
+## 9. Jolts
+
+A hit comes on at once and lets go at once, sized by what hit the tank (the damage before the difficulty). At the default haptic intensity (70%) a SIM seat feels 0.7 x the grade below and an ERG seat 0.7 x the pull. The trainer is written at most twice a second, so a jolt may start up to half a second after the hit's flash and sound. Log the grade or target around every hit you feel.
+
+| Kind | What hits | SIM seat | ERG seat |
+| --- | --- | --- | --- |
+| Graze | Recon cars, tankettes, light tanks, the Behemoth's secondaries | +3% for 0.5 s | nothing |
+| Hit | Medium tanks | +6% for 0.5 s | +25% FTP for 1 s |
+| Heavy hit | Heavy tanks, destroyers, a light tank's flank shot | +9% for 1 s | +40% FTP for 1.5 s |
+| Boss hit | The Behemoth's main gun | +12% for 1.5 s | +60% FTP for 2 s |
 
 | # | Step | Expected | Result |
 | --- | --- | --- | --- |
-| 39 | Take a hit in a SIM phase past 5:00 | About +2.0% x your intensity setting for 1.5 s on top of the stacked grade, then back | |
-| 40 | A Behemoth main-gun hit | +3.0% x intensity for 2 s to every rider in SIM | |
+| 39 | On Drive in a Stage 1 Advance, take a hit from each kind you meet | Each is a sudden kick at once, held for its length and dropped at once, never a ramp. The four kinds feel clearly different: a graze is a tap, a hit a thump, a heavy hit a shove, the boss hit a wall. Say whether you can tell them apart without looking, and whether any feels too long or too weak | |
+| 39a | The same on the Loader and the Secondaries | The same jolts, on top of the boiler grade or the flat | |
+| 39b | The same on the Gun, the Lights and Repairs | No jolt for a graze. A hit, a heavy hit and the boss hit pull the target up at once by the table's % FTP x intensity (at FTP 250 and 70%: +44, +70, +105 W) and let it go at once. The trainer's own ERG loop takes a moment to bite, so say whether the pull reads as a hit or as mush. The room lamp stays lit through a pull | |
+| 40 | A Behemoth main-gun hit | Every rider feels it at once, the biggest jolt of the ride (the boss fight is SIM flat on Drive, so +8.4% at 70%) | |
 | 41 | An evaded shot | Nothing is felt: the shot missed | |
-| 42 | Two hits within 15 s | Only the first is felt (Tank's own spacing) | |
-| 43 | Hits while in ERG, in the hangar or the roll-out, in the first 300 s, in the cool-down, or under a tow | Nothing is felt, ever | |
-| 44 | Turn haptics off in the lobby and take hits | Nothing is felt | |
-| 45 | The worst stack: Drive on +6% terrain, then a hit | The total never exceeds +16% and your range clamp holds before the haptic | |
+| 42 | Hits in quick succession (a holding action with several guns) | After a jolt ends, nothing as strong or weaker comes for 1 s, so each one lets go before the next; a stronger hit cuts in at once. Say whether a busy fight reads as separate blows or a buzz | |
+| 43 | Hits in the hangar or the roll-out, in a checkpoint, in the cool-down, under a tow, or during a breakdown | Nothing is felt, ever | |
+| 44 | Turn haptics off in the lobby and take hits on a SIM and an ERG seat | Nothing is felt on either | |
+| 45 | Set haptic intensity to 100%, then 30%, and take the same kind of hit | The jolt scales with it: 1.0 x and 0.3 x the table | |
+| 45a | The worst stacks at intensity 100%: Drive on Stage 3's +6% terrain with a heavy hit, and the Loader at 6% boiler with a boss hit | About +12% for 1 s (3% terrain at the default difficulty + 9%) and +15% for 1.5 s (3% + 12%), inside your trainer's own grade range. Say whether that is a jolt you want in a ride or too much | |
 
 ## 10. Difficulty changes no effort number
 
@@ -149,7 +161,7 @@ Ride the same seat and content on Easy and on Hard, and log both. Enemy HP, dama
 | --- | --- | --- | --- |
 | 46 | Each ride's running log, phase by phase | The same phases, modes, planned targets and ranges. The HUD's difficulty tag differs | |
 | 47 | The Gun in a long fight on Hard | The target may sit higher because the fight lasts longer, always inside [55, 100], with the same sub-steps | |
-| 48 | The same hit on each difficulty | The same haptic: the haptic reads the shell's damage before the difficulty | |
+| 48 | The same hit on each difficulty | The same jolt: it reads the shell's damage before the difficulty | |
 
 ## 11. Tank lost
 
@@ -211,7 +223,7 @@ Each item is something a MockTrainer run cannot show. Do them after the rest and
 | # | Step | Expected | Result |
 | --- | --- | --- | --- |
 | 80 | ERG settling with 3.3%/s sub-steps (three sends 1 s apart, every 5 s) at FTP 200 and 300, on the Gun with the bank draining and refilling | The trainer follows without overshoot or hunting; the log settles within a few seconds; decreases immediate. Log the overshoot in watts | |
-| 81 | Write coalescing at 2 control writes a second: Drive on terrain at 2 Hz with a hit haptic; the Loader with the boiler at 1 Hz plus haptics | The applied grade lags the newest by no more than about 1 s, no felt stepping; the grade after a haptic is the held grade again | |
+| 81 | Write coalescing at 2 control writes a second: Drive on terrain at 2 Hz with a jolt; the Loader with the boiler notches plus jolts | The applied grade lags the newest by no more than about 1 s; a 0.5 s jolt is never swallowed (it is felt, then let go); the grade after a jolt is the held grade again | |
 | 82 | A holding action on the Gun straight after a sprint: watch the cadence the trainer reports at the SIM -> ERG boundary | The cadence estimate lags after sprints. Log the first 5 s | |
 | 83 | Mode switches on current firmware: a full ride with many moves | No power spike or lurch at any boundary. Note the firmware | |
 | 84 | **Can you make a shell miss?** The sprint rule on real, noisy, delayed watts, from a 90% FTP ride, per shooter: the telegraph and the flight together are at least 6 s | Count evades tried against made (the results show them), for the light's flank shot, the destroyer, the heavy, and the Behemoth (hold 3 s). Note the reaction time | |

@@ -5,10 +5,9 @@ extends RefCounted
 ##
 ## - ERG phases (and the cool-down): the rider follows `compliance` x the applied target. The
 ##   applied target is what the governor would apply: the plan's value at that moment (ramps
-##   included), replaced by the latest ERG `request` target of the phase, x 0.85 for an unverified
-##   FTP, never below the floor max(30% FTP, 50 W), rising at most 30 W/s, falling at once; on a
-##   SIM -> ERG switch it starts at min(the rider's power, the target). Power settles with a 2 s
-##   first-order lag.
+##   included), replaced by the latest ERG `request` target of the phase, never below 50 W,
+##   applied at once, up or down (GAME_SDK: no slew, no unverified-FTP factor). Power settles
+##   with a 2 s first-order lag.
 ## - SIM phases: the rider rides `compliance` x the centre of the power band the game published
 ##   with ctx.hud.power_band, else exactly 90% FTP (the steam engine's rule), 1 s lag.
 ## - Cadence 90 rpm; P_eff is power x the slot's p_eff_per_w. No rescue, no AFK, always connected.
@@ -16,11 +15,9 @@ extends RefCounted
 ## It reads what the game sent through TankFakes' recording sinks (requests and power bands) and
 ## builds one InputFrame per tick from TankFakes.PhaseClock phases.
 
-const SLEW_W_PER_S := 30.0
 const ERG_TAU_S := 2.0
 const SIM_TAU_S := 1.0
 const CADENCE_RPM := 90.0
-const UNVERIFIED := 0.85
 
 var ctx: GameContext = null
 var clock: TankFakes.PhaseClock = null
@@ -58,7 +55,7 @@ func last_grade(peer: int, reason: String) -> float:
 	return float((_st[peer]["grades"] as Dictionary).get(reason, 0.0))
 
 
-## The rider's applied ERG target as % FTP (0 in SIM), after the unverified factor and the slew.
+## The rider's applied ERG target as % FTP (0 in SIM).
 func applied_pct(peer: int) -> float:
 	var slot := ctx.player(peer)
 	var s: Dictionary = _st[peer]
@@ -97,16 +94,9 @@ func frame(tick: int, intents: Dictionary = {}) -> InputFrame:
 			var pct := (
 				float(s["directed_pct"]) if float(s["directed_pct"]) >= 0.0 else ph.planned_pct
 			)
-			var target := pct / 100.0 * p.ftp * (1.0 if p.ftp_verified else UNVERIFIED)
-			target = maxf(target, maxf(0.3 * p.ftp, 50.0))
-			target = floorf(target)
-			var applied := float(s["applied_w"])
-			if s["mode"] != Wl.ERG:
-				applied = minf(float(s["power"]), target)
-			elif applied < target:
-				applied = minf(target, applied + SLEW_W_PER_S * dt)
-			else:
-				applied = target
+			var target := pct / 100.0 * p.ftp
+			target = maxf(target, 50.0)
+			var applied := floorf(target)
 			s["applied_w"] = applied
 			s["mode"] = Wl.ERG
 			want_w = compliance * applied

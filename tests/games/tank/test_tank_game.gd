@@ -223,7 +223,7 @@ func test_nothing_is_sent_in_the_cooldown() -> void:
 ## Every rider gets the cadence band and its power band in every segment it starts; the power band
 ## is the in-band tempo band only for the diesel in WORK SIM phases and cleared
 ## (0, 0) everywhere else: the warm-up, checkpoints, ERG, the steam engine. At least one each per
-## segment (effort may re-send, for example after a rescue).
+## segment (effort may re-send, for example after a replan).
 func test_bands_at_each_segment_start() -> void:
 	for crew in [1, 3]:
 		var played := _session(crew)

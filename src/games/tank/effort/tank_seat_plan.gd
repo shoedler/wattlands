@@ -30,8 +30,8 @@ extends RefCounted
 ##
 ## The warm-up's edge. The platform's model closes the current phase at the elapsed time it was split
 ## at, one tick before its real end. A rest inside the first 300 s therefore keeps that tick, so a depot
-## split reaches 300 s in the model (and a tick past it in real time), and the next phase's range never
-## counts as inside the warm-up (BRIEF 4.6.8).
+## split reaches 300 s in the model (and a tick past it in real time), and the next segment's harder
+## range never starts inside Tank's 300 s warm-up (its own design: the warm-up stays gentle).
 ##
 ## A bot's seat move never holds a segment (`no_hold`): a split whose rest has a min_s reaching past the
 ## segment's own min_s would keep every human in the phase once the objective is done, so the bot's

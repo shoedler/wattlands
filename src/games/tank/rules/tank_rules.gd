@@ -61,18 +61,18 @@ static func step(state: TankState, inputs: TankInputs, dt: float) -> Array[Dicti
 	TankEnemies.fire(state, aux, dt, events)
 	TankShells.step(state, aux, dt, events)
 	TankHullRules.repair(state, dt, events)
-	TankHullRules.dig(state, inputs, dt)
+	TankHullRules.dig(state, dt)
 	TankSegments.objectives(state, inputs)
 	TankRoam.post(state, aux, events)
 	return events
 
 
 ## The rider's in-band rule (brief 2.3 "In band"), on this tick's input. `station` is the room the
-## rider works (null treated as none: never in band). Never in band on reserve or in rescue. The
+## rider works (null treated as none: never in band). Never in band on reserve. The
 ## rule follows the rider's own phase kind (ADR "Plan shape details"): every WARMUP and RECOVERY
 ## kind (the depot, the drill's skirmish, checkpoints) is cadence >= 60 only, never a power rule.
 static func in_band(state: TankState, r: TankRiderInput, station: TankStationState) -> bool:
-	if station == null or r.on_reserve() or r.rescue or state.content == null:
+	if station == null or r.on_reserve() or state.content == null:
 		return false
 	var c := state.content
 	var seg := state.seg.seg
@@ -85,18 +85,21 @@ static func in_band(state: TankState, r: TankRiderInput, station: TankStationSta
 		return r.cadence_rpm >= c.num("tanks", "in_band.recovery_cadence_rpm", 60.0)
 	# 0.3.1: while the rider's trainer still rides another seat's mode (its switch waits, BRIEF 4.5),
 	# the seat works from the rider's power against its own band: an ERG seat at 95% of its planned
-	# target (the unverified factor included), a SIM seat by the SIM rules below.
+	# target, a SIM seat by the SIM rules below.
 	var seat_mode := TankSeats.seat_mode(state, station.engine)
 	if seat_mode != "" and r.phase_mode != "" and seat_mode != r.phase_mode:
 		if seat_mode == Wl.ERG:
 			var pct := TankSeatPlan.seat_target_pct(c, state.seg.segment_index, station.engine)
-			var want_w := pct / 100.0 * r.ftp * (1.0 if r.ftp_verified else 0.85)
+			var want_w := pct / 100.0 * r.ftp
 			return (
 				want_w > 0.0
 				and r.power_w >= c.num("tanks", "in_band.erg_power_frac", 0.95) * want_w
 				and r.cadence_rpm >= c.num("tanks", "in_band.erg_cadence_rpm", 60.0)
 			)
 	elif r.mode == Wl.ERG:
+		if r.pulled:
+			# A jolt's pull (pattern 7) is a moment, not a target: cadence alone holds the band.
+			return r.cadence_rpm >= c.num("tanks", "in_band.erg_cadence_rpm", 60.0)
 		return (
 			r.applied_target_w > 0.0
 			and r.power_w >= c.num("tanks", "in_band.erg_power_frac", 0.95) * r.applied_target_w
@@ -112,8 +115,8 @@ static func in_band(state: TankState, r: TankRiderInput, station: TankStationSta
 
 
 ## The rider's current effort target in % FTP (TankRiderState.target_pct, v2), the denominator of
-## the HUD's and the view's power ratio: the applied ERG target when the telemetry carries one (the
-## governor's, rescue and the unverified factor included), else the phase's planned ERG target,
+## the HUD's and the view's power ratio: the applied ERG target when the telemetry carries one (a
+## jolt's pull included while it lasts), else the phase's planned ERG target,
 ## else in SIM the seat's band centre (brief 2.3 In band): WARMUP-kind phases tanks.json
 ## power_ratio.warmup_sim_pct; the Loader loading TankConst.STEAM_BUILD_PCT, idle (v3: the rack
 ## full) power_ratio.steam_loaded_pct; Drive, Secondaries and the rest the middle of
@@ -160,7 +163,6 @@ static func _update_riders(state: TankState, inputs: TankInputs, dt: float) -> v
 		r.cadence_rpm = ri.cadence_rpm
 		r.ftp_pct = ri.ftp_pct
 		r.target_pct = target_pct(state, ri, st)
-		r.rescue = ri.rescue
 		r.afk = ri.afk
 		r.connected = ri.connected
 		r.in_band = in_band(state, ri, st)

@@ -539,8 +539,12 @@ test('S4 passes on directives that match brief 2.3 and 2.7', () => {
   const dirs = [
     req(2, 310, { mode: 'ERG', target_pct: 70, reason: 'bank' }),
     req(3, 700, { mode: 'SIM', mode_grade: 6, reason: 'boiler' }),
-    req(1, 400, { mode: 'SIM', haptic: 2.0, duration_s: 1.5, reason: 'hit' }),
-    req(1, 1400, { mode: 'SIM', haptic: 3.0, duration_s: 2.0, reason: 'boss_hit' }),
+    req(1, 400, { mode: 'SIM', haptic: 6.0, duration_s: 0.5, reason: 'hit' }),
+    req(1, 410, { mode: 'SIM', haptic: 3.0, duration_s: 0.5, reason: 'graze' }),
+    req(3, 420, { mode: 'SIM', haptic: 9.0, duration_s: 1.0, reason: 'heavy_hit' }),
+    req(1, 1400, { mode: 'SIM', haptic: 12.0, duration_s: 1.5, reason: 'boss_hit' }),
+    req(2, 400, { haptic_pull: 25.0, duration_s: 1.0, reason: 'hit' }),
+    req(2, 420, { haptic_pull: 40.0, duration_s: 1.5, reason: 'heavy_hit' }),
     { id: 7, peer: 1, t: 320, kind: 'course_grade', requested: { grade_pct: 2 }, accepted: true, applied: null },
     { id: 8, peer: 1, t: 300, kind: 'cadence_band', requested: { lo_rpm: 60, hi_rpm: 120 }, accepted: true, applied: null },
     { id: 9, peer: 1, t: 480, kind: 'end_phase', requested: {}, accepted: true, applied: null },
@@ -555,14 +559,20 @@ test('S4 rejects directives outside brief 2.3 and 2.7', () => {
   assert.match(ids(dirOf([req(1, 400, { mode: 'ERG', target_pct: 80, reason: 'surprise' })])), /matches no pattern/);
   // A SIM-mode directive in an ERG phase: the Gun's gun line (peer 2, ERG with the bank).
   assert.match(ids(dirOf([req(2, 560, { mode: 'SIM', mode_grade: 3, reason: 'boiler' })])), /ERG phase/);
-  assert.match(ids(dirOf([req(2, 560, { mode: 'SIM', haptic: 2.0, duration_s: 1.5, reason: 'hit' })])), /haptic to an ERG rider|SIM-mode\) in an ERG/);
+  assert.match(ids(dirOf([req(2, 560, { mode: 'SIM', haptic: 6.0, duration_s: 0.5, reason: 'hit' })])), /haptic to an ERG rider|SIM-mode\) in an ERG/);
   assert.match(ids(dirOf([req(2, 310, { mode: 'ERG', target_pct: 105, reason: 'bank' })])), /outside range_pct|outside 50-100/);
   assert.match(ids(dirOf([req(2, 310, { mode: 'ERG', target_pct: 60, reason: 'bank' })], 3, {})), /^$/);
   assert.match(ids(dirOf([req(2, 5, { mode: 'ERG', target_pct: 60, reason: 'bank' })])), /without range_pct/);
   assert.match(ids(dirOf([req(3, 700, { mode: 'SIM', mode_grade: 9, reason: 'boiler' })])), /boiler grade 9%/);
   assert.match(ids(dirOf([req(3, 100, { mode: 'SIM', mode_grade: 4, reason: 'boiler' })])), /boiler grade 4% \(max 3%\)|ERG phase/);
   assert.match(ids(dirOf([req(1, 400, { mode: 'SIM', haptic: 2.5, duration_s: 1.5, reason: 'hit' })])), /haptic 2.5/);
-  assert.match(ids(dirOf([req(3, 200, { mode: 'SIM', haptic: 2.0, duration_s: 1.5, reason: 'hit' })])), /haptic in a WARMUP phase/);
+  assert.match(ids(dirOf([req(3, 200, { mode: 'SIM', haptic: 6.0, duration_s: 0.5, reason: 'hit' })])), /haptic in a WARMUP phase/);
+  assert.match(ids(dirOf([req(1, 400, { mode: 'SIM', haptic: 2.0, duration_s: 1.5, reason: 'hit' })])), /haptic 2 for 1.5 s as hit \(wanted 6 for 0.5 s\)/, 'the old capped hit');
+  assert.match(ids(dirOf([req(2, 400, { haptic_pull: 25.0, duration_s: 1.0, reason: 'graze' })])), /matches no pattern/, 'a graze pulls nobody');
+  assert.match(ids(dirOf([req(2, 400, { mode: 'ERG', haptic_pull: 25.0, duration_s: 1.0, reason: 'hit' })])), /matches no pattern/, 'a pull carries no mode');
+  assert.match(ids(dirOf([req(2, 400, { haptic_pull: 30.0, duration_s: 1.0, reason: 'hit' })])), /pull 30% for 1 s as hit \(wanted 25% for 1 s\)/);
+  assert.match(ids(dirOf([req(1, 400, { haptic_pull: 25.0, duration_s: 1.0, reason: 'hit' })])), /pull to a SIM rider/);
+  assert.match(ids(dirOf([req(2, 200, { haptic_pull: 25.0, duration_s: 1.0, reason: 'hit' })])), /pull in a WARMUP phase/);
   assert.match(ids(dirOf([req(1, 1800, { mode: 'ERG', target_pct: 50, reason: 'bank' })])), /cool-down/);
   const unclamped = req(3, 700, { mode: 'SIM', mode_grade: 6, reason: 'boiler' });
   unclamped.applied = null;
@@ -578,6 +588,9 @@ test('S4 holds haptics to SIM riders who opted in', () => {
   assert.match(ids(C.directivesProblems('x', optedOut)), /opted out/);
   optedOut.directives[0].accepted = false;
   assert.deepEqual(C.directivesProblems('x', optedOut).filter((p) => /opted out/.test(p)), []);
+  const pulledOut = makeRun(3, { directives: [req(2, 400, { haptic_pull: 25.0, duration_s: 1.0, reason: 'hit' })] });
+  pulledOut.slots[1].haptics_on = false;
+  assert.match(ids(C.directivesProblems('x', pulledOut)), /pull applied to a rider who opted out/);
 });
 
 test('S4 plan, trace, switch and lap rules', () => {
@@ -588,6 +601,8 @@ test('S4 plan, trace, switch and lap rules', () => {
   assert.deepEqual(C.traceProblems('x', makeRun(3)), []);
   const over = makeRun(3, { extraRows: (row, peer) => (peer === '1' && row.t === 600 && row.mode === 'ERG' ? { ...row, applied_pct: 106 } : row) });
   assert.match(ids(C.traceProblems('x', over)), /applied ERG 106% FTP at 600 s/);
+  const jolted = makeRun(3, { extraRows: (row, peer) => (peer === '2' && row.t === 600 && row.mode === 'ERG' ? { ...row, applied_pct: 140, clamped_by: ['haptic_pull'] } : row) });
+  assert.deepEqual(C.traceProblems('x', jolted), [], 'a pull lifts the target for its moment');
   // No warm-up any more: a haptic in the first 300 s of a SIM phase is the game's to send.
   const early = makeRun(3, { extraRows: (row, peer) => (peer === '1' && row.t === 100 ? { ...row, haptic: 2 } : row) });
   assert.deepEqual(C.traceProblems('x', early), []);
@@ -602,6 +617,12 @@ test('S4 plan, trace, switch and lap rules', () => {
   assert.match(ids(C.traceProblems('x', spike)), /entered ERG at 600 s with 110 W/);
   const fine = makeRun(3, { extraRows: (row, peer) => (peer === '1' && row.phase === 4 && row.t <= 602 ? { ...row, applied_target_w: 100 } : row) });
   assert.deepEqual(C.traceProblems('x', fine), []);
+  // A hit's pull in the first seconds of the entry is a jolt, not the entry level; a spike without it still fails.
+  const jolt = makeRun(3, { extraRows: (row, peer) => (peer === '1' && row.phase === 4 && row.t === 602 ? { ...row, applied_target_w: 135, clamped_by: ['haptic_pull'] } : row) });
+  assert.deepEqual(C.traceProblems('x', jolt), []);
+  assert.equal(C.isPulled({ clamped_by: ['haptic_pull', 'haptic_intensity'] }), true);
+  assert.equal(C.isPulled({ clamped_by: ['trainer_max'] }), false);
+  assert.equal(C.isPulled({}), false);
   // Two switches 20 s apart: an ERG blip inside the SIM Advance (0.3.1: BRIEF 4.5's 30 s).
   assert.equal(C.SWITCH_SPACING_S, 30);
   const quick = makeRun(3, { extraRows: (row, peer) => (peer === '1' && row.t >= 350 && row.t < 370 ? { ...row, mode: 'ERG', applied_target_w: 100 } : row) });
@@ -636,10 +657,12 @@ test('S4 applied values never exceed what was requested', () => {
   assert.equal(run(withApplied({ mode: 'SIM', mode_grade: 6, reason: 'boiler' }, { mode: 'SIM', mode_grade: 6, grade_pct: 3 }, 700, 3)), '');
   assert.match(run(withApplied({ mode: 'SIM', mode_grade: 6, reason: 'boiler' }, { mode: 'SIM', mode_grade: 7.5, grade_pct: 3 }, 700, 3)), /applied mode grade % 7.5 above the requested 6/);
   assert.match(run(withApplied({ mode: 'ERG', target_pct: 70, reason: 'arc' }, { mode: 'ERG', target_pct: 75 }, 310, 4), 4), /applied ERG target % 75 above the requested 70/);
-  assert.equal(run(withApplied({ mode: 'SIM', haptic: 3, duration_s: 2, reason: 'boss_hit' }, { mode: 'SIM', haptic_pct: 2.1, haptic_s: 2 }, 1400, 1)), '');
-  assert.match(run(withApplied({ mode: 'SIM', haptic: 2, duration_s: 1.5, reason: 'hit' }, { mode: 'SIM', haptic_pct: 3.4, haptic_s: 1.5 }, 400, 1)), /applied haptic % 3.4 above the requested 2/);
+  assert.equal(run(withApplied({ mode: 'SIM', haptic: 12, duration_s: 1.5, reason: 'boss_hit' }, { mode: 'SIM', haptic_pct: 8.4, haptic_s: 1.5 }, 1400, 1)), '');
+  assert.match(run(withApplied({ mode: 'SIM', haptic: 6, duration_s: 0.5, reason: 'hit' }, { mode: 'SIM', haptic_pct: 6.4, haptic_s: 0.5 }, 400, 1)), /applied haptic % 6.4 above the requested 6/);
+  assert.equal(run(withApplied({ haptic_pull: 25, duration_s: 1, reason: 'hit' }, { haptic_pull_pct: 17.5, haptic_pull_w: 35 }, 400, 2)), '');
+  assert.match(run(withApplied({ haptic_pull: 25, duration_s: 1, reason: 'hit' }, { haptic_pull_pct: 30, haptic_pull_w: 60 }, 400, 2)), /applied pull % FTP 30 above the requested 25/);
   // A refused request applies nothing and is judged by the refusal check.
-  const refused = withApplied({ mode: 'SIM', haptic: 2, duration_s: 1.5, reason: 'hit' }, { mode: 'SIM', haptic_pct: 9 }, 400, 1);
+  const refused = withApplied({ mode: 'SIM', haptic: 6, duration_s: 0.5, reason: 'hit' }, { mode: 'SIM', haptic_pct: 9 }, 400, 1);
   refused.applied.refused = true;
   assert.equal(run(refused), '');
   assert.match(run(withApplied({ mode: 'SIM', mode_grade: 6, reason: 'boiler' }, undefined, 700, 3)), /no applied values/);
@@ -760,6 +783,9 @@ test('S6 passes with no haptic applied to the opted-out slot and fails with one'
   const applied = makeRun(3, { directives: [req(1, 800, { mode: 'SIM', haptic: 2.0, duration_s: 1.5, reason: 'hit' }, { applied: { clamped_by: [], refused: false, applied: { haptic: 2 } } })] });
   applied.slots[0].haptics_on = false;
   assert.match(ids(C.checkS6({ s6_c3_haptics_off: applied }).details), /applied to peer 1/);
+  const tugged = makeRun(3, { extraRows: (row, peer) => (peer === '1' && row.t === 800 ? { ...row, clamped_by: ['haptic_pull'] } : row) });
+  tugged.slots[0].haptics_on = false;
+  assert.match(ids(C.checkS6({ s6_c3_haptics_off: tugged }).details), /peer 1 had a pull applied at 800/);
   const nobody = makeRun(3);
   assert.match(ids(C.checkS6({ s6_c3_haptics_off: nobody }).details), /0 slots with haptics off/);
   assert.equal(C.checkS6({}).status, 'SKIP');
@@ -850,6 +876,8 @@ test('S9 fails without an evade, or with a Ram event or haptic', () => {
 test('S9 fails when an ERG phase is entered at the sprint power, or a haptic goes to an ERG rider', () => {
   const spike = sprintRun({ rows: (row) => (row.phase === 4 && row.t <= 602 ? { ...row, applied_target_w: 300 } : row) });
   assert.match(ids(C.checkS9({ s9_c1_sprint: spike }).details), /ERG phase 4 at 600 s entered after 300 W with a 300 W target \(planned 100 W\)/);
+  const jolted = sprintRun({ rows: (row) => (row.phase === 4 && row.t === 602 ? { ...row, applied_target_w: 170, clamped_by: ['haptic_pull'] } : row) });
+  assert.doesNotMatch(ids(C.checkS9({ s9_c1_sprint: jolted }).details), /entered after/, 'a pull is not the entry level');
   const erg = [req(1, 620, { mode: "SIM", haptic: 2.0, duration_s: 1.5, reason: "hit" })];
   const r = sprintRun({ directives: erg });
   assert.match(ids(C.checkS9({ s9_c1_sprint: r }).details), /haptic to an ERG rider|SIM-mode\) in an ERG/);

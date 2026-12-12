@@ -36,7 +36,6 @@ func _state(crew: int = 4) -> TankState:
 		r.fallback = false
 		r.afk = false
 		r.connected = true
-		r.rescue = false
 		r.in_band = true
 		TankAux.of(s).seat_since[r.peer] = -1.0e9
 	_targets(s)
@@ -213,19 +212,7 @@ func test_a_human_on_the_secondaries_needs_no_bot_there() -> void:
 			assert_ne(TankBots.seat_wanted(s, r), FEED, "never a human's seat")
 
 
-# --- Row 5: a human in rescue, or overworked on the Gun ---------------------------------------------
-
-
-func test_a_human_in_rescue_gets_help_at_the_loader_or_the_lights() -> void:
-	var s := _state(3)
-	_vacate(s, LOADER)
-	TankStations.fill_rack(s, 2)
-	s.rider(HUMAN).rescue = true
-	assert_almost_eq(_need(s, LOADER), 5.2, 1e-9, "the rack has room: the Loader")
-	TankStations.fill_rack(s, TankConst.RACK_MAX)
-	assert_almost_eq(_need(s, LIGHTS), 5.0, 1e-9, "rack full: the Lights")
-	s.rider(HUMAN).rescue = false
-	assert_lt(_need(s, LIGHTS), 5.0, "out of the rescue: no call")
+# --- Row 5: a human overworked on the Gun ------------------------------------------------------------
 
 
 func test_a_human_overworked_on_the_gun_gets_help_after_15_s() -> void:

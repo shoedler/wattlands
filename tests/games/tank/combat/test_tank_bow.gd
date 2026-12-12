@@ -4,7 +4,7 @@ extends GutTest
 ## front (v4: never a far enemy or the Behemoth); damage per round with the armour factors; power in
 ## band sets the slew speed (a round hits once the guns point at the target); barricades cleared by
 ## rounds; kill credit; an empty
-## seat, a breakdown, a rescue or a rider on reserve silences them. And the main gun's dispersion
+## seat, a breakdown or a rider on reserve silences them. And the main gun's dispersion
 ## by the Lights seat (dark: x2).
 
 const CHECKPOINT := 4
@@ -211,17 +211,13 @@ func test_a_bow_kill_is_credited_by_bow_to_the_secondaries_rider() -> void:
 	assert_eq(rig.state.score.crew_kills, 1)
 
 
-func test_nothing_fires_in_a_breakdown_a_rescue_or_on_reserve() -> void:
+func test_nothing_fires_in_a_breakdown_or_on_reserve() -> void:
 	var rig := _rig(2)
 	_target(rig, TankIds.ENEMY_RECON, 130.0)
 	rig.hull().breakdown = true
 	rig.run(3.0)
 	assert_eq(rig.feed().rounds, 0, "breakdown")
 	rig.hull().breakdown = false
-	rig.rescue[2] = true
-	rig.run(3.0)
-	assert_eq(rig.feed().rounds, 0, "rescue")
-	rig.rescue.erase(2)
 	rig.afk[2] = true
 	rig.run(3.0)
 	assert_eq(rig.feed().rounds, 0, "on reserve")

@@ -36,9 +36,6 @@ TANK_SEAT_LIGHTS,Lights
 TANK_SEAT_SECONDARIES,Secondaries
 TANK_PROMPT_EVADE,Surge to evade
 TANK_PROMPT_OVER,Surge to overpressure
-TANK_TOAST_DYNAMO_STALLED,Dynamo stalled
-TANK_TOAST_ARC_STALLED,Arc generator stalled
-TANK_TOAST_STAGGER,Catch your breath: the tank holds
 TANK_TOAST_REGROUP,Regroup
 TANK_TOAST_BREAKDOWN,Breakdown! Pedal the diesel to repair
 TANK_TOAST_REPAIRED,Repaired: {0} HP

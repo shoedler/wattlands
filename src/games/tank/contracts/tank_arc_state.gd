@@ -5,7 +5,6 @@ extends TankStationState
 ## gun's full range and normal dispersion; an empty Lights seat leaves only the headlight's range,
 ## about 260 rules px, and doubles the dispersion). The director turns `duty` into the ERG target
 ## 65 + 15 x duty % FTP (brief 2.3 pattern 2, in sub-steps); the rules never read that target back.
-## Rescue stalls it: the searchlights dim ("Arc generator stalled").
 ##
 ## v3: `duty` means the searchlight load (0..1), what the rules builder decides loads the lamps
 ## (v2 fed it the bow guns' firing share through note_fire; the bow guns are the Secondaries seat's
@@ -20,8 +19,6 @@ var duty: float = 0.0
 ## [snap] The searchlights are lit (the Lights rider in band, brief 2.4; v3 the turret searchlight
 ## the view draws forward and about 11 degrees down).
 var lit: bool = false
-## [snap] Rescue: searchlights dimmed ("Arc generator stalled").
-var stalled: bool = false
 
 # --- Host-only fire history (never serialized: "_" names are skipped by TankRecord) ---------------
 ## One byte per game tick of the last WINDOW_S seconds (ring indexed by tick mod its size): 1 when

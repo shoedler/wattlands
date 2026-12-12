@@ -318,7 +318,7 @@ func test_a_reconnecting_client_needs_nothing_but_the_latest_snapshot() -> void:
 	host.state.tick += 400
 	host.state.hull.hp = 33.0
 	host.state.enemies.remove_at(0)
-	host.state.riders[1].rescue = true
+	host.state.riders[1].afk = true
 	var again := _wire(host)
 	first.apply_snapshot(again)
 	var restarted := _client(3, 2)
@@ -511,10 +511,6 @@ func test_the_local_glow_follows_local_telemetry_by_the_in_band_rule() -> void:
 	assert_false(client.state.station_of(0).in_band)
 	client.client_predict(0.05, _telemetry(240.0, 90.0, 120.0))
 	assert_false(client.state.rider(1).in_band, "and 120% is above it")
-	var rescued := _telemetry(180.0, 90.0, 90.0)
-	rescued.rescue = true
-	client.client_predict(0.05, rescued)
-	assert_false(client.state.rider(1).in_band, "never in band in a rescue hold")
 	client.client_predict(0.05, null)
 	assert_false(client.state.rider(1).in_band, "no telemetry: nothing moves")
 

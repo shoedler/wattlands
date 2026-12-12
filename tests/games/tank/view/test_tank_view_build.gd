@@ -49,8 +49,9 @@ func test_the_lights_seat_has_its_rider_and_the_searchlights_follow_its_arc() ->
 	arc.lit = false
 	assert_lt(v.searchlight_k(s), 0.5, "out of band they dim")
 	assert_false(v.turret_search_on(s), "and the turret searchlight is off")
-	arc.stalled = true
-	assert_lt(v.searchlight_k(s), 0.2, "a stalled generator nearly kills them")
+	s.hull.breakdown = true
+	assert_lt(v.searchlight_k(s), 0.2, "a breakdown nearly kills them")
+	s.hull.breakdown = false
 	var v3 := U.view_of(self, U.fixture("state", 3))
 	assert_false(v3.turret_search_on(v3.game.state), "the Lights seat empty: the turret one off")
 

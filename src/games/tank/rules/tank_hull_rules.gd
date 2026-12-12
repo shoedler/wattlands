@@ -4,8 +4,8 @@ extends RefCounted
 ## owner: rules). Hull HP (+ a bonus per checkpoint, TankSegments). At 0 HP on Normal and Hard the
 ## tank is lost (TankEncounters.lose: the tow, then the stage restarts). On Easy it breaks down: no
 ## movement or fire and damage is ignored, while the crew's P_eff pays 5 kJ toward the repair
-## (12-30 s); then it runs again on 40 HP. A rider in rescue, AFK or dropped, a won stage and every
-## phase but WORK hold the hull at 1 HP (protected, BRIEF 4.6.3).
+## (12-30 s); then it runs again on 40 HP. A rider AFK or dropped, a won stage and every phase but
+## WORK hold the hull at 1 HP (protected).
 
 
 ## The driver's station: the diesel (the Drive seat; null when the tank has none). v3: an empty
@@ -14,13 +14,13 @@ static func driver(state: TankState) -> TankDieselState:
 	return state.station(TankIds.ENGINE_DIESEL) as TankDieselState
 
 
-## BRIEF 4.6.3 and the won stage: no wipe while a rider is in rescue or AFK or dropped, once the
+## No wipe while a rider is AFK or dropped (the tank never punishes a rider for stopping), once the
 ## objective is done, or outside WORK. On every difficulty.
 static func protected(state: TankState) -> bool:
 	if state.seg.objective_done or state.seg.kind != Wl.WORK:
 		return true
 	for r in state.riders:
-		if r.rescue or r.afk or not r.connected:
+		if r.afk or not r.connected:
 			return true
 	return false
 
@@ -96,16 +96,13 @@ static func repair(state: TankState, dt: float, events: Array[Dictionary]) -> vo
 
 
 ## Dig in (a gun line, v3: the Drive seat in SIM flat): the driver's P_eff in band raises the mud
-## berm by 1 HP per 250 J up to 40 HP; a rescue or an empty Drive seat stops the berm growing.
-static func dig(state: TankState, inputs: TankInputs, dt: float) -> void:
+## berm by 1 HP per 250 J up to 40 HP; an empty Drive seat stops the berm growing.
+static func dig(state: TankState, dt: float) -> void:
 	var hull := state.hull
 	if state.seg.seg != TankIds.SEG_GUN_LINE or hull.out_of_action() or state.all_afk:
 		return
 	var d := driver(state)
 	if d == null or d.slot < 0 or not d.in_band:
-		return
-	var ri := inputs.rider(d.peer)
-	if TankStations.in_rescue(ri):
 		return
 	var c := state.content
 	var max_hp := c.num("tanks", "berm.max_hp", 40.0)

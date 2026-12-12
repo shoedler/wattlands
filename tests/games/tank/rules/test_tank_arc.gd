@@ -1,9 +1,8 @@
 extends GutTest
 ## The arc generator (brief 2.2-2.4; v3: the Lights seat, slot 3's start seat), ERG tempo whose
 ## in-band rule is the dynamo's (power >= 95% of the applied target, cadence >= 60), the
-## searchlights lit while its rider is in band, a rescue stalling it ("Arc generator stalled": the
-## lights dim), the searchlight load (duty: an enemy in range) written each tick, and its plans
-## (brief 2.3 table and BRIEF 4.6).
+## searchlights lit while its rider is in band, the searchlight load (duty: an enemy in range)
+## written each tick, and its plans (brief 2.3 table).
 
 const ADVANCE := 2
 
@@ -48,20 +47,6 @@ func test_in_band_lights_the_searchlights() -> void:
 	assert_false(_arc(rig).lit, "never on reserve")
 
 
-func test_a_rescue_stalls_it_and_its_rider_back_lights_it_again() -> void:
-	var rig := _rig()
-	rig.rescue[4] = true
-	rig.run(0.5)
-	assert_true(_arc(rig).stalled)
-	assert_false(_arc(rig).lit)
-	assert_false(TankGun.searchlights_lit(rig.state), "the lights dim")
-	rig.rescue[4] = false
-	rig.run(0.5)
-	assert_false(_arc(rig).stalled)
-	assert_true(_arc(rig).lit)
-	assert_true(TankGun.searchlights_lit(rig.state))
-
-
 func test_every_tick_writes_the_searchlight_load() -> void:
 	var rig := _rig()
 	rig.state.enemies.clear()
@@ -74,22 +59,20 @@ func test_every_tick_writes_the_searchlight_load() -> void:
 	assert_almost_eq(_arc(rig).duty, 0.2, 0.01, "2 of the last 10 s")
 
 
-func test_the_snapshot_carries_duty_lit_and_stalled() -> void:
+func test_the_snapshot_carries_duty_and_lit() -> void:
 	var rig := _rig()
 	rig.run(0.5)
 	_arc(rig).duty = 0.42
-	_arc(rig).stalled = true
 	var snap := TankSnapshot.encode(rig.state)
 	var client := TankFixtures.state(4)
 	TankSnapshot.apply(client, snap)
 	var arc := client.station(TankIds.ENGINE_ARC) as TankArcState
 	assert_almost_eq(arc.duty, 0.42, 0.001)
 	assert_true(arc.lit)
-	assert_true(arc.stalled)
 
 
 ## Brief 2.3: depot ERG 50 -> 65, stages ERG 65 in 65..80, checkpoints 50; the drill 50 then 55 in
-## 55..65; every bound inside 50..100% (4.6.1), warm-up at most 65% (4.6.8), and the boss's range
+## 55..65; every bound inside 50..100%, warm-up at most 65% (Tank's design), and the boss's range
 ## top far under the 105% cap of a phase over 300 s.
 func test_the_arc_plans_match_the_brief() -> void:
 	var c := TankFixtures.content()

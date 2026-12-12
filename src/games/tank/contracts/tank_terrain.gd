@@ -59,7 +59,7 @@ static func _rise(points: Array, x0: float, x1: float) -> float:
 
 ## The grade the tank rolls on and the director pushes: `grade_at` clamped to the warm-up terrain
 ## range (stations.json terrain.warmup_grade_pct, 0..+2%) in WARMUP kinds and to -3..+6%
-## otherwise (BRIEF 4.6.6, 4.6.8).
+## otherwise: Tank's own terrain design (TankContentSchema), the same hill for the hull and the legs.
 static func for_segment(c: TankContent, segment: int, distance_m: float, warmup: bool) -> float:
 	var pts: Variant = c.segment(segment).get("terrain", [])
 	var g := grade_at(pts if pts is Array else [], distance_m)

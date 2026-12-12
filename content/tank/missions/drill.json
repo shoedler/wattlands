@@ -1,5 +1,5 @@
 {
-	"_doc": "The e2e drill (brief 2.9): 130 s inside the warm-up limits (BRIEF 4.6.8). A 30 s hangar (the hull on its stand, a 20 s drive drill, the door opening in the last 10 s), a fixed 70 s skirmish of WARMUP kind against 2 light tanks and 1 medium, a 30 s checkpoint at 50%. No haptics (every phase lies in the first 300 s); at most one mode switch per rider. Owner: rules. Schema: TankContentSchema.validate_mission.",
+	"_doc": "The e2e drill (brief 2.9): 130 s inside Tank's warm-up limits. A 30 s hangar (the hull on its stand, a 20 s drive drill, the door opening in the last 10 s), a fixed 70 s skirmish of WARMUP kind against 2 light tanks and 1 medium, a 30 s checkpoint at 50%. No jolts (every phase lies in the first 300 s); at most one mode switch per rider. Owner: rules. Schema: TankContentSchema.validate_mission.",
 	"id": "drill",
 	"difficulty_default": "easy",
 	"label": "TANK_CONTENT_DRILL",

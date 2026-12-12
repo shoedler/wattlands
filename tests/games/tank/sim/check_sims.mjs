@@ -896,11 +896,17 @@ function enteredTargetW(r, peer, index) {
   return Math.max((pct / 100) * ftp, FLOOR_W);
 }
 
-/** What one `request` directive is, by brief 2.3 / 2.7: 'bank' | 'arc' | 'repair' | 'boiler' | 'haptic' | '' (unknown; v3 retired the hoist; v4 Repairs is the director's pattern 10). */
+/** True while a jolt's haptic pull lifts the trace row's applied ERG target. */
+export function isPulled(row) {
+  return (row.clamped_by ?? []).includes('haptic_pull');
+}
+
+/** What one `request` directive is, by brief 2.3 / 2.7: 'bank' | 'arc' | 'repair' | 'boiler' | 'haptic' | 'pull' | '' (unknown; v3 retired the hoist; v4 Repairs is the director's pattern 10; a jolt is a haptic to a SIM rider, a pull to an ERG one). */
 export function classify(d) {
   const q = d.requested ?? {};
   const reason = q.reason;
-  if (q.haptic !== undefined) return ['hit', 'boss_hit'].includes(reason) ? 'haptic' : '';
+  if (q.haptic !== undefined) return HAPTICS[reason] ? 'haptic' : '';
+  if (q.haptic_pull !== undefined) return PULLS[reason] && q.mode === undefined ? 'pull' : '';
   if (reason === 'bank' && q.mode === 'ERG' && q.target_pct !== undefined) return 'bank';
   if (reason === 'arc' && q.mode === 'ERG' && q.target_pct !== undefined) return 'arc';
   if (reason === 'repair' && q.mode === 'ERG' && q.target_pct !== undefined) return 'repair';
@@ -908,7 +914,9 @@ export function classify(d) {
   return '';
 }
 
-const HAPTICS = { hit: [2.0, 1.5], boss_hit: [3.0, 2.0] };
+/** The jolts (brief 2.7, stations.json haptics): a SIM rider's [haptic %, s] and an ERG rider's [pull % FTP, s] by kind; a graze pulls nobody. */
+export const HAPTICS = { graze: [3.0, 0.5], hit: [6.0, 0.5], heavy_hit: [9.0, 1.0], boss_hit: [12.0, 1.5] };
+export const PULLS = { hit: [25.0, 1.0], heavy_hit: [40.0, 1.5], boss_hit: [60.0, 2.0] };
 
 /** Problems with one directive entry against brief 2.3 and 2.7 (at most a few per run are reported). */
 export function directiveProblems(name, r, d) {
@@ -942,7 +950,7 @@ export function directiveProblems(name, r, d) {
         probs.push(`${at}: matches no pattern of brief 2.3 or 2.7 ${JSON.stringify(q)}`);
         break;
       }
-      if (num(q.duration_s) !== 0 && kind !== 'haptic') probs.push(`${at}: ${kind} with duration_s ${q.duration_s} (held until superseded)`);
+      if (num(q.duration_s) !== 0 && kind !== 'haptic' && kind !== 'pull') probs.push(`${at}: ${kind} with duration_s ${q.duration_s} (held until superseded)`);
       if (!isObj(d.applied) || !Array.isArray(d.applied.clamped_by)) probs.push(`${at}: no governor record with clamped_by (not clamped)`);
       probs.push(...appliedProblems(at, kind, q, d));
       const warm = isWarmupKind(ph);
@@ -976,8 +984,14 @@ export function directiveProblems(name, r, d) {
         if (ph.mode !== 'SIM') probs.push(`${at}: haptic to an ERG rider`);
         if (warm || ph.kind === 'RECOVERY') probs.push(`${at}: haptic in a ${ph.kind} phase`);
         if (slotOf(r, peer).haptics_on === false && !(d.accepted === false || d.applied?.refused === true)) probs.push(`${at}: haptic applied to a rider who opted out`);
+      } else if (kind === 'pull') {
+        const want = PULLS[q.reason];
+        if (num(q.haptic_pull) !== want[0] || num(q.duration_s) !== want[1]) probs.push(`${at}: pull ${q.haptic_pull}% for ${q.duration_s} s as ${q.reason} (wanted ${want.join('% for ')} s)`);
+        if (ph.mode !== 'ERG') probs.push(`${at}: pull to a SIM rider`);
+        if (ph.kind !== 'WORK') probs.push(`${at}: pull in a ${ph.kind} phase`);
+        if (slotOf(r, peer).haptics_on === false && !(d.accepted === false || d.applied?.refused === true)) probs.push(`${at}: pull applied to a rider who opted out`);
       }
-      if (ph.mode === 'ERG' && kind !== 'bank' && kind !== 'arc') probs.push(`${at}: a ${kind} directive (SIM-mode) in an ERG phase`);
+      if (ph.mode === 'ERG' && kind !== 'bank' && kind !== 'arc' && kind !== 'pull') probs.push(`${at}: a ${kind} directive (SIM-mode) in an ERG phase`);
       break;
     }
     default:
@@ -1003,6 +1017,7 @@ export function appliedProblems(at, kind, q, d) {
   if (kind === 'bank' || kind === 'arc') over('ERG target %', got.target_pct, q.target_pct);
   else if (kind === 'boiler') over('mode grade %', got.mode_grade, q.mode_grade);
   else if (kind === 'haptic') over('haptic %', got.haptic_pct, q.haptic);
+  else if (kind === 'pull') over('pull % FTP', got.haptic_pull_pct, q.haptic_pull);
   return probs;
 }
 
@@ -1032,7 +1047,7 @@ export function planProblems(name, r) {
   return probs;
 }
 
-/** Trace rules: no applied ERG above 100% FTP or below the floor, the grade inside the rider's range before the haptic, no SIM -> ERG entry above the target, no haptic to ERG, switches >= SWITCH_SPACING_S apart. */
+/** Trace rules: no applied ERG above 100% FTP (a jolt's pull, clamped_by haptic_pull, may lift it for its moment) or below the floor, the grade inside the rider's range before the haptic, no SIM -> ERG entry above the target, no haptic to ERG, switches >= SWITCH_SPACING_S apart. */
 export function traceProblems(name, r) {
   const probs = [];
   const add = (m) => {
@@ -1047,7 +1062,8 @@ export function traceProblems(name, r) {
     const switches = [];
     for (const row of rows) {
       const gt = num(row.game_t, num(row.t));
-      if (row.mode === 'ERG' && num(row.applied_pct) > 100 + oneW) add(`${name}: peer ${peer} applied ERG ${fmt(num(row.applied_pct))}% FTP at ${fmt(gt)} s (max 100%)`);
+      const pulled = (row.clamped_by ?? []).includes('haptic_pull');
+      if (row.mode === 'ERG' && !pulled && num(row.applied_pct) > 100 + oneW) add(`${name}: peer ${peer} applied ERG ${fmt(num(row.applied_pct))}% FTP at ${fmt(gt)} s (max 100%)`);
       if (row.mode === 'ERG' && row.applied_target_w !== undefined && num(row.applied_target_w) < FLOOR_W - EPS) add(`${name}: peer ${peer} applied ERG ${fmt(num(row.applied_target_w))} W at ${fmt(gt)} s (below the ${FLOOR_W} W floor)`);
       if (row.mode === 'SIM') {
         // The rider's grade range (+10% by default) clamps the base grade; the haptic adds on top.
@@ -1072,7 +1088,8 @@ export function traceProblems(name, r) {
       if (sw.from !== 'SIM' || sw.to !== 'ERG') continue;
       const span = spansOf(r, peer).find((s) => num(s.index) === sw.phase);
       const bound = enteredTargetW(r, peer, sw.phase) + 1;
-      const first = rows.filter((row) => num(row.phase) === sw.phase && row.mode === 'ERG' && num(row.game_t, num(row.t)) <= num(span?.start, sw.t) + 5);
+      // A jolt's pull in those first seconds is a hit, not the level the trainer entered at.
+      const first = rows.filter((row) => num(row.phase) === sw.phase && row.mode === 'ERG' && num(row.game_t, num(row.t)) <= num(span?.start, sw.t) + 5 && !isPulled(row));
       for (const row of first) {
         if (num(row.applied_target_w) > bound + EPS) {
           add(`${name}: peer ${peer} entered ERG at ${fmt(sw.t)} s with ${row.applied_target_w} W, above the target ${Math.round(bound - 1)} W (or the floor)`);
@@ -1226,7 +1243,7 @@ export function checkS5(reports) {
 // --- S6: haptics off ----------------------------------------------------------------------------------------
 
 export function checkS6(reports) {
-  const title = 'crew 3 with haptics off for slot 0: no haptic applied to that rider';
+  const title = 'crew 3 with haptics off for slot 0: no jolt (haptic or pull) applied to that rider';
   const r = reports.s6_c3_haptics_off;
   if (!r) return skip('S6', title, 'no s6_c3_haptics_off report');
   const n = 's6_c3_haptics_off';
@@ -1236,11 +1253,15 @@ export function checkS6(reports) {
   for (const peer of off) {
     const rows = traceOf(r, peer).filter((row) => num(row.haptic) !== 0);
     if (rows.length) probs.push(`${n}: peer ${peer} had a haptic applied at ${fmt(num(rows[0].game_t))} s (${rows.length} rows)`);
+    const pulled = traceOf(r, peer).filter((row) => (row.clamped_by ?? []).includes('haptic_pull'));
+    if (pulled.length) probs.push(`${n}: peer ${peer} had a pull applied at ${fmt(num(pulled[0].game_t))} s (${pulled.length} rows)`);
     for (const d of r.directives ?? []) {
-      if (String(d.peer) !== peer || d.kind !== 'request' || d.requested?.haptic === undefined) continue;
+      if (String(d.peer) !== peer || d.kind !== 'request') continue;
+      if (d.requested?.haptic === undefined && d.requested?.haptic_pull === undefined) continue;
       const refused = d.accepted === false || d.applied?.refused === true;
-      const applied = num(d.applied?.applied?.haptic) !== 0;
-      if (!refused && applied) probs.push(`${n}: haptic directive ${d.id} applied to peer ${peer}`);
+      const got = d.applied?.applied ?? {};
+      const applied = num(got.haptic) !== 0 || num(got.haptic_pct) !== 0 || num(got.haptic_pull_w) !== 0;
+      if (!refused && applied) probs.push(`${n}: jolt directive ${d.id} applied to peer ${peer}`);
     }
   }
   const others = humanPeers(r).filter((p) => !off.includes(p));
@@ -1317,7 +1338,7 @@ export function checkS9(reports) {
   const entries = all.filter((sw) => sw.trailingW >= (S9_SPRINT_SIM_FTP_PCT / 100) * ftp - EPS);
   for (const sw of all) {
     const bound = enteredTargetW(r, host, sw.phase) + 1;
-    const first = traceOf(r, host).filter((row) => num(row.phase) === sw.phase && row.mode === 'ERG' && num(row.game_t, num(row.t)) <= sw.t + 5);
+    const first = traceOf(r, host).filter((row) => num(row.phase) === sw.phase && row.mode === 'ERG' && num(row.game_t, num(row.t)) <= sw.t + 5 && !isPulled(row));
     const worst = Math.max(0, ...first.map((row) => num(row.applied_target_w)));
     if (worst > bound + EPS) probs.push(`${n}: ERG phase ${sw.phase} at ${fmt(sw.t)} s entered after ${fmt(sw.trailingW)} W with a ${worst} W target (planned ${Math.round(bound - 1)} W)`);
   }

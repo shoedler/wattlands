@@ -2,7 +2,7 @@ class_name TankBots
 extends RefCounted
 ## v4: the bots' seat choices (V1 plan item 8, SPEC_TANK 3.7). Owner: module. Bots fill seats around
 ## the humans and adapt to how those humans are doing: rack low, a bot loads; hull low, a bot repairs;
-## a human on the Gun in band with no light, a bot takes the Lights; a human overworked or in rescue, a
+## a human on the Gun in band with no light, a bot takes the Lights; a human overworked, a
 ## bot carries the seat next to them; a human on reserve, a bot swaps in until they are back.
 ##
 ## They never fight a human: a bot asks only for an empty seat, and a human's move always wins
@@ -63,7 +63,7 @@ static func needs(state: TankState, sit: Dictionary = {}, seg: String = "") -> D
 		_raise(state, out, TankIds.ENGINE_ARC, SCORE_LIGHTS_GUN)
 	if bool(sit.get("near_threat", false)):
 		_raise(state, out, TankIds.ENGINE_FEED, SCORE_SECONDARIES)
-	if _any_human_in_rescue(state) or (gun != null and overworked(state, gun)):
+	if gun != null and overworked(state, gun):
 		if rack < TankConst.RACK_MAX:
 			_raise(state, out, TankIds.ENGINE_STEAM, SCORE_LOADER_HELP)
 		else:
@@ -174,13 +174,6 @@ static func _human_on(state: TankState, engine: String) -> TankRiderState:
 
 static func _no_human_on(state: TankState, engine: String) -> bool:
 	return _human_on(state, engine) == null
-
-
-static func _any_human_in_rescue(state: TankState) -> bool:
-	for r in state.riders:
-		if not r.is_bot and r.rescue:
-			return true
-	return false
 
 
 ## The bot that covers a human on `engine`: not itself covering, off Drive, Gun and Loader or on a seat

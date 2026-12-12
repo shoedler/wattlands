@@ -79,8 +79,6 @@ func test_no_sprint_prompt_outside_work_phases_or_when_the_rider_cannot_act() ->
 	s.rider(diesel_peer).afk = true
 	assert_eq(TankCues.prompt_of(s, s.rider(diesel_peer)), TankCues.PROMPT_NONE, "AFK")
 	s.rider(diesel_peer).afk = false
-	s.rider(diesel_peer).rescue = true
-	assert_eq(TankCues.prompt_of(s, s.rider(diesel_peer)), TankCues.PROMPT_NONE, "in a rescue hold")
 	assert_eq(TankCues.prompt_of(null, null), TankCues.PROMPT_NONE)
 
 
@@ -143,79 +141,6 @@ func test_the_steam_overpressure_prompt() -> void:
 	(s.station(TankIds.ENGINE_STEAM) as TankSteamState).window_s = 5.0
 	cues.on_state(s)
 	assert_eq(_keys(_toasts(ctx)), ["TANK_PROMPT_OVER"])
-
-
-func test_the_dynamo_stalled_toast_goes_to_the_whole_crew_once() -> void:
-	var s := TankFixtures.state(3)
-	_telegraph(s, 0.0)
-	var peers := [
-		_peer_of(s, TankIds.ENGINE_DIESEL),
-		_peer_of(s, TankIds.ENGINE_DYNAMO),
-		_peer_of(s, TankIds.ENGINE_STEAM)
-	]
-	var ctxs: Array[GameContext] = []
-	var cues: Array[TankCues] = []
-	for p: int in peers:
-		var c := _ctx(3, p)
-		ctxs.append(c)
-		cues.append(TankCues.new(c))
-		cues[-1].on_state(s)
-	(s.station(TankIds.ENGINE_DYNAMO) as TankDynamoState).stalled = true
-	for i in 3:
-		cues[i].on_state(s)
-		cues[i].on_state(s)
-		assert_eq(_keys(_toasts(ctxs[i])), ["TANK_TOAST_DYNAMO_STALLED"], "peer %d" % peers[i])
-
-
-func test_a_rescue_hold_staggers_its_own_rider_and_stalls_the_dynamo() -> void:
-	var s := TankFixtures.state(3)
-	_telegraph(s, 0.0)
-	var dyn_peer := _peer_of(s, TankIds.ENGINE_DYNAMO)
-	var diesel_peer := _peer_of(s, TankIds.ENGINE_DIESEL)
-	var ctx := _ctx(3, diesel_peer)
-	var cues := TankCues.new(ctx)
-	cues.on_state(s)
-	s.rider(dyn_peer).rescue = true
-	cues.on_state(s)
-	assert_eq(
-		_keys(_toasts(ctx)), ["TANK_TOAST_DYNAMO_STALLED"], "the crew sees the stall, not a stagger"
-	)
-	s.rider(dyn_peer).rescue = false
-	cues.on_state(s)
-	s.rider(diesel_peer).rescue = true
-	cues.on_state(s)
-	assert_eq(_keys(_toasts(ctx))[-1], "TANK_TOAST_STAGGER", "and its own rescue is a stagger")
-	var dyn_ctx := _ctx(3, dyn_peer)
-	var dyn_cues := TankCues.new(dyn_ctx)
-	s.rider(diesel_peer).rescue = false
-	dyn_cues.on_state(s)
-	s.rider(dyn_peer).rescue = true
-	dyn_cues.on_state(s)
-	assert_eq(
-		_keys(_toasts(dyn_ctx)), ["TANK_TOAST_DYNAMO_STALLED"], "no stagger on top of the stall"
-	)
-
-
-func test_the_arc_stalled_toast_goes_to_the_whole_crew_once() -> void:
-	var s := TankFixtures.state(4)
-	_telegraph(s, 0.0)
-	var arc_peer := _peer_of(s, TankIds.ENGINE_ARC)
-	var ctxs: Array[GameContext] = []
-	var cues: Array[TankCues] = []
-	for r in s.riders:
-		var c := _ctx(4, r.peer)
-		ctxs.append(c)
-		cues.append(TankCues.new(c))
-		cues[-1].on_state(s)
-	s.rider(arc_peer).rescue = true
-	for i in ctxs.size():
-		cues[i].on_state(s)
-		cues[i].on_state(s)
-		assert_eq(_keys(_toasts(ctxs[i])), ["TANK_TOAST_ARC_STALLED"], "slot %d" % i)
-	s.rider(arc_peer).rescue = false
-	(s.station(TankIds.ENGINE_ARC) as TankArcState).stalled = true
-	cues[0].on_state(s)
-	assert_eq(_toasts(ctxs[0]).size(), 1, "still the same stall")
 
 
 func test_regroup_is_said_once_when_the_objective_is_met_before_min_s() -> void:

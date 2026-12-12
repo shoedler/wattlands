@@ -272,8 +272,9 @@ func test_bank_restarts_from_the_held_target_after_a_reserve() -> void:
 
 
 ## The bank restarts from the plan when the returning rider's governor reports no ERG target, and
-## reseeds undoing the 0.85 unverified factor.
-func test_held_pct_falls_back_to_the_plan_and_undoes_the_unverified_factor() -> void:
+## else from the applied target as it is: the governor scales nothing for an unverified FTP, so
+## nothing is undone (an unverified rider's 65% is 65%, not 76%).
+func test_held_pct_falls_back_to_the_plan_and_reads_the_applied_target_as_is() -> void:
 	var h := _h()
 	var ph: PlanPhase = h.plan(2).phase(ADV1)
 	var ri := TankRiderInput.new()
@@ -284,10 +285,9 @@ func test_held_pct_falls_back_to_the_plan_and_undoes_the_unverified_factor() -> 
 	ri.applied_target_w = 130.0  # 65%
 	assert_almost_eq(TankDirector.held_pct(ri, ph, 55.0), 65.0, 1e-9)
 	ri.ftp_verified = false
-	ri.applied_target_w = 0.85 * 130.0
-	assert_almost_eq(TankDirector.held_pct(ri, ph, 55.0), 65.0, 1e-9, "x0.85 undone")
-	ri.applied_target_w = 100.0  # 50% (rescue): clamped into the phase's range
-	assert_almost_eq(TankDirector.held_pct(ri, ph, 55.0), 58.8, 0.1)
+	assert_almost_eq(TankDirector.held_pct(ri, ph, 55.0), 65.0, 1e-9, "unverified: the same 65%")
+	ri.applied_target_w = 100.0  # 50%: clamped into the phase's range
+	assert_almost_eq(TankDirector.held_pct(ri, ph, 55.0), 55.0, 1e-9, "the range's floor")
 	ri.mode = Wl.SIM
 	assert_eq(TankDirector.held_pct(ri, ph, 55.0), 55.0, "not in ERG: the plan")
 
@@ -295,54 +295,56 @@ func test_held_pct_falls_back_to_the_plan_and_undoes_the_unverified_factor() -> 
 # --- Pattern 2: the boiler -----------------------------------------------------------------------
 
 
-## Full pressure in Stage 1's Advance: 0.5% a second up to 8%, then nothing; a latch drops it to 0
-## in one step (at most once per second), the breech cycle holds 0, and it climbs again after.
-func test_boiler_rises_half_a_percent_a_second_and_drops_in_one_step() -> void:
+## The boiler in Stage 1's Advance comes in notches of 2% (8% / 4): a notch reached is sent at once
+## unless the last rise was under a second ago (then it waits for that second), and the stow lets go
+## at once, whatever the interval; the breech cycle holds 0 and the next shell climbs again.
+func test_boiler_steps_up_in_notches_and_lets_go_at_once() -> void:
 	var h := _h()
-	_steam(h).pressure_pct = 100.0
-	h.run_s(ADV1, 20.0)
-	var want: Array = []
-	for k in 16:
-		want.append([k * 20, _grade_dict(0.5 * (k + 1), "boiler")])
-	_assert_rows(h.sent(3, "boiler"), want, "boiler rise")
-	h.clear()
-	h.run(ADV1, 5)
+	_steam(h).pressure_pct = 30.0
+	h.run(ADV1, 5)  # ticks 0..4: 2%
+	_steam(h).pressure_pct = 55.0
+	h.run(ADV1, 55)  # ticks 5..59: 4%, held back to tick 20 by the 1 s interval
+	_steam(h).pressure_pct = 80.0
+	h.run(ADV1, 1)  # tick 60: 6%
 	_steam(h).loaded = true
 	_steam(h).pressure_pct = 0.0
-	h.run_s(ADV1, 3.0)
+	h.run(ADV1, 1)  # tick 61: the stow, one tick after the last rise
+	_assert_rows(
+		h.sent(3, "boiler"),
+		[
+			[0, _grade_dict(2.0, "boiler")],
+			[20, _grade_dict(4.0, "boiler")],
+			[60, _grade_dict(6.0, "boiler")],
+			[61, _grade_dict(0.0, "boiler")]
+		],
+		"notches up, the stow down"
+	)
+	h.clear()
 	_steam(h).loaded = false
 	_steam(h).cycling = true
-	h.run_s(ADV1, 6.0)
-	_assert_rows(h.sent(3, "boiler"), [[405, _grade_dict(0.0, "boiler")]], "the latch drop")
+	_steam(h).pressure_pct = 60.0
+	h.run_s(ADV1, 3.0)
+	assert_eq(h.sent(3, "boiler"), [], "the breech cycle holds 0")
 	_steam(h).cycling = false
-	_steam(h).pressure_pct = 50.0
-	h.clear()
-	h.run_s(ADV1, 10.0)
-	var rows := h.sent(3, "boiler")
-	assert_eq(rows.size(), 8, "0.5 .. 4.0")
-	assert_almost_eq(float(rows[-1][1]["mode_grade"]), 4.0, 1e-9)
+	h.run_s(ADV1, 1.0)
+	_assert_rows(h.sent(3, "boiler"), [[h.tick - 20, _grade_dict(4.0, "boiler")]], "the next shell")
 
 
 ## S1: the boiler sends nothing to a rider on reserve and restarts from 0 when it is back: a
-## restarted client rides mode_grade 0, so the first step is <= 0.5%.
+## restarted client rides mode_grade 0, so the notch the boiler stands at is sent again at once.
 func test_boiler_restarts_from_zero_after_a_reserve() -> void:
 	var h := _h()
-	_steam(h).pressure_pct = 100.0
-	h.run_s(ADV1, 14.0)
-	assert_almost_eq(float(h.sent(3, "boiler")[-1][1]["mode_grade"]), 7.0, 1e-9)
+	_steam(h).pressure_pct = 80.0
+	h.run_s(ADV1, 2.0)
+	_assert_rows(h.sent(3, "boiler"), [[0, _grade_dict(6.0, "boiler")]], "before")
 	h.clear()
 	h.connected[3] = false
 	h.run_s(ADV1, 10.0)
 	assert_eq(h.sent(3, "boiler"), [], "nothing to a dropped steam rider")
 	h.connected[3] = true
+	var back := h.tick
 	h.run_s(ADV1, 5.0)
-	var rows := h.sent(3, "boiler")
-	assert_gt(rows.size(), 3)
-	var prev := 0.0
-	for r: Array in rows:
-		var g := float(r[1]["mode_grade"])
-		assert_lte(g - prev, 0.5 + 1e-9, "rise <= 0.5% from the client's 0")
-		prev = g
+	_assert_rows(h.sent(3, "boiler"), [[back, _grade_dict(6.0, "boiler")]], "back: at once")
 
 
 ## The trickle's share of the pressure never loads the rider: the director's boiler grade follows only what was earned
@@ -354,18 +356,19 @@ func test_the_boiler_grade_ignores_the_below_band_trickle() -> void:
 	h.run_s(ADV1, 10.0)
 	assert_eq(h.sent(3, "boiler"), [], "pressure that is all trickle asks for no grade")
 	_steam(h).pressure_pct = 80.0
-	_steam(h).trickle_pct = 60.0
+	_steam(h).trickle_pct = 40.0
 	h.run_s(ADV1, 20.0)
 	var rows := h.sent(3, "boiler")
 	assert_gt(rows.size(), 0)
 	var top := 0.0
 	for r: Array in rows:
 		top = maxf(top, float(r[1]["mode_grade"]))
-	assert_almost_eq(top, 8.0 * 0.2, 1e-6, "20% earned in band: 1.6%")
+	assert_almost_eq(top, 2.0, 1e-6, "40% earned in band: one notch, 2%")
 
 
-## Every boiler send is >= 1 s after the previous one and rises <= 0.5%, whatever the pressure.
-func test_boiler_spacing_and_rise_limit() -> void:
+## Every boiler rise is >= 1 s after the previous send and lands on a notch, whatever the pressure;
+## a fall may come sooner (the stow lets go at once).
+func test_boiler_spacing_and_notches() -> void:
 	var h := _h()
 	for i in roundi(120.0 / Wl.SIM_DT):
 		var s := _steam(h)
@@ -373,28 +376,51 @@ func test_boiler_spacing_and_rise_limit() -> void:
 		s.loaded = i % 600 > 520
 		h.step(ADV1)
 	var rows := h.sent(3, "boiler")
-	assert_gt(rows.size(), 20)
+	assert_gt(rows.size(), 10)
 	var prev := 0.0
 	var prev_t := -1000
+	var falls := 0
 	for r: Array in rows:
 		var g := float(r[1]["mode_grade"])
 		assert_between(g, 0.0, 8.0)
-		assert_lte(g - prev, 0.5 + 1e-9, "rise <= 0.5% a step")
-		assert_gte(int(r[0]) - prev_t, 20, "<= once per second")
+		assert_almost_eq(fmod(g, 2.0), 0.0, 1e-9, "a notch of 2%")
+		if g > prev:
+			assert_gte(int(r[0]) - prev_t, 20, "a rise <= once per second")
+		else:
+			falls += 1
 		prev = g
 		prev_t = int(r[0])
+	assert_gt(falls, 0, "the stows let go")
 
 
-## The depot (WARMUP): 3% x min(pressure, 1), never above +3% even when pressure overshoots.
+## The depot (WARMUP): 3% x min(pressure, 1) in notches of 0.75%, never above +3% even when
+## pressure overshoots.
+func _boiler(c: TankContent, pressure_pct: float) -> float:
+	return TankDirector.boiler_grade_pct(c, pressure_pct, false, false)
+
+
+## The boiler's notches: a quarter of a shell is the first notch, never a slope between them; a
+## full chamber is the whole grade, and a loaded or cycling breech is 0.
+func test_the_boiler_grade_at_each_notch_edge() -> void:
+	var c := TankFixtures.content("ashfall_road")
+	assert_eq(_boiler(c, 0.0), 0.0)
+	assert_eq(_boiler(c, 24.9), 0.0, "just under the first notch")
+	assert_eq(_boiler(c, 25.0), 2.0)
+	assert_eq(_boiler(c, 49.9), 2.0)
+	assert_eq(_boiler(c, 50.0), 4.0)
+	assert_eq(_boiler(c, 75.0), 6.0)
+	assert_eq(_boiler(c, 99.9), 6.0)
+	assert_eq(_boiler(c, 100.0), 8.0)
+	assert_eq(_boiler(c, 140.0), 8.0, "never past the full grade")
+	assert_eq(TankDirector.boiler_grade_pct(c, 75.0, true, false), 2.25, "the warm-up's 3%")
+	assert_eq(TankDirector.boiler_grade_pct(c, 75.0, false, true), 0.0, "loaded: let go")
+
+
 func test_boiler_in_the_depot_stays_within_3_percent() -> void:
 	var h := _h()
 	_steam(h).pressure_pct = 104.0
 	h.run_s(HANGAR, 15.0)
-	var rows := h.sent(3, "boiler")
-	assert_eq(rows.size(), 6, "0.5 .. 3.0")
-	for r: Array in rows:
-		assert_lte(float(r[1]["mode_grade"]), 3.0)
-	assert_almost_eq(float(rows[-1][1]["mode_grade"]), 3.0, 1e-9)
+	_assert_rows(h.sent(3, "boiler"), [[0, _grade_dict(3.0, "boiler")]], "the warm-up's top")
 	var d := _h(3, "drill")
 	_steam(d).pressure_pct = 50.0
 	d.run_s(1, 10.0)
@@ -518,93 +544,234 @@ func test_power_band_at_each_segment_start() -> void:
 			assert_eq(float(r[3]) > 0.0, tempo, "phase %d peer %d" % [index, r[1]])
 
 
-# --- Pattern 6: haptics (brief 2.7) --------------------------------------------------------------
+# --- Pattern 7: jolts (brief 2.7) ----------------------------------------------------------------
 
 
-## A hit of >= 4 damage (medium and up, stations.json haptics.hit.min_damage): every rider in a SIM
-## phase gets {SIM, 2.0, 1.5 s, "hit"}; the dynamo (ERG) gets none; a light tank's 2.5 is no haptic.
-func test_hit_haptic_reaches_every_sim_rider() -> void:
+func _pull_dict(pull: float, duration: float, reason: String) -> Dictionary:
+	return {"haptic_pull": pull, "duration_s": duration, "reason": reason, "source": "tank"}
+
+
+## The haptic pulls.
+func _pulls(h: H) -> Array:
+	var out: Array = []
+	for r: Array in h.requests:
+		if (r[2] as Dictionary).has("haptic_pull"):
+			out.append(r)
+	return out
+
+
+## A hit is felt by every rider, sized by its damage: a graze (1-2) jolts the SIM riders {SIM, 3%,
+## 0.5 s} and pulls nobody; a shell (3-4) is {SIM, 6%, 0.5 s} and {pull 25% FTP, 1 s} for the ERG
+## dynamo; a heavy shell (5+) is {SIM, 9%, 1 s} and {pull 40%, 1.5 s}. Each is stronger than the one
+## before it, so each cuts in at once; a round with damage 0 (a breakdown, a tow) is no jolt.
+func test_a_hit_jolts_every_rider_sized_by_its_damage() -> void:
 	var h := _h()
 	h.run_s(ADV1, 1.0)
 	h.clear()
-	h.step(ADV1, _ev([_hit(3.0)]))
-	assert_eq(h.requests, [], "below 4 damage")
+	h.step(ADV1, _ev([_hit(0.0)]))
+	assert_eq(h.requests, [], "no damage, no jolt")
+	var t := h.tick
+	h.step(ADV1, _ev([_hit(1.0)]))
 	h.step(ADV1, _ev([_hit(4.0)]))
+	h.step(ADV1, _ev([_hit(12.0)]))
+	for peer: int in [1, 3]:
+		_assert_rows(h.sent(peer, "graze"), [[t, _haptic_dict(3.0, 0.5, "graze")]], "graze")
+		_assert_rows(h.sent(peer, "hit"), [[t + 1, _haptic_dict(6.0, 0.5, "hit")]], "shell")
+		_assert_rows(
+			h.sent(peer, "heavy_hit"), [[t + 2, _haptic_dict(9.0, 1.0, "heavy_hit")]], "heavy"
+		)
+	assert_eq(h.sent(2, "graze"), [], "a graze pulls nobody in ERG")
+	_assert_rows(h.sent(2, "hit"), [[t + 1, _pull_dict(25.0, 1.0, "hit")]], "the dynamo's pull")
+	_assert_rows(
+		h.sent(2, "heavy_hit"), [[t + 2, _pull_dict(40.0, 1.5, "heavy_hit")]], "a heavier pull"
+	)
+
+
+## Several hits in one tick are one jolt per rider, the strongest: a graze, a heavy shell and a
+## shell together send each SIM rider one heavy_hit and the dynamo one pull.
+func test_hits_in_one_tick_are_one_jolt_the_strongest() -> void:
+	var h := _h()
+	h.run_s(ADV1, 1.0)
+	h.clear()
+	h.step(ADV1, _ev([_hit(1.0), _hit(9.0), _hit(4.0)]))
 	var t := h.tick - 1
-	_assert_rows(h.sent(1, "hit"), [[t, _haptic_dict(2.0, 1.5, "hit")]], "diesel")
-	_assert_rows(h.sent(3, "hit"), [[t, _haptic_dict(2.0, 1.5, "hit")]], "steam")
-	assert_eq(h.sent(2, "hit"), [], "the dynamo is in ERG")
+	for peer: int in [1, 3]:
+		var want := [[t, _haptic_dict(9.0, 1.0, "heavy_hit")]]
+		_assert_rows(_jolts_to(_haptics(h), peer), want, "peer %d" % peer)
+	assert_eq(_jolts_to(_haptics(h), 2), [], "the ERG dynamo gets no SIM haptic")
+	var pull := [[t, _pull_dict(40.0, 1.5, "heavy_hit")]]
+	_assert_rows(_jolts_to(_pulls(h), 2), pull, "the dynamo")
+	assert_eq(_jolts_to(_pulls(h), 1), [], "no pull for a SIM rider")
 
 
-## ED-3: the hit haptic's threshold follows the balance retune. Every enemy gun above the light tank
-## (medium, dug-in, heavy, destroyer) must reach `haptics.hit.min_damage` so brief 2.7's "medium and
-## up" still fires, and the light tank's gun and the Behemoth's secondary must stay below it.
-func test_every_non_light_gun_reaches_the_hit_haptic_threshold() -> void:
+## The [tick, dict] rows of `rows` ([tick, peer, dict]) sent to `peer`.
+func _jolts_to(rows: Array, peer: int) -> Array:
+	var out: Array = []
+	for r: Array in rows:
+		if int(r[1]) == peer:
+			out.append([r[0], r[2]])
+	return out
+
+
+## What each gun's shell feels like at every crew size (the event's damage is after the crew's
+## damage scale and rounded, before the difficulty): the light guns, the near threats and the
+## Behemoth's secondaries graze (a tankette's round may be nothing for a small crew), a medium is a
+## hit, a heavy, a destroyer and the light's flank shot are heavy hits, the Behemoth's main gun is
+## its own boss_hit.
+func test_every_gun_jolts_by_what_it_is() -> void:
 	var c := TankFixtures.content("ashfall_road")
-	var min_damage := c.num("stations", "haptics.hit.min_damage", -1.0)
-	assert_gt(min_damage, 0.0, "the threshold is in stations.json")
 	var types: Dictionary = c.value("enemies", "types", {})
-	assert_gte(types.size(), 5, "light, medium, destroyer, dug-in and heavy")
-	for id: String in types:
-		# Events carry the damage rounded to a whole number (TankEvents.hit).
-		var dmg := float(roundi(float((types[id] as Dictionary).get("gun", {}).get("damage", 0.0))))
-		if id == "light" or TankIds.NEAR_KINDS.has(id):
-			assert_lt(
-				dmg,
-				min_damage,
-				"%s: a light tank's shell or a near threat's round is no haptic" % id
-			)
-		else:
-			assert_gte(dmg, min_damage, "%s: a hit by its gun must fire the hit haptic" % id)
-	var sec := float(c.value("enemies", "boss.secondary.damage", 0.0))
-	assert_lt(sec, min_damage, "the Behemoth's secondary is no haptic")
-	var main := float(c.value("enemies", "boss.main.damage", 0.0))
-	assert_gt(main, min_damage, "the main gun has boss_hit anyway")
+	var want := {
+		"light": ["graze"],
+		"recon": ["graze"],
+		"tankette": ["graze", ""],
+		"medium": ["hit"],
+		"heavy": ["heavy_hit"],
+		"destroyer": ["heavy_hit"],
+	}
+	assert_eq(_sorted(types.keys()), _sorted(want.keys()), "every enemy kind is judged")
+	for crew in range(1, TankIds.MAX_CREW + 1):
+		var scale := c.crew_damage_scale(crew)
+		var guns := {}
+		for id: String in types:
+			guns[id] = float((types[id] as Dictionary).get("gun", {}).get("damage", 0.0))
+		guns["flank"] = float(c.value("enemies", "types.light.flank.damage", 0.0))
+		guns["boss_secondary"] = float(c.value("enemies", "boss.secondary.damage", 0.0))
+		want["flank"] = ["heavy_hit"]
+		want["boss_secondary"] = ["graze"]
+		for id: String in guns:
+			var e := _hit(float(guns[id]) * scale)
+			var got := TankDirector.haptic_kind(c, e)
+			assert_has(want[id], got, "crew %d: %s's %d damage is %s" % [crew, id, e["dmg"], got])
+	assert_eq(TankDirector.haptic_kind(c, _boss_hit()), TankDirector.HAPTIC_BOSS_HIT)
 
 
-## A Behemoth main-gun hit is boss_hit {3.0, 2.0 s}, never also the hit haptic; an evaded shot
-## (v2 removed the Ram and its haptic) sends nothing.
+## A Behemoth main-gun hit is boss_hit {SIM 12% for 1.5 s; ERG pull 60% for 2 s}, never also a
+## damage-sized jolt; an evaded shot (v2 removed the Ram and its haptic) sends nothing.
 func test_boss_hit_haptics_and_nothing_for_an_evade() -> void:
 	var h := _h()
 	h.run_s(BOSS, 1.0)
 	h.clear()
 	h.step(BOSS, _ev([_hit(12.0), _boss_hit()]))
 	var t := h.tick - 1
-	_assert_rows(h.sent(1, "boss_hit"), [[t, _haptic_dict(3.0, 2.0, "boss_hit")]], "boss diesel")
-	assert_eq(h.sent(1, "hit"), [])
+	_assert_rows(h.sent(1, "boss_hit"), [[t, _haptic_dict(12.0, 1.5, "boss_hit")]], "boss diesel")
+	assert_eq(h.sent(1, "heavy_hit"), [])
 	# Boss seats (v3, no rotation): peer 1 diesel, peer 2 dynamo (ERG), peer 3 steam.
-	_assert_rows(h.sent(3, "boss_hit"), [[t, _haptic_dict(3.0, 2.0, "boss_hit")]], "boss steam")
+	_assert_rows(h.sent(2, "boss_hit"), [[t, _pull_dict(60.0, 2.0, "boss_hit")]], "boss dynamo")
+	_assert_rows(h.sent(3, "boss_hit"), [[t, _haptic_dict(12.0, 1.5, "boss_hit")]], "boss steam")
 	var r := _h()
 	r.run_s(ADV1, 1.0)
 	r.clear()
 	r.step(ADV1, _ev([TankEvents.evade(9, 3, true, 0)]))
-	assert_eq(_haptics(r), [], "an evaded shot is a miss: no haptic")
+	assert_eq(r.requests, [], "an evaded shot is a miss: no jolt")
 	r.step(ADV1, _ev([TankEvents.evade(9, 3, false), _hit(10.0)]))
 	t = r.tick - 1
-	_assert_rows(r.sent(1, "hit"), [[t, _haptic_dict(2.0, 1.5, "hit")]], "the driver")
-	_assert_rows(r.sent(3, "hit"), [[t, _haptic_dict(2.0, 1.5, "hit")]], "the crew")
+	_assert_rows(r.sent(1, "heavy_hit"), [[t, _haptic_dict(9.0, 1.0, "heavy_hit")]], "the driver")
+	_assert_rows(r.sent(3, "heavy_hit"), [[t, _haptic_dict(9.0, 1.0, "heavy_hit")]], "the crew")
 
 
-## The game drops a haptic that would start within 15 s of the end of the receiver's last one.
-func test_haptic_spacing_of_15_s() -> void:
+## After a jolt ends the receiver gets nothing as strong or weaker for haptics.gap_s (1 s), so each
+## one lets go before the next; a stronger one cuts in at once. Dropped jolts are never queued.
+func test_the_gap_after_a_jolt() -> void:
 	var h := _h()
 	h.run_s(ADV1, 1.0)
 	h.clear()
-	h.step(ADV1, _ev([_hit(10.0)]))  # ends 1.5 s later
-	var t0 := h.tick - 1
-	h.run_s(ADV1, 10.0)
-	h.step(ADV1, _ev([_hit(10.0)]))
-	h.run(ADV1, roundi(16.5 / Wl.SIM_DT) - (h.tick - t0) - 1)
-	h.step(ADV1, _ev([_boss_hit()]))  # 16.45 s after t0: dropped
-	h.step(ADV1, _ev([_hit(10.0)]))  # 16.5 s after t0: sent
-	var rows := h.sent(1, "hit")
-	assert_eq(rows.size(), 2)
-	assert_eq(int(rows[1][0]) - t0, roundi(16.5 / Wl.SIM_DT))
-	assert_eq(h.sent(1, "boss_hit"), [])
+	var t0 := h.tick
+	var at := func(seconds: float, ev: Dictionary) -> void:
+		h.run(ADV1, t0 + roundi(seconds / Wl.SIM_DT) - h.tick)
+		h.step(ADV1, _ev([ev]))
+	h.step(ADV1, _ev([_hit(4.0)]))  # 0 s: a shell, ends at 0.5 s
+	at.call(1.45, _hit(4.0))  # inside 0.5 + 1 s: dropped
+	at.call(1.5, _hit(4.0))  # sent, ends at 2.0 s
+	at.call(1.55, _hit(1.0))  # a graze inside it: dropped
+	at.call(1.6, _hit(9.0))  # a heavy shell cuts in, ends at 2.6 s
+	at.call(2.65, _hit(4.0))  # weaker, before 3.6 s: dropped
+	at.call(3.6, _hit(1.0))  # sent
+	var got: Array = []
+	for r: Array in _haptics(h):
+		if int(r[1]) == 1:
+			got.append([int(r[0]) - t0, str(r[2]["reason"])])
+	assert_eq(got, [[0, "hit"], [30, "hit"], [32, "heavy_hit"], [72, "graze"]])
+	var dyn: Array = []
+	for r: Array in _pulls(h):
+		dyn.append([int(r[0]) - t0, str(r[2]["reason"])])
+	# The dynamo's pulls last longer (1 s, 1.5 s), so its gaps run longer, and a graze pulls nobody.
+	assert_eq(dyn, [[0, "hit"], [32, "heavy_hit"]])
 
 
-## Never in WARMUP kinds, the first 300 s, the cool-down, to an ERG rider, an opted-out rider or
-## one on reserve.
+## jolt_free: free with nothing before, at once for a stronger kind, and for the same or a weaker
+## kind only once the last one has ended and the gap has passed.
+func test_jolt_free_lets_a_stronger_jolt_cut_in_and_holds_the_rest_for_the_gap() -> void:
+	assert_true(TankDirector.jolt_free({}, 0, 0.0, 1.0), "nothing before")
+	var last := {"end": 10.5, "rank": 1}
+	assert_false(TankDirector.jolt_free(last, 1, 10.2, 1.0), "the same kind, still on")
+	assert_false(TankDirector.jolt_free(last, 0, 11.45, 1.0), "a weaker kind inside the gap")
+	assert_true(TankDirector.jolt_free(last, 0, 11.5, 1.0), "the gap has passed")
+	assert_true(TankDirector.jolt_free(last, 2, 10.2, 1.0), "a stronger kind cuts in at once")
+	assert_true(TankDirector.jolt_free(last, 1, 11.5 - 1.0e-7, 1.0), "float noise at the edge")
+
+
+## The shipped table as directives: each kind's haptic and pull, exactly, and no pull for a graze.
+func test_each_jolt_kind_sends_its_table_row() -> void:
+	var c := TankFixtures.content("ashfall_road")
+	var want := {
+		"graze": [3.0, 0.5, 0.0, 0.0],
+		"hit": [6.0, 0.5, 25.0, 1.0],
+		"heavy_hit": [9.0, 1.0, 40.0, 1.5],
+		"boss_hit": [12.0, 1.5, 60.0, 2.0],
+	}
+	assert_eq(TankDirector.HAPTIC_KINDS, ["graze", "hit", "heavy_hit", "boss_hit"])
+	for kind: String in TankDirector.HAPTIC_KINDS:
+		var w: Array = want[kind]
+		assert_eq(
+			TankDirector.haptic_directive(c, kind),
+			_haptic_dict(float(w[0]), float(w[1]), kind),
+			kind + " in SIM"
+		)
+		var pull := TankDirector.pull_directive(c, kind)
+		if float(w[2]) == 0.0:
+			assert_eq(pull, {}, kind + ": no pull")
+		else:
+			assert_eq(pull, _pull_dict(float(w[2]), float(w[3]), kind), kind + " in ERG")
+
+
+## pull_allowed: an ERG WORK phase of the rider's plan with the trainer in ERG, past the first
+## 300 s, haptics on and the rider present; anything else is no pull.
+func test_a_pull_needs_an_erg_work_phase_a_present_rider_and_haptics_on() -> void:
+	var ph := PlanPhase.new()
+	ph.mode = Wl.ERG
+	var ri := TankRiderInput.new()
+	ri.mode = Wl.ERG
+	ri.phase_mode = Wl.ERG
+	ri.phase_kind = Wl.WORK
+	ri.plan_elapsed_s = 400.0
+	assert_true(TankDirector.pull_allowed(ri, ph, true), "the Gun in an Advance")
+	assert_false(TankDirector.pull_allowed(ri, ph, false), "opted out")
+	assert_false(TankDirector.pull_allowed(ri, null, true), "no phase")
+	ri.plan_elapsed_s = 200.0
+	assert_true(TankDirector.pull_allowed(ri, ph, true), "a plan with a warm-up: no 300 s clock")
+	assert_false(TankDirector.pull_allowed(ri, ph, true, false), "no warm-up: the first 300 s")
+	ri.plan_elapsed_s = 400.0
+	assert_true(TankDirector.pull_allowed(ri, ph, true, false), "no warm-up, past 300 s")
+	for kind: String in [Wl.WARMUP, Wl.RECOVERY, Wl.COOLDOWN]:
+		ri.phase_kind = kind
+		assert_false(TankDirector.pull_allowed(ri, ph, true), kind)
+	ri.phase_kind = Wl.WORK
+	ri.mode = Wl.SIM
+	assert_false(TankDirector.pull_allowed(ri, ph, true), "the trainer still in SIM")
+	ri.mode = Wl.ERG
+	ri.afk = true
+	assert_false(TankDirector.pull_allowed(ri, ph, true), "on reserve")
+	ri.afk = false
+	ph.mode = Wl.SIM
+	ri.phase_mode = Wl.SIM
+	ri.mode = Wl.SIM
+	assert_false(TankDirector.pull_allowed(ri, ph, true), "a SIM phase gets the haptic instead")
+	assert_true(TankDirector.haptic_allowed(ri, ph, true))
+
+
+## Never in WARMUP kinds (a plan without one: the first 300 s), the cool-down, to an ERG rider, an
+## opted-out rider or one on reserve.
 ## A haptic landing as max_s ends the phase would still pull in the next one, the cool-down at worst.
 func test_no_haptic_can_outlast_a_phase_max_s_is_ending() -> void:
 	var ri := TankRiderInput.new()
@@ -621,6 +788,37 @@ func test_no_haptic_can_outlast_a_phase_max_s_is_ending() -> void:
 	assert_false(TankDirector.haptic_outlasts_phase(ri, null, 2.0))
 
 
+## Tank's warm-up is its WARMUP phases. Every plan it builds has them, splits included; only a
+## plan without one falls back on the rider's first 300 s, for haptics as for pulls.
+func test_the_warm_up_phases_hold_the_jolts_and_the_300_s_clock_only_without_them() -> void:
+	var h := _h()
+	for peer: int in h.plans:
+		assert_true(TankDirector.plan_has_warmup(h.plans[peer]), "peer %d" % peer)
+	assert_false(TankDirector.plan_has_warmup(null))
+	var bare := EffortPlan.new()
+	var work := PlanPhase.new()
+	work.kind = Wl.WORK
+	bare.phases.append(work)
+	assert_false(TankDirector.plan_has_warmup(bare), "WORK only")
+	var ri := TankRiderInput.new()
+	ri.phase_kind = Wl.WARMUP
+	ri.plan_elapsed_s = 400.0
+	assert_false(TankDirector.past_warmup(ri, true), "a WARMUP phase, however late")
+	ri.phase_kind = Wl.WORK
+	ri.plan_elapsed_s = 10.0
+	assert_true(TankDirector.past_warmup(ri, true), "after the warm-up phases")
+	assert_false(TankDirector.past_warmup(ri, false), "no warm-up phase: the first 300 s")
+	ri.plan_elapsed_s = 300.0
+	assert_true(TankDirector.past_warmup(ri, false))
+	var ph := PlanPhase.new()
+	ph.mode = Wl.SIM
+	ri.mode = Wl.SIM
+	ri.phase_mode = Wl.SIM
+	ri.plan_elapsed_s = 10.0
+	assert_true(TankDirector.haptic_allowed(ri, ph, true))
+	assert_false(TankDirector.haptic_allowed(ri, ph, true, false))
+
+
 func test_haptic_gates() -> void:
 	var events := _ev([_hit(20.0), TankEvents.evade(5, 3, true, 0)])
 	var h := _h()
@@ -628,19 +826,13 @@ func test_haptic_gates() -> void:
 	h.run_s(HANGAR, 1.0)
 	h.step(HANGAR, events)
 	assert_eq(_haptics(h), [], "WARMUP kind, even past 300 s")
+	assert_eq(_pulls(h), [], "no pull in a WARMUP kind")
 	var w := _h()
 	w.plan_start_s = 120.0
 	w.run_s(ADV1, 1.0)
 	w.step(ADV1, events)
-	assert_eq(_haptics(w), [], "the first 300 s")
-	var w2 := _h()
-	w2.plan_start_s = 299.0
-	w2.run_s(ADV1, 0.9)
-	w2.step(ADV1, events)  # plan_elapsed 299.9
-	w2.step(ADV1, events)  # plan_elapsed 299.95
-	assert_eq(_haptics(w2), [], "before 300 s")
-	w2.step(ADV1, events)  # plan_elapsed 300.0
-	assert_eq(_haptics(w2).size(), 2, "from 300 s on: the hit for the driver and the loader")
+	assert_eq(_haptics(w).size(), 2, "past the warm-up phases: the driver and the loader")
+	assert_eq(_pulls(w).size(), 1, "and the Gun's dynamo, however early on the plan clock")
 	var b := _h(1)
 	b.run_s(GUN1, 1.0)
 	b.step(GUN1, events)
@@ -649,22 +841,36 @@ func test_haptic_gates() -> void:
 	)
 	var e := _h()
 	e.applied_mode[1] = Wl.ERG
+	e.applied_mode[2] = Wl.SIM
 	e.ctx.players[2].haptics_on = false
 	e.run_s(ADV1, 1.0)
 	e.step(ADV1, events)
 	assert_eq(_haptics(e), [], "applied ERG (peer 1), opted out (peer 3)")
+	assert_eq(_pulls(e), [], "a dynamo still in its ramp from SIM (peer 2)")
+	var o := _h()
+	o.ctx.players[1].haptics_on = false
+	o.run_s(ADV1, 1.0)
+	o.step(ADV1, events)
+	assert_eq(_pulls(o), [], "an opted-out dynamo gets no pull")
+	var cp := _h()
+	cp.run_s(CP1, 1.0)
+	cp.step(CP1, events)
+	assert_eq(cp.requests, [], "a checkpoint (RECOVERY, ERG 50%) is a breather: no jolt")
 	var a := _h()
 	a.afk[1] = true
+	a.afk[2] = true
 	a.afk[3] = true
 	a.run_s(ADV1, 1.0)
 	a.step(ADV1, events)
 	assert_eq(_haptics(a), [], "on reserve")
+	assert_eq(_pulls(a), [], "no pull on reserve")
 	var d := _h(3, "drill")
 	d.plan_start_s = 400.0
 	for i in 3:
 		d.run_s(i, 1.0)
 		d.step(i, events)
 	assert_eq(_haptics(d), [], "the drill: no haptics")
+	assert_eq(_pulls(d), [], "the drill: no pulls")
 
 
 # --- Pattern 7 and the cool-down -----------------------------------------------------------------
@@ -820,10 +1026,10 @@ func test_nothing_is_sent_in_the_cooldown() -> void:
 
 ## Every crew x content through every phase with every pattern busy (a draining and
 ## refilling bank, an arc load swinging between 0 and 1, full pressure with latches, rolling
-## terrain, hits and boss hits every few seconds): every request matches its
+## terrain, hits of every size and boss hits every few seconds): every request matches its
 ## pattern, nothing SIM-only reaches an ERG phase, every ERG target is 50-100% inside the phase's
-## range, haptics only past 300 s in WORK SIM phases and >= 15 s apart, terrain only in
-## grade_source "game" phases.
+## range, jolts only past the warm-up phases (300 s nominal) in WORK phases (SIM ones as haptics,
+## ERG ones as pulls) and never inside the gap of an equal or stronger one, terrain only in grade_source "game" phases.
 func test_every_directive_in_every_phase_matches_its_pattern() -> void:
 	for mission: String in ["ashfall_road", "drill"]:
 		for crew in [1, 2, 3, 4]:
@@ -851,10 +1057,10 @@ func _sweep(h: H) -> void:
 				steam.loaded = fmod(t, 12.0) > 9.0
 			h.state.hull.distance_m = t * 8.0
 			var ev: Array[Dictionary] = []
-			# A hit at 0 s, a boss hit at 17 s and an evaded shot at 34 s: each haptic lands just
-			# past the 15 s spacing of the one before; the hits every 5 s in between are dropped.
-			if i == 0 or i % 100 == 50:
-				ev.append(_hit(9.0))
+			# Hits of every size every 1.5 s, a boss hit at 17 s and an evaded shot at 34 s: some
+			# land, some fall inside the gap of the one before.
+			if i % 30 == 0:
+				ev.append(_hit([1.0, 4.0, 9.0][(i / 30) % 3]))
 			if i == 340:
 				ev.append(_boss_hit())
 			if i == 680:
@@ -866,11 +1072,13 @@ func _check_sweep(h: H, at: String) -> void:
 	var keys := {
 		"bank": ["mode", "target_pct", "duration_s", "reason", "source"],
 		"boiler": ["mode", "mode_grade", "duration_s", "reason", "source"],
+		"graze": ["mode", "haptic", "duration_s", "reason", "source"],
 		"hit": ["mode", "haptic", "duration_s", "reason", "source"],
+		"heavy_hit": ["mode", "haptic", "duration_s", "reason", "source"],
 		"boss_hit": ["mode", "haptic", "duration_s", "reason", "source"],
 		"arc": ["mode", "target_pct", "duration_s", "reason", "source"],
 	}
-	var haptic_end := {}
+	var jolts := {}
 	var reasons := {}
 	for r: Array in h.requests:
 		var peer := int(r[1])
@@ -887,6 +1095,8 @@ func _check_sweep(h: H, at: String) -> void:
 		assert_has(keys, reason, where)
 		assert_eq(str(d.get("source")), "tank", where)
 		var want_keys: Array = keys.get(reason, [])
+		if d.has("haptic_pull"):
+			want_keys = ["haptic_pull", "duration_s", "reason", "source"]
 		var got_keys := d.keys()
 		got_keys.sort()
 		want_keys = want_keys.duplicate()
@@ -894,7 +1104,7 @@ func _check_sweep(h: H, at: String) -> void:
 		assert_eq(got_keys, want_keys, where)
 		if d.has("mode_grade") or d.has("haptic"):
 			assert_eq(ph.mode, Wl.SIM, where + ": SIM-only directive in an ERG phase")
-		if reason != "bank" and reason != "arc":
+		if reason != "bank" and reason != "arc" and not d.has("haptic_pull"):
 			assert_eq(str(d["mode"]), Wl.SIM, where + ": mode ERG belongs to the bank and arc only")
 		if d.has("target_pct"):
 			assert_eq(str(d["mode"]), Wl.ERG, where + ": bank and arc say mode ERG (brief 2.3)")
@@ -911,14 +1121,19 @@ func _check_sweep(h: H, at: String) -> void:
 			assert_eq(str(ph.meta["engine"]), "steam", where)
 			var top := 3.0 if ph.kind == Wl.WARMUP else 8.0
 			assert_between(float(d["mode_grade"]), 0.0, top, where)
-		if d.has("haptic"):
+		if d.has("haptic") or d.has("haptic_pull"):
 			assert_eq(ph.kind, Wl.WORK, where)
-			assert_lte(float(d["haptic"]), 3.0, where)
-			assert_lte(float(d["duration_s"]), 8.0, where)
+			assert_eq(ph.mode, Wl.SIM if d.has("haptic") else Wl.ERG, where + ": by the mode")
+			var want := TankDirector.haptic_directive(h.content, reason)
+			if d.has("haptic_pull"):
+				want = TankDirector.pull_directive(h.content, reason)
+			_assert_rows([[0, d]], [[0, want]], where + ": as the table says")
 			var t := float(r[0]) * Wl.SIM_DT
-			assert_gte(h.nominal_start(index), 300.0, where + ": the first 300 s")
-			assert_gte(t, float(haptic_end.get(peer, -INF)) + 15.0 - 1e-6, where + ": 15 s")
-			haptic_end[peer] = t + float(d["duration_s"])
+			assert_gte(h.nominal_start(index), 300.0, where + ": past the warm-up phases")
+			var rank := TankDirector.HAPTIC_KINDS.find(reason)
+			var gap := h.content.num("stations", "haptics.gap_s", 1.0)
+			assert_true(TankDirector.jolt_free(jolts.get(peer, {}), rank, t, gap), where + ": gap")
+			jolts[peer] = {"end": t + float(d["duration_s"]), "rank": rank}
 	for g: Array in h.grades:
 		var peer := int(g[1])
 		var index := int(g[3])
@@ -934,7 +1149,7 @@ func _check_sweep(h: H, at: String) -> void:
 		assert_lt(int(b[4]), h.plan(int(b[1])).size(), at + ": no band in the cool-down")
 		assert_has([[60.0, 120.0], [50.0, 120.0]], [b[2], b[3]], at)
 	if str(h.ctx.content_id) == "ashfall_road":
-		for reason: String in ["boiler", "hit", "boss_hit"]:
+		for reason: String in ["boiler", "graze", "hit", "heavy_hit", "boss_hit"]:
 			if reason != "boiler" or h.ctx.players.size() >= 3:
 				assert_true(reasons.has(reason), "%s: the sweep exercised %s" % [at, reason])
 		if h.ctx.players.size() >= 2:
