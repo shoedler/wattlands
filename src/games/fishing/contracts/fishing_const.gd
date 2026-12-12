@@ -109,22 +109,46 @@ const PROP_REST_M := 0.35
 const PROP_MIN_M := 0.2
 ## The line tension a hooked fish can reach (N): FishingBoat tows the boat with it.
 const TOW_MAX_N := 500.0
-## Big-fish surges: a run by a fish of SURGE_KG or more requests an ERG haptic_pull of
-## SURGE_PULL_PCT % FTP for SURGE_S (the governor bounds and spaces it); F_SURGE shows it.
-const SURGE_KG := 30.0
-const SURGE_PULL_PCT := 50.0
+## Surges: every run or jump snaps the line taut for SURGE_S (F_SURGE: the rod jerks).
 const SURGE_S := 2.0
-const SURGE_GAP_S := 15.0  ## at most one surge per 15 s (the governor's haptic spacing)
+
+# --- Feel: the strike and the run (haptics on the trainer) ------------------------------------
+## Both scale with the fish's size, clamp(sqrt(kg / SIZE_REF_KG), SIZE_MIN, 1): a 1 kg mackerel
+## is 0.15, a 13 kg mahi 0.25, a 60 kg tuna 0.55, a 200 kg grouper or marlin 1. The rider's
+## governor multiplies every haptic by the rider's haptic intensity; opted-out riders get none.
+const SIZE_REF_KG := 200.0
+const SIZE_MIN := 0.15
+## The strike: when the fish takes the lure, one short hard hit that lets go at once. In a SIM
+## wait (Free Roam) a haptic grade, in an ERG Troll (workouts) a haptic pull; the phase ends when
+## the hit is over, so the fight starts after it. ERG holds it STRIKE_ERG_EXTRA_S longer, since
+## the trainer's power loop needs that long to bite.
+const STRIKE_GRADE_MIN_PCT := 6.0
+const STRIKE_GRADE_MAX_PCT := 14.0
+const STRIKE_PULL_MIN_PCT := 60.0
+const STRIKE_PULL_MAX_PCT := 120.0
+const STRIKE_MIN_S := 1.0
+const STRIKE_MAX_S := 1.5
+const STRIKE_ERG_EXTRA_S := 0.5
+## The run: the fish takes line. One ERG request steps the target to the run's peak and adds a
+## haptic pull for the run's whole length, both on at once and both off at once at its end. The
+## run lasts seconds where a strike lasts one, so the two never feel alike.
+const RUN_PULL_MIN_PCT := 20.0
+const RUN_PULL_MAX_PCT := 50.0
+## A run is a surge, not an interval: species.json keeps every run at most this long.
+const RUN_MAX_S := 30.0
 
 # --- Trainer load while driving (SIM, grade_source "game") ------------------------------------
 const GRADE_BASE_PCT := 0.5  ## water drag: 0.5 % + 2 x (v / V_FTP)^2, at most 3 %
 const GRADE_PER_VN2 := 2.0
-const GRADE_MAX_PCT := 3.0  ## sized to the old warm-up range (-2 .. +3 %); the game's own cap
+## The game's own cap: the water stays a light load, so the boat's speed reads as the rider's
+## power and not as a climb.
+const GRADE_MAX_PCT := 3.0
 const GRADE_STEP_PCT := 0.1  ## a new grade goes out when it moved this much
 const GRADE_EVERY_TICKS := 10  ## and at most twice a second
 
 # --- Free Roam session ---------------------------------------------------------------------
-const WARMUP_S := 300.0  ## the fixed drive-out phase: no ERG, no bites (BRIEF 4.6.8)
+## The fixed drive-out phase: SIM, no bites, no fights. The game's own warm-up, kept as play.
+const WARMUP_S := 300.0
 const ROAM_MIN_S := 5.0  ## a Roam phase's min_s (bites wait for it)
 const OVERTIME_S := 300.0  ## a fight on at time-up may run 5 more minutes
 const ROAM_MARGIN_S := 60.0  ## a Roam phase's max_s outlasts the session by this much
@@ -163,21 +187,20 @@ const GAFF_S := 15.0
 const SLOT_GAP_S := 30.0  ## each fight slot costs T_nom + 30 s of the fight budget
 const LAST_CALL_OVERRUN_S := 300.0  ## a workout fight must end <= 5 min after fishing ends
 const JUMP_SPACING_S := 115.0  ## jumps = min(rolled, floor(T_nom / 115 s))
-const SELF_CAP_PCT := 110.0  ## nothing above 110 %, ever
-const LONG_PHASE_CAP_PCT := 105.0  ## the old BRIEF 4.6.1 cap for phases longer than LONG_PHASE_S
-## The old BRIEF 4.6.1 limits the fights were sized to (the governor no longer enforces them; the
-## game keeps them as its own design until its feedback is redesigned).
-const LONG_PHASE_S := 300.0  ## a phase longer than this (open-ended: max_s) keeps <= 105 %
-const LIMIT_105_S := 300.0  ## at most this long above 105 % in a plan
+## The game's own effort design: no ERG target above 110 % (the haptic pulls ride on top).
+const SELF_CAP_PCT := 110.0
+## The game's own design: a fight that may run past 5 minutes is a grind, so its targets and
+## peaks stay at or below 105 % (only the shorter giants and the oarfish's runs go above).
+const LONG_PHASE_S := 300.0
+const LONG_PHASE_CAP_PCT := 105.0
 
 # --- Pull scheduler -------------------------------------------------------------------------
 const PULL_CHANGE_MIN_S := 8.0
 const PULL_CHANGE_MAX_S := 16.0
+## A pull change glides over six steps (the fish's mood drifting), so only strikes and runs
+## come at once.
 const RAMP_STEPS := 6
 const RAMP_STEP_S := 0.5  ## BRIEF 4.5: at most 2 writes a second
-const RAMP_MAX_W_PER_S := 25.0  ## under the governor's 30 W/s slew
-const RUN_MAX_ABOVE_105_S := 30.0
-const FIGHT_MAX_ABOVE_105_S := 90.0
 const PULL_RESUME_AFTER_STAGGER_S := 10.0
 
 # --- Cadence and bands ----------------------------------------------------------------------
@@ -187,7 +210,8 @@ const LURE_HALF := 8.0  ## lure band: preferred + species offset +- 8
 const BAND_WIDTH := 16.0
 const BAND_WIDTH_RELAXED := 22.0
 const BAND_LOW_HALF := 8.0  ## low edge = max(65, center - 8); high = low + width
-const BAND_LOW_MIN := 65.0  ## above BRIEF 4.6.3's 45 rpm rescue trigger
+## The game's own floor: a fight's ERG load at under 65 rpm is a grind, not a reel.
+const BAND_LOW_MIN := 65.0
 const BAND_STAMINA_RPM := 10.0  ## center - 10 x (1 - S)
 const BAND_SLIDE_RPM_S := 3.0
 
@@ -222,18 +246,20 @@ const TIRE_MAX_RATIO := 1.2  ## dS/dt = -min(1.2, P / applied target) / T_nom in
 const RECOVER_RATE := 0.25  ## +0.25 / T_nom out of band
 const REPLACEMENT_DELAY_S := 5.0
 const REPLACEMENT_KG := 0.75
-const STAGGER_RESUME_S := 10.0  ## play resumes 10 s after rescue, AFK or pause ends
+const STAGGER_RESUME_S := 10.0  ## play resumes 10 s after AFK or pause ends
 const SWIM_OUT_MPS := 1.0
 const ABOARD_MPS := 2.0  ## in the Landing the fish comes aboard at this speed
 
 # --- Landing -------------------------------------------------------------------------------
 const GAFF_CP_FRAC := 0.4  ## fill = integral max(0, P - CP) dt / (0.4 x CP x 15 s)
 const SPRINT_FTP_FRAC := 1.2  ## counted only while P >= 1.2 x FTP (BRIEF 3.5)
-const HAPTIC_PCT := 3.0
+## The fish's last lunge at the gaff: a SIM haptic grade from 3 % (small) to 7 % (size 1) for
+## 5 s, 3-6 s into the Landing.
+const HAPTIC_MIN_PCT := 3.0
+const HAPTIC_MAX_PCT := 7.0
 const HAPTIC_S := 5.0
 const HAPTIC_AT_MIN_S := 3.0
 const HAPTIC_AT_MAX_S := 6.0
-const HAPTIC_PLAN_MIN_S := 300.0  ## never in the first 300 s of the plan
 
 # --- Points, grades, XP ---------------------------------------------------------------------
 const POINTS_BASE := 15.0  ## points = round(15 + 12 x kg^0.55) x grade x hookup
@@ -269,6 +295,11 @@ const PANIC_Y := 316
 
 static func species_index(id: String) -> int:
 	return SPECIES.find(id)
+
+
+## A fish's size 0.15..1 for the line and the feel: clamp(sqrt(kg / 200), 0.15, 1).
+static func fish_size(kg: float) -> float:
+	return clampf(sqrt(maxf(kg, 0.0) / SIZE_REF_KG), SIZE_MIN, 1.0)
 
 
 ## Hookup multiplier for `count` overlapping fights (the fish's own included).

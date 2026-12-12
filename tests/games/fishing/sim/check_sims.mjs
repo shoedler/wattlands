@@ -22,13 +22,15 @@
 // FIT (--fit): tools/fit_check on every FIT with each rider's expected laps.
 //
 // Every run (ALL): completed; no plan warnings; every directive accepted; each request is a
-// Fishing ERG pull/run/jump inside its phase's range_pct (or the Landing's haptic, or a surge's
-// +50 % FTP 2 s haptic pull) and is applied clamped only by the allowed rules (never the trainer
-// maximum); a surge's pull is applied as asked (<= 3 s, <= +50 % FTP) or dropped only for haptics
-// off or an unsafe rider, and the matrix applies at least one when it sends any; every trace row
-// likewise (haptic_pull noted); every course grade 0..3 % and only in a Free Roam SIM game phase;
-// every ERG phase of the final plans keeps the game's own design (longer than 300 s: <= 105 %,
-// none above 110 %); events valid; snapshots <= 2 KB; one FIT per human slot.
+// Fishing ERG pull/run/jump inside its phase's range_pct (a run's or jump's carrying its haptic
+// pull, 20-50 % FTP, whenever the rider allows haptics), a strike (a 6-14 % SIM haptic grade for
+// 1-1.5 s, or a 60-120 % FTP ERG haptic pull for 1.5-2 s) or the Landing's 3-7 % last lunge, and
+// is applied clamped only by the allowed rules (never the trainer maximum); a pull is applied as
+// asked or dropped only for haptics off or an unsafe rider, and the matrix applies at least one
+// when it sends any; every trace row likewise (haptic_pull noted); every course grade 0..3 % and
+// only in a Free Roam SIM game phase; every ERG phase of the final plans keeps the game's own
+// design (longer than 300 s: <= 105 %, none above 110 %); events valid; snapshots <= 2 KB; one
+// FIT per human slot.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -50,6 +52,7 @@ import {
   gradeOf,
   isObj,
   isSurge,
+  isStrike,
   surgeProblems,
   median,
   requestShapeProblems,
@@ -156,6 +159,7 @@ export function runProblems(name, r) {
   if ((r.max_snapshot_bytes ?? 0) > MAX_SNAPSHOT_BYTES) probs.push(`${name}: a snapshot of ${r.max_snapshot_bytes} bytes`);
   const humans = lanes(r).filter((l) => !l.bot).length;
   if ((r.fit_paths ?? []).length !== humans) probs.push(`${name}: ${(r.fit_paths ?? []).length} FITs for ${humans} humans`);
+  probs.push(...runPullProblems(name, r));
   return probs.slice(0, 40);
 }
 
@@ -175,6 +179,23 @@ export function checkAll(reports) {
   }
   if (sent > 0 && applied === 0) probs.push(`no surge pull applied (${sent} sent)`);
   return result('ALL', title, probs, `${names.length} runs, ${applied}/${sent} surge pulls applied`);
+}
+
+/** Every run or jump to a rider with haptics on carries its haptic pull (the run's surge). */
+export function runPullProblems(name, r) {
+  const off = new Set((r.slots ?? []).filter((s) => s.haptics_on === false).map((s) => String(s.peer)));
+  const probs = [];
+  for (const d of r.directives ?? []) {
+    const req = d.kind === 'request' && isObj(d.requested) ? d.requested : {};
+    if ((req.reason !== 'run' && req.reason !== 'jump') || isSurge(req) || off.has(String(d.peer))) continue;
+    probs.push(`${name}: request #${d.id} peer ${d.peer} t ${fmt(d.t)}: a ${req.reason} without its haptic pull`);
+  }
+  return probs;
+}
+
+/** The strike requests to `peer` (every peer when omitted). */
+export function strikesOf(r, peer = null) {
+  return (r.directives ?? []).filter((d) => d.kind === 'request' && isStrike(d.requested) && (peer === null || String(d.peer) === String(peer)));
 }
 
 // --- scenarios ---------------------------------------------------------------------------------
@@ -207,7 +228,14 @@ export function checkR1(reports) {
   if (eventsOf(r, 'cast').length < landed.length) probs.push(`${name}: fewer casts than catches`);
   const firstBite = eventsOf(r, 'bite')[0]?._t ?? NaN;
   if (!(firstBite >= 300 - TOL_S)) probs.push(`${name}: a bite at ${fmt(firstBite)} s, in the drive-out`);
-  return result('R1', title, probs, `${landed.length} fish, ${sum(landed.map((e) => e.points))} points`);
+  const bites = eventsOf(r, 'bite');
+  const strikes = strikesOf(r);
+  if (strikes.length !== bites.length) probs.push(`${name}: ${strikes.length} strikes for ${bites.length} bites`);
+  for (const d of strikes) {
+    if (d.requested?.mode !== 'SIM') probs.push(`${name}: strike #${d.id} is not a SIM haptic (the wait is SIM)`);
+    if (!bites.some((e) => Math.abs(e._t - d.t) <= TOL_S)) probs.push(`${name}: strike #${d.id} at ${fmt(d.t)} s with no bite`);
+  }
+  return result('R1', title, probs, `${landed.length} fish, ${sum(landed.map((e) => e.points))} points, ${strikes.length} strikes`);
 }
 
 export function checkR2(reports) {
@@ -351,7 +379,7 @@ export function checkW2(reports) {
 }
 
 export function checkW3(reports) {
-  const title = 'e2e_2min, 3 riders: one mackerel each, the cool-down by 135 s';
+  const title = 'e2e_2min, 3 riders: one mackerel each after one ERG strike, the cool-down by 135 s';
   const name = 'w3_e2e';
   const r = reports[name];
   if (!r) return skip('W3', title, `no ${name} report`);
@@ -361,6 +389,8 @@ export function checkW3(reports) {
     if (landed.length !== 1 || landed[0].sp !== SP.mackerel) probs.push(`${name}: rider ${lane} landed ${landed.map((e) => SPECIES[e.sp]).join(', ') || 'nothing'}`);
     const cd = cooldownStart(r, peer);
     if (!(cd <= W3.cooldownByS + TOL_S)) probs.push(`${name}: rider ${lane} reached the cool-down at ${fmt(cd)} s`);
+    const strikes = strikesOf(r, peer);
+    if (strikes.length !== 1 || !isSurge(strikes[0].requested)) probs.push(`${name}: rider ${lane} got ${strikes.length} strikes (one ERG haptic pull in the Troll)`);
   }
   return result('W3', title, probs);
 }

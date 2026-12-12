@@ -15,15 +15,13 @@ const DT := 0.05
 const EPS := 1.0e-4
 ## A Fight starts at this game time in the fake loop (any time works; not tick 0).
 const FIGHT_T0 := 600.0
-## The most a directive may raise the channel: 25 W/s x 0.5 s.
-const STEP_MAX_W := 12.5
 ## Forced first bite: R_min (120 s) + 240 s into fishing (brief 2.4).
 const FORCED_FIRST_BITE_S := 360.0
 
 
 ## The governor's ERG target channel for one rider in one Fight (SDK 8): a request replaces it;
 ## a request with duration_s > 0 expires back to the phase's planned target (the base pull).
-## Rescue and AFK only override the applied target, never the channel.
+## AFK and pause only override the applied target, never the channel.
 class Gov:
 	var base: float = 0.0
 	var value: float = 0.0
@@ -101,7 +99,7 @@ static func plan_failures(
 	return f
 
 
-## One slot against the species table and the 4.6 checks of brief 2.3.
+## One slot against the species table and the game's own effort design (brief 2.3).
 static func slot_failures(
 	c: FishingContent, s: FishingPlanSlot, top: float, at: String
 ) -> Array[String]:
@@ -129,20 +127,13 @@ static func slot_failures(
 		f.append("%s: min_s %.1f above the fastest landing" % [at, s.min_s])
 	if s.max_s < s.t_nom_s - EPS:
 		f.append("%s: max_s below T_nom" % at)
-	var runs_above := 0.0
 	for k in s.run_count():
 		var dur := s.run_dur_s(k)
 		var peak := s.run_peak_pct(k)
-		if dur > FishingConst.RUN_MAX_ABOVE_105_S + EPS or dur <= 0.0:
+		if dur > FishingConst.RUN_MAX_S + EPS or dur <= 0.0:
 			f.append("%s: run %d length %.2f" % [at, k, dur])
 		if peak > s.range_hi + EPS:
 			f.append("%s: run %d peak %.2f above the range" % [at, k, peak])
-		if peak > FishingConst.LONG_PHASE_CAP_PCT + EPS:
-			runs_above += dur
-			if def.max_run_peak(s.base_pct) <= FishingConst.LONG_PHASE_CAP_PCT + EPS:
-				f.append("%s: %s run above 105 %%" % [at, s.species])
-	if runs_above > FishingConst.FIGHT_MAX_ABOVE_105_S + EPS:
-		f.append("%s: %.1f s above 105 %% in one fight" % [at, runs_above])
 	if s.scheduled:
 		return f
 	if s.w < -EPS or s.w > 1.0 + EPS:
@@ -151,7 +142,7 @@ static func slot_failures(
 	if absf(s.t_nom_s - t_nom) > EPS:
 		f.append("%s: T_nom %.2f != lo + 0.8 w (hi - lo)" % [at, s.t_nom_s])
 	var want_base := minf(lerpf(def.pull_lo, def.pull_hi, s.w), top)
-	if absf(s.base_pct - want_base) > EPS and not s.hold_above_105:
+	if absf(s.base_pct - want_base) > EPS:
 		f.append("%s: base %.2f != lo + w (hi - lo)" % [at, s.base_pct])
 	if absf(s.max_s - def.max_s) > EPS:
 		f.append("%s: max_s %.0f != species max_s" % [at, s.max_s])
@@ -272,21 +263,21 @@ static func _reel_failures(
 	return f
 
 
-## A slot for `species` drawn like a Free Roam bite (nothing accrued above 105 %) or, on a trip
-## with a top_pct, like the Base pre-roll.
+## A slot for `species` drawn like a Free Roam bite or, on a trip with a top_pct, like the Base
+## pre-roll.
 static func species_slot(c: FishingContent, species: String, seed: int) -> FishingPlanSlot:
 	var rng := FishingRandom.derive(seed, 7, FishingRandom.STREAM_PREROLL)
 	var def: FishingSpeciesDef = c.species[species]
 	if c.trip.top_pct > 0.0:
 		var top := FishingPreroll._top(def, c.trip.top_pct)
 		return FishingPreroll._build(def, 0, rng.unit(), rng, top)
-	return FishingPreroll.roam_slot(def, rng.unit(), 0, rng, 0.0)
+	return FishingPreroll.roam_slot(def, rng.unit(), 0, rng)
 
 
 ## A Free Roam rider's plan grown over `bites` random bites (species drawn from `species`, sizes
-## from the seed), exactly like FishingRules: roam_slot with the rider's accrual, then the
-## spliced fight_tail. Every step must validate with no warnings, and no fight phase longer than
-## 300 s may pass 105 % (BRIEF 4.6.1).
+## from the seed), exactly like FishingRules: roam_slot, then the spliced fight_tail. Every step
+## must validate with no warnings, and no fight may pass the game's own 110 %, or 105 % in a phase
+## over 300 s.
 static func roam_failures(
 	c: FishingContent, seed: int, species: Array, bites: int = 8
 ) -> Array[String]:
@@ -297,16 +288,15 @@ static func roam_failures(
 		f.append("%s: the starting plan is rejected" % c.trip.id)
 		return f
 	var rng := FishingRandom.derive(seed, 3, 9)
-	var acc := 0.0
 	var index := 1
 	var t := FishingConst.WARMUP_S
 	for b in bites:
 		var id: String = species[rng.range_i(0, species.size() - 1)]
 		var def: FishingSpeciesDef = c.species[id]
-		var slot := FishingPreroll.roam_slot(def, rng.unit(), b, rng, acc)
-		if slot.range_hi > FishingConst.LONG_PHASE_CAP_PCT + 1.0e-6:
-			acc += slot.max_s
+		var slot := FishingPreroll.roam_slot(def, rng.unit(), b, rng)
 		var at := "%s seed %d bite %d %s" % [c.trip.id, seed, b, id]
+		if slot.range_hi > FishingConst.SELF_CAP_PCT + EPS:
+			f.append("%s: above 110 %%" % at)
 		if slot.max_s > FishingConst.LONG_PHASE_S and slot.range_hi > 105.0 + EPS:
 			f.append("%s: above 105 %% in a phase over 300 s" % at)
 		t += rng.range_f(5.0, 200.0)
@@ -352,7 +342,6 @@ static func run_fight(
 	var frozen_until := -1.0
 	var run_end := -1.0
 	var run_sent := false
-	var run_above := 0.0
 	var fight_above := 0.0
 	var last_send := -1.0e9
 	var pulls := 0
@@ -394,11 +383,8 @@ static func run_fight(
 				f.append("%s: run %d refused outside a stagger" % [at, next_k])
 			next_k += 1
 			runs += 1
-			if run_end > 0.0 and run_above > FishingConst.RUN_MAX_ABOVE_105_S + DT:
-				f.append("%s: %.2f s above 105 %% in one run" % [at, run_above])
 			run_end = ps.run_end_t
 			run_sent = false
-			run_above = 0.0
 		var dirs := FishingPullScheduler.step(ps, slot, t, ftp, ps.rng)
 		if gov.advance(t) and run_sent and absf(t - run_end) > DT + 1.0e-6:
 			f.append("%s: a run step expired at %.2f, not at its run end %.2f" % [at, t, run_end])
@@ -410,7 +396,7 @@ static func run_fight(
 		var paused := st_on or (st_end >= 0.0 and el < st_end + 10.0 - 1.0e-6)
 		for d: Dictionary in dirs:
 			sent += 1
-			f.append_array(_directive_failures(slot, d, t, gov, last_send, ftp, at))
+			f.append_array(_directive_failures(slot, d, t, last_send, at))
 			var reason := str(d.get("reason", ""))
 			if st_on:
 				f.append("%s: a request at %.2f during a stagger" % [at, el])
@@ -421,42 +407,28 @@ static func run_fight(
 				if paused:
 					f.append("%s: a pull change at %.2f inside a stagger or its 10 s" % [at, el])
 			elif in_run:
+				if run_sent:
+					f.append("%s: a second run step at %.2f (a run is one step)" % [at, el])
 				run_sent = true
+				if absf(float(d["target_pct"]) - ps.run_peak_pct) > 1.0e-6:
+					f.append("%s: the run step is not the run's peak" % at)
 				if absf(t + float(d["duration_s"]) - run_end) > DT + 1.0e-6:
 					f.append("%s: a run step expires off its run's end" % at)
 			else:
 				f.append("%s: a %s step outside its run" % [at, reason])
 			gov.request(t, d)
 			last_send = t
-		if gov.value > FishingConst.LONG_PHASE_CAP_PCT + 1.0e-6 and slot.hold_above_105:
+		if gov.value > 105.0 + 1.0e-6:
 			fight_above += DT
-		elif gov.value > FishingConst.LONG_PHASE_CAP_PCT + 1.0e-6:
-			fight_above += DT
-			if in_run:
-				run_above += DT
-			else:
-				f.append("%s: above 105 %% outside a run at %.2f" % [at, el])
 		if (s_left <= 0.0 and el >= slot.min_s) or el >= slot.max_s - 1.0e-6:
 			break
 	FishingPullScheduler.end(ps)
-	if run_above > FishingConst.RUN_MAX_ABOVE_105_S + DT:
-		f.append("%s: %.2f s above 105 %% in one run" % [at, run_above])
-	if fight_above > FishingConst.FIGHT_MAX_ABOVE_105_S + DT and not slot.hold_above_105:
-		f.append("%s: %.2f s above 105 %% in the fight" % [at, fight_above])
-	if fight_above > FishingConst.LIMIT_105_S + DT:
-		f.append("%s: %.2f s above 105 %%, more than BRIEF 4.6.1 allows" % [at, fight_above])
 	return {"fails": f, "sent": sent, "runs": runs, "pulls": pulls, "above105": fight_above}
 
 
-## One directive against brief 2.3: shape, range, caps, spacing and the 25 W/s ramp limit.
+## One directive against brief 2.3: shape, range, the 110 % cap and the 0.5 s spacing.
 static func _directive_failures(
-	slot: FishingPlanSlot,
-	d: Dictionary,
-	t: float,
-	gov: Gov,
-	last_send: float,
-	ftp: float,
-	at: String
+	slot: FishingPlanSlot, d: Dictionary, t: float, last_send: float, at: String
 ) -> Array[String]:
 	var f: Array[String] = []
 	var keys := ["mode", "target_pct", "duration_s", "reason", "source"]
@@ -476,14 +448,11 @@ static func _directive_failures(
 		f.append("%s: reason %s for a %s slot" % [at, reason, slot.run_kind])
 	if t - last_send < FishingConst.RAMP_STEP_S - 1.0e-6:
 		f.append("%s: two writes %.2f s apart" % [at, t - last_send])
-	var up_w := (x - gov.value) * ftp / 100.0
-	if up_w > STEP_MAX_W + 1.0e-6:
-		f.append("%s: a step up of %.2f W (> 25 W/s)" % [at, up_w])
 	return f
 
 
-## A rescue or AFK (`stagger_s` long) that starts right after ramp step `step_j` of run 0 (-1:
-## before its first step goes out), the run started once a first pull change has settled.
+## AFK or a pause (`stagger_s` long) that starts right after step `step_j` of run 0 (-1: before
+## its step goes out), the run started once a first pull change has settled.
 ## Checks: no request during the stagger; from the run's scheduled end on (or once the stagger is
 ## over) the channel holds the base pull until the next pull change, which starts from base and
 ## comes >= 8 s after the run's end and >= 18 s after the stagger's end. A run cut before its first
@@ -541,7 +510,7 @@ static func stagger_failures(
 			if absf(gov.value - expect) > EPS:
 				f.append("%s: channel %.2f, not %.2f, at %.2f" % [at, gov.value, expect, t - t0])
 		for d: Dictionary in dirs:
-			f.append_array(_directive_failures(slot, d, t, gov, last_send, ftp, at))
+			f.append_array(_directive_failures(slot, d, t, last_send, at))
 			if st_start >= 0.0 and st_end < 0.0:
 				f.append("%s: a request during the %s" % [at, kind])
 			if str(d["reason"]) != "pull":
@@ -568,7 +537,7 @@ static func stagger_failures(
 	return f
 
 
-## How many ramp steps run 0 of `slot` sends with no stagger, in the stagger_failures setup.
+## How many steps run 0 of `slot` sends with no stagger, in the stagger_failures setup (one).
 static func run_step_count(slot: FishingPlanSlot, seed: int, ftp: float) -> int:
 	var ps := FishingPullState.new()
 	FishingPullScheduler.init_lane(ps, seed, slot.index)

@@ -43,9 +43,6 @@ var kg: float = 0.0
 var scheduled: bool = false
 ## Fixed Reel before this fight (scheduled trips); 0 = an open-ended Reel (Base) or none.
 var reel_s: float = 0.0
-## Pull changes may hold the target above 105 % (base pull above 105 % in a phase of <= 300 s:
-## the giant grouper); otherwise pull changes stay <= 105 % and only runs pass it.
-var hold_above_105: bool = false
 ## The fish's depth at the bite (m; workouts: the trolled lure's depth).
 var depth_m: float = 0.0
 ## The farthest the fish swims from the boat in the fight (m; the species' d_max).

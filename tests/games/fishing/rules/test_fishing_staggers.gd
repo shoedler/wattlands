@@ -1,5 +1,5 @@
 extends GutTest
-## Brief 2.3 "Pauses" and 2.4: a rescue, AFK or dropped client staggers the lane, and the pull
+## Brief 2.3 "Pauses" and 2.4: AFK, a pause or a dropped client staggers the lane, and the pull
 ## scheduler hears every start and end of it in any lane state (FishingPullScheduler's API), so
 ## a stagger that crosses a phase boundary neither silences later Fights nor lets a pull change
 ## land inside the 10 s after it ended.
@@ -52,10 +52,10 @@ func test_the_scheduler_hears_every_stagger_edge_in_any_lane_state() -> void:
 	var l := h.rider()
 	h.run(100.0)
 	assert_eq(l.action, FishingConst.A_DRIVE)
-	h.rescue[0] = true
+	h.afk[0] = true
 	h.run(1.0)
-	assert_true(l.pull.staggered, "a rescue in the ride out reaches the scheduler")
-	h.rescue[0] = false
+	assert_true(l.pull.staggered, "AFK in the ride out reaches the scheduler")
+	h.afk[0] = false
 	h.step()
 	var t_end := h.state.t
 	assert_false(l.pull.staggered, "and so does its end")
@@ -75,13 +75,13 @@ func test_the_scheduler_hears_every_stagger_edge_in_any_lane_state() -> void:
 	assert_false(l.stagger_on)
 
 
-## Control: a rescue that ends inside fight 1 leaves fight 2 its pull changes and runs.
-func test_a_rescue_that_ends_inside_its_fight_leaves_the_next_fight_intact() -> void:
+## Control: AFK that ends inside fight 1 leaves fight 2 its pull changes and runs.
+func test_afk_that_ends_inside_its_fight_leaves_the_next_fight_intact() -> void:
 	var h := _threshold(7)
 	assert_true(h.run_to_action(0, FishingConst.A_FIGHT, 700.0), "fight 1 starts")
-	h.rescue[0] = true
+	h.afk[0] = true
 	h.run(30.0)
-	h.rescue[0] = false
+	h.afk[0] = false
 	assert_true(h.run_to_action(0, FishingConst.A_LAND, 600.0), "landing 1")
 	assert_true(h.run_to_action(0, FishingConst.A_FIGHT, 600.0), "fight 2 starts")
 	var t2 := h.state.t
@@ -91,13 +91,13 @@ func test_a_rescue_that_ends_inside_its_fight_leaves_the_next_fight_intact() -> 
 	assert_gt(int(c["run_events"]), 0, "fight 2 has runs: %s" % [c])
 
 
-## A rescue from fight 1's start (S frozen, so it runs to max_s) released in the Landing.
-func test_a_rescue_that_outlives_its_fight_does_not_silence_the_next_fight() -> void:
+## AFK from fight 1's start (S frozen, so it runs to max_s) released in the Landing.
+func test_afk_that_outlives_its_fight_does_not_silence_the_next_fight() -> void:
 	var h := _threshold(7)
 	assert_true(h.run_to_action(0, FishingConst.A_FIGHT, 700.0), "fight 1 starts")
-	h.rescue[0] = true
+	h.afk[0] = true
 	assert_true(h.run_to_action(0, FishingConst.A_LAND, 600.0), "fight 1 ends at max_s")
-	h.rescue[0] = false
+	h.afk[0] = false
 	assert_true(h.run_to_action(0, FishingConst.A_FIGHT, 600.0), "fight 2 starts")
 	var t2 := h.state.t
 	h.run(300.0)
@@ -127,17 +127,17 @@ func test_an_afk_that_outlives_its_fight_does_not_mute_the_next_fight() -> void:
 	assert_eq(h.events_of(FishingEvents.RUN).size(), 2, "fight 2's two mahi runs fire")
 
 
-## A Threshold rider in rescue late in tuna 1, released 3 s into the Landing.
-func test_a_rescue_released_in_the_landing_leaves_the_next_tuna_its_pulls_and_runs() -> void:
+## A Threshold rider AFK late in tuna 1, released 3 s into the Landing.
+func test_afk_released_in_the_landing_leaves_the_next_tuna_its_pulls_and_runs() -> void:
 	var h := _threshold(3)
 	var l := h.rider()
 	assert_true(h.run_to_action(0, FishingConst.A_FIGHT, 700.0), "tuna 1 starts")
 	h.run(320.0)
 	assert_eq(l.action, FishingConst.A_FIGHT, "still fighting tuna 1")
-	h.rescue[0] = true
+	h.afk[0] = true
 	assert_true(h.run_to_action(0, FishingConst.A_LAND, 100.0), "tuna 1 lands")
 	h.run(3.0)
-	h.rescue[0] = false
+	h.afk[0] = false
 	assert_true(h.run_to_action(0, FishingConst.A_FIGHT, 600.0), "tuna 2 starts")
 	var n0 := h.directives.size()
 	var runs0 := h.events_of(FishingEvents.RUN).size()
@@ -147,9 +147,9 @@ func test_a_rescue_released_in_the_landing_leaves_the_next_tuna_its_pulls_and_ru
 	assert_gt(h.events_of(FishingEvents.RUN).size() - runs0, 0, "tuna 2's runs fire")
 
 
-## Brief 2.3 Pauses: the pull-change clock stays stopped until 10 s after a rescue that ended in
+## Brief 2.3 Pauses: the pull-change clock stays stopped until 10 s after AFK that ended in
 ## the Reel just before Threshold's fixed Fight (Reel 1 ends at 540 s), on every seed.
-func test_no_request_within_10_s_of_a_rescue_that_ended_just_before_the_fight() -> void:
+func test_no_request_within_10_s_of_afk_that_ended_just_before_the_fight() -> void:
 	var bad: Array[String] = []
 	var cases: Array = []
 	for seed in range(1, 41):
@@ -159,15 +159,15 @@ func test_no_request_within_10_s_of_a_rescue_that_ended_just_before_the_fight() 
 	for c: Array in cases:
 		var h := _threshold(int(c[0]))
 		h.run(float(c[1]))
-		h.rescue[0] = true
+		h.afk[0] = true
 		h.run(float(c[2]))
-		h.rescue[0] = false
+		h.afk[0] = false
 		var cause_end := h.state.t
 		h.run(12.0)
 		assert_eq(h.rider().action, FishingConst.A_FIGHT, "seed %d: the Fight started" % c[0])
 		for d: Array in h.directives:
 			var t := float(d[0])
 			if t > cause_end and t < cause_end + 10.0 - 1e-6:
-				bad.append("seed %d: request %.2f s after the rescue" % [c[0], t - cause_end])
+				bad.append("seed %d: request %.2f s after the AFK" % [c[0], t - cause_end])
 				break
-	assert_eq(bad, [] as Array[String], "no request inside the 10 s after a rescue")
+	assert_eq(bad, [] as Array[String], "no request inside the 10 s after AFK")

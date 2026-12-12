@@ -49,6 +49,7 @@ function roamReport() {
       { id: 2, peer: 1, t: 318, kind: 'replan', requested: { plan: {} }, accepted: true, applied: null },
       { id: 3, peer: 1, t: 330, kind: 'request', requested: { ...erg(64), id: 3 }, accepted: true, applied: { clamped_by: [], refused: false, phase_index: 2, applied: { target_w: 128 } } },
       { id: 4, peer: 1, t: 500, kind: 'course_grade', requested: { grade_pct: 0 }, accepted: true, applied: null },
+      { id: 5, peer: 1, t: 318, kind: 'request', requested: { mode: 'SIM', haptic: 6, duration_s: 1, reason: 'strike', source: 'fishing', id: 5 }, accepted: true, applied: { clamped_by: ['haptic_intensity'], refused: false, phase_index: 1, applied: { haptic_pct: 4.2 } } },
     ],
     directives_unmatched: [],
     trace: { 1: [{ t: 1, game_t: 1, clamped_by: [] }] },
@@ -81,12 +82,22 @@ test('the library knows every v2 species and event', () => {
 
 test('request shapes, clamps and grades', () => {
   assert.deepEqual(requestShapeProblems(erg(105.5, 'run', 20)), []);
+  assert.deepEqual(requestShapeProblems({ ...erg(104, 'jump', 25), haptic_pull: 50 }), [], 'a run carries its pull');
+  assert.ok(requestShapeProblems({ ...erg(104, 'run', 25), haptic_pull: 60 }).some((p) => /run haptic_pull 60/.test(p)));
+  assert.ok(requestShapeProblems({ ...erg(90), haptic_pull: 30 }).some((p) => /keys/.test(p)), 'a pull change carries none');
+  assert.ok(requestShapeProblems(erg(104, 'run', 31)).some((p) => /a run of 31 s/.test(p)));
   assert.ok(requestShapeProblems(erg(111)).some((p) => /target_pct/.test(p)));
   assert.ok(requestShapeProblems({ ...erg(80), extra: 1 }).some((p) => /keys/.test(p)));
   assert.deepEqual(requestShapeProblems({ mode: 'SIM', haptic: 3, duration_s: 5, reason: 'last_run', source: 'fishing' }), []);
-  assert.deepEqual(requestShapeProblems({ haptic_pull: 50, duration_s: 2, reason: 'surge', source: 'fishing' }), []);
-  assert.ok(requestShapeProblems({ haptic_pull: 80, duration_s: 2, reason: 'surge', source: 'fishing' }).some((p) => /haptic_pull/.test(p)));
-  assert.ok(requestShapeProblems({ haptic_pull: 50, duration_s: 2, reason: 'surge', source: 'fishing', mode: 'ERG' }).some((p) => /keys/.test(p)));
+  assert.deepEqual(requestShapeProblems({ mode: 'SIM', haptic: 7, duration_s: 5, reason: 'last_run', source: 'fishing' }), []);
+  assert.ok(requestShapeProblems({ mode: 'SIM', haptic: 8, duration_s: 5, reason: 'last_run', source: 'fishing' }).some((p) => /haptic 8/.test(p)));
+  assert.deepEqual(requestShapeProblems({ mode: 'SIM', haptic: 14, duration_s: 1.5, reason: 'strike', source: 'fishing' }), []);
+  assert.ok(requestShapeProblems({ mode: 'SIM', haptic: 15, duration_s: 1, reason: 'strike', source: 'fishing' }).some((p) => /strike haptic 15/.test(p)));
+  assert.ok(requestShapeProblems({ mode: 'SIM', haptic: 6, duration_s: 3, reason: 'strike', source: 'fishing' }).some((p) => /strike duration_s 3/.test(p)));
+  assert.deepEqual(requestShapeProblems({ haptic_pull: 60, duration_s: 1.5, reason: 'strike', source: 'fishing' }), []);
+  assert.ok(requestShapeProblems({ haptic_pull: 130, duration_s: 2, reason: 'strike', source: 'fishing' }).some((p) => /strike haptic_pull 130/.test(p)));
+  assert.ok(requestShapeProblems({ haptic_pull: 60, duration_s: 2, reason: 'strike', source: 'fishing', mode: 'ERG' }).some((p) => /keys/.test(p)));
+  assert.ok(requestShapeProblems({ haptic_pull: 50, duration_s: 2, reason: 'surge', source: 'fishing' }).some((p) => /reason "surge"/.test(p)), 'the old surge is gone');
   assert.deepEqual(clampProblems(['floor', 'switch_ramp', 'grade_range']), []);
   assert.match(clampProblems(['ceiling'])[0], /forbidden/);
   for (const gone of ['slew', 'long_phase', 'unverified', 'warmup', 'rescue']) assert.match(clampProblems([gone])[0], /not an allowed rule/);
@@ -121,52 +132,87 @@ test('ALL catches refusals, out-of-range targets, forbidden clamps and stray gra
   assert.match(probs, /3000 bytes/);
 });
 
-const surge = (id, t, outcome) => ({
+const pullReq = (id, t, requested, outcome) => ({
   id,
   peer: 1,
   t,
   kind: 'request',
-  requested: { haptic_pull: 50, duration_s: 2, reason: 'surge', source: 'fishing', id },
+  requested: { ...requested, id },
   accepted: outcome.accepted ?? true,
   reason: outcome.reason ?? '',
   applied: outcome.applied,
 });
+const STRIKE_PULL = { haptic_pull: 60, duration_s: 1.5, reason: 'strike', source: 'fishing' };
+const RUN_PULL = { mode: 'ERG', target_pct: 66, duration_s: 12, reason: 'run', source: 'fishing', haptic_pull: 20 };
 
-test('ALL wants surge pulls applied, or dropped only for haptics off or an unsafe rider', () => {
+test('ALL wants haptic pulls applied, or dropped only for haptics off or an unsafe rider', () => {
   const r = roamReport();
-  const pulled = { clamped_by: ['haptic_intensity'], refused: false, phase_index: 2, applied: { haptic_pull_s: 2, haptic_pull_pct: 35, haptic_pull_w: 70 } };
-  r.directives.push(surge(20, 340, { applied: pulled }));
-  r.directives.push(surge(21, 345, { applied: { clamped_by: [], refused: true, reason: 'haptics_off' } }));
-  r.directives.push(surge(22, 346, { accepted: false, reason: 'haptic_pull_unsafe', applied: null }));
+  const pulled = { clamped_by: ['haptic_intensity'], refused: false, phase_index: 2, applied: { haptic_pull_s: 1.5, haptic_pull_pct: 42, haptic_pull_w: 84 } };
+  const ran = { clamped_by: ['haptic_intensity'], refused: false, phase_index: 2, applied: { target_w: 132, haptic_pull_s: 12, haptic_pull_pct: 14, haptic_pull_w: 28 } };
+  const runDropped = { clamped_by: [], refused: false, phase_index: 2, dropped: [{ channel: 'haptic_pull', reason: 'haptic_pull_unsafe' }], applied: { target_w: 132 } };
+  r.directives.push(pullReq(20, 340, STRIKE_PULL, { applied: pulled }));
+  r.directives.push(pullReq(21, 345, STRIKE_PULL, { applied: { clamped_by: [], refused: true, reason: 'haptics_off' } }));
+  r.directives.push(pullReq(22, 346, STRIKE_PULL, { accepted: false, reason: 'haptic_pull_unsafe', applied: null }));
+  r.directives.push(pullReq(23, 350, RUN_PULL, { applied: ran }));
+  r.directives.push(pullReq(24, 380, RUN_PULL, { applied: runDropped }));
   r.trace[1].push({ t: 341, game_t: 341, clamped_by: ['haptic_intensity', 'haptic_pull'] });
   assert.deepEqual(cs.runProblems('x', r), [], 'applied, haptics off, unsafe; the pull row is noted');
   const all = cs.checkAll({ x: r });
   assert.equal(all.ok, true, all.probs.join(' | '));
-  assert.match(all.info, /1\/3 surge pulls applied/);
+  assert.match(all.info, /2\/5 surge pulls applied/);
 
   const bad = roamReport();
-  bad.directives.push(surge(30, 340, { applied: { clamped_by: [], refused: true, reason: 'haptic_pull_in_sim' } }));
-  bad.directives.push(surge(31, 360, { applied: { ...pulled, applied: { haptic_pull_s: 4, haptic_pull_pct: 60 } } }));
-  bad.directives.push(surge(32, 380, { applied: { ...pulled, clamped_by: ['haptic_pull', 'ceiling'] } }));
-  bad.directives.push(surge(33, 390, { applied: { ...pulled, clamped_by: ['haptic_pull', 'limit_105'] } }));
-  bad.directives.push(surge(34, 400, { applied: { clamped_by: [], refused: true, reason: 'haptic_cooldown' } }));
+  bad.directives.push(pullReq(30, 340, STRIKE_PULL, { applied: { clamped_by: [], refused: true, reason: 'haptic_pull_in_sim' } }));
+  bad.directives.push(pullReq(31, 360, STRIKE_PULL, { applied: { ...pulled, applied: { haptic_pull_s: 4, haptic_pull_pct: 75 } } }));
+  bad.directives.push(pullReq(32, 380, STRIKE_PULL, { applied: { ...pulled, clamped_by: ['haptic_pull', 'ceiling'] } }));
+  bad.directives.push(pullReq(33, 390, STRIKE_PULL, { applied: { ...pulled, clamped_by: ['haptic_pull', 'limit_105'] } }));
+  bad.directives.push(pullReq(34, 400, STRIKE_PULL, { applied: { clamped_by: [], refused: true, reason: 'haptic_cooldown' } }));
+  bad.directives.push(pullReq(35, 410, RUN_PULL, { applied: { clamped_by: [], refused: true, reason: 'haptics_off' } }));
+  bad.directives.push(pullReq(36, 420, RUN_PULL, { applied: { ...runDropped, dropped: [{ channel: 'haptic_pull', reason: 'haptic_pull_in_sim' }] } }));
   const probs = cs.runProblems('x', bad).join(' | ');
-  assert.match(probs, /surge pull refused \(haptic_pull_in_sim\)/);
+  assert.match(probs, /strike pull refused \(haptic_pull_in_sim\)/);
   assert.match(probs, /haptic_pull_s 4/);
-  assert.match(probs, /haptic_pull_pct 60/);
+  assert.match(probs, /haptic_pull_pct 75/);
   assert.match(probs, /ceiling \(forbidden\)/);
   assert.match(probs, /limit_105 \(not an allowed rule\)/, 'the duration limits are gone');
-  assert.match(probs, /surge pull refused \(haptic_cooldown\)/, 'the haptic cooldown is gone');
+  assert.match(probs, /strike pull refused \(haptic_cooldown\)/, 'the haptic cooldown is gone');
+  assert.match(probs, /#35 .*run pull refused \(haptics_off\)/, "a run's target must apply");
+  assert.match(probs, /run pull dropped \(haptic_pull_in_sim\)/);
 
   const none = roamReport();
-  none.directives.push(surge(40, 340, { applied: { clamped_by: [], refused: true, reason: 'haptics_off' } }));
+  none.directives.push(pullReq(40, 340, STRIKE_PULL, { applied: { clamped_by: [], refused: true, reason: 'haptics_off' } }));
   assert.match(cs.checkAll({ x: none }).probs.join(' | '), /no surge pull applied \(1 sent\)/);
+});
+
+test('ALL wants every run to carry its pull unless the rider opted out', () => {
+  const r = roamReport();
+  r.directives.push({ id: 50, peer: 1, t: 350, kind: 'request', requested: { ...erg(66, 'run', 12), id: 50 }, accepted: true, applied: { clamped_by: [], refused: false, phase_index: 2, applied: { target_w: 132 } } });
+  assert.match(cs.runProblems('x', r).join('\n'), /a run without its haptic pull/);
+  r.slots[0].haptics_on = false;
+  assert.deepEqual(cs.runProblems('x', r), [], 'opted out: the peak alone');
 });
 
 test('ALL rejects an ERG phase over 300 s above 105 %', () => {
   const r = roamReport();
   r.plans[1] = { ...plan, phases: plan.phases.map((p, i) => (i === 2 ? { ...p, max_s: 420, range_pct: [100, 108] } : p)) };
   assert.match(cs.runProblems('x', r).join('\n'), /108 % in a 420 s phase/);
+});
+
+test("ALL holds the plans to the game's own 110 %, and 105 % in a phase over 300 s", () => {
+  const r = roamReport();
+  r.plans[1] = { ...plan, phases: plan.phases.map((p, i) => (i === 2 ? { ...p, max_s: 300, range_pct: [60, 108] } : p)) };
+  assert.deepEqual(cs.runProblems('x', r), [], '108 % for up to 300 s');
+  r.plans[1] = { ...plan, phases: plan.phases.map((p, i) => (i === 2 ? { ...p, range_pct: [60, 112] } : p)) };
+  assert.match(cs.runProblems('x', r).join('\n'), /phase 2 above 110 %/);
+});
+
+test('R1 wants one SIM strike per bite', () => {
+  const r = roamReport();
+  r.directives = r.directives.filter((d) => d.id !== 5);
+  assert.match(cs.checkR1({ r1_roam30_solo: r }).probs.join('\n'), /0 strikes for 1 bites/);
+  const erg = roamReport();
+  erg.directives.find((d) => d.id === 5).requested = { ...STRIKE_PULL, id: 5 };
+  assert.match(cs.checkR1({ r1_roam30_solo: erg }).probs.join('\n'), /not a SIM haptic/);
 });
 
 test('R1 wants a replan per bite and no bite in the drive-out', () => {

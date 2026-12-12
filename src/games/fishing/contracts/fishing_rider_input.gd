@@ -21,7 +21,6 @@ var connected: bool = true
 var applied_target_w: float = 0.0
 ## "ERG", "SIM" or "OFF" as the rider's governor applied it.
 var mode: String = "ERG"
-var rescue: bool = false
 var afk: bool = false
 var paused: bool = false
 
@@ -35,7 +34,7 @@ var phase_open_ended: bool = false
 var phase_min_s: float = 0.0
 var phase_max_s: float = 0.0
 var phase_remaining_s: float = 0.0
-## Game seconds since this rider's plan started ("the first 300 s": plan_elapsed_s < 300).
+## Game seconds since this rider's plan started.
 var plan_elapsed_s: float = 0.0
 var is_cooldown: bool = false
 

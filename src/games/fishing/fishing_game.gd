@@ -174,7 +174,6 @@ func _fill_input(inp: FishingRiderInput, frame: InputFrame) -> void:
 		inp.connected = tm.connected
 		inp.applied_target_w = tm.applied_target_w
 		inp.mode = tm.mode
-		inp.rescue = tm.rescue
 		inp.afk = tm.afk
 		inp.paused = tm.paused
 	if tm != null and not tm.intents.is_empty():
@@ -341,7 +340,7 @@ func _feed_status() -> void:
 
 ## True while the rider's EMA cadence is inside its published band and play is on.
 static func rider_in_band(r: FishingRiderState) -> bool:
-	if r.rescue or r.is_afk() or r.cadence_stale or r.pub_hi <= 0:
+	if r.is_afk() or r.cadence_stale or r.pub_hi <= 0:
 		return false
 	return r.cadence_ema >= r.pub_lo and r.cadence_ema <= r.pub_hi
 
@@ -361,12 +360,6 @@ func status_text(r: FishingRiderState) -> String:
 ## on), so nothing is returned here.
 func autopilot_intents(_peer_id: int) -> Array:
 	return []
-
-
-func on_rescue(peer_id: int, active: bool) -> void:
-	var r := state.rider_of_peer(peer_id) if state != null else null
-	if r != null:
-		r.rescue = active
 
 
 func on_afk(peer_id: int, afk: bool) -> void:

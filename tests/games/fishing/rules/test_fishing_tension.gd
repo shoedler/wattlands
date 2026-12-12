@@ -1,6 +1,6 @@
 extends GutTest
 ## Tension (brief 2.4, 4.1): the band's width, low edge and slide; the meters' fill and drain;
-## snaps, thrown hooks and replacements; rescue, AFK and stale freezes.
+## snaps, thrown hooks and replacements; AFK and stale freezes.
 
 const H := preload("res://tests/games/fishing/rules/fishing_rules_harness.gd")
 
@@ -171,7 +171,7 @@ func test_a_replacement_is_never_a_trophy() -> void:
 	assert_eq(l.trophies, 0)
 
 
-func test_rescue_freezes_s_meters_and_band_and_the_fish_swims_out() -> void:
+func test_afk_freezes_s_meters_and_band_and_the_fish_swims_out() -> void:
 	var h := _fight()
 	h.run(5.0)
 	var l := h.rider()
@@ -179,36 +179,25 @@ func test_rescue_freezes_s_meters_and_band_and_the_fish_swims_out() -> void:
 	var s0 := l.fish.s
 	var c0 := l.band_center
 	var d0 := l.fish.d
-	h.rescue[0] = true
+	h.afk[0] = true
 	h.follow_band[0] = false
 	h.cadence[0] = 30.0
 	h.run(8.0)
 	assert_true(l.staggered)
 	assert_almost_eq(l.fish.s, s0, 0.0001, "S frozen")
-	assert_almost_eq(l.strain, 0.3, 0.0001, "meters frozen: a rescue never snaps a line")
+	assert_almost_eq(l.strain, 0.3, 0.0001, "meters frozen: AFK never snaps a line")
 	assert_almost_eq(l.band_center, c0, 0.0001, "band frozen")
 	assert_almost_eq(l.fish.d, minf(d0 + 8.0, l.fish.d_max), 0.06, "swims out at 1 m/s")
 	assert_eq(h.events_of(FishingEvents.SNAP).size(), 0)
-	h.rescue[0] = false
+	h.afk[0] = false
 	h.follow_band[0] = true
 	h.run(9.9)
-	assert_true(l.staggered, "still frozen until 10 s after the rescue")
+	assert_true(l.staggered, "still frozen until 10 s after AFK ends")
 	assert_almost_eq(l.fish.s, s0, 0.0001)
 	h.run(0.3)
 	assert_false(l.staggered, "play resumes")
 	h.run(1.0)
 	assert_lt(l.fish.s, s0, "tiring again")
-
-
-func test_module_rescue_flag_counts_too() -> void:
-	var h := _fight()
-	h.run(3.0)
-	var l := h.rider()
-	var s0 := l.fish.s
-	l.rescue = true
-	h.run(2.0)
-	assert_true(l.staggered)
-	assert_almost_eq(l.fish.s, s0, 0.0001)
 
 
 func test_afk_flags_and_stale_telemetry_stagger_the_lane() -> void:

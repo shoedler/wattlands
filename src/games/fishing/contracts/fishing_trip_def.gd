@@ -148,7 +148,7 @@ static func errors(d: Variant, species_ids: Array) -> Array[String]:
 	if not ro is Dictionary or float((ro as Dictionary).get("duration_s", 0)) <= 0.0:
 		out.append("ride_out.duration_s must be positive")
 	elif float(ro.get("target_pct", 50)) > 65.0 or float(ro.get("ramp_to_pct", -1)) > 65.0:
-		out.append("ride_out targets must stay <= 65 % (BRIEF 4.6.8)")
+		out.append("ride_out targets must stay <= 65 % (the ride out is the warm-up)")
 	if e.has("reel_pct"):
 		var rp := int(e["reel_pct"])
 		if rp < FishingConst.REEL_PCT_MIN or rp > FishingConst.REEL_PCT_MAX:
