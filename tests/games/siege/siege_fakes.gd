@@ -265,4 +265,4 @@ static func inputs(
 		tm.cadence_rpm = 90.0
 		f.players[p.peer_id] = tm
 		f.phase[p.peer_id] = ph
-	return SiegeInputs.from_frame(f, slots, plans, intents, {}, {})
+	return SiegeInputs.from_frame(f, slots, plans, intents, {})

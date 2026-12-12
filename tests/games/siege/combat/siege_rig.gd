@@ -3,7 +3,7 @@ extends RefCounted
 ## A tiny driver for the pure Siege rules in tests: real content, real plans (with the platform's
 ## cool-down appended), a state and a tick counter. Riders ride `power_pct` of their planned
 ## target unless `power_w` overrides a peer; `intents` (peer -> normalized intents) go in on the
-## next step only; `rescue` / `afk` hold the safety flags.
+## next step only; `afk` holds the AFK flags.
 
 const F := preload("res://tests/games/siege/siege_fakes.gd")
 
@@ -17,8 +17,9 @@ var power_pct: float = 100.0
 var power_w: Dictionary = {}
 ## peer -> P_eff W override (default: power x the slot's p_eff_per_w).
 var p_eff: Dictionary = {}
+## peer -> cadence in rpm (default 90).
+var cadence_rpm: Dictionary = {}
 var intents: Dictionary = {}
-var rescue: Dictionary = {}
 var afk: Dictionary = {}
 var connected: Dictionary = {}
 
@@ -83,11 +84,11 @@ func inputs() -> SiegeInputs:
 			power_w.get(p.peer_id, ph.planned_pct / 100.0 * p.ftp * power_pct / 100.0)
 		)
 		tm.p_eff_w = float(p_eff.get(p.peer_id, tm.power_w * p.p_eff_per_w))
-		tm.cadence_rpm = 90.0
+		tm.cadence_rpm = float(cadence_rpm.get(p.peer_id, 90.0))
 		tm.connected = bool(connected.get(p.peer_id, true))
 		f.players[p.peer_id] = tm
 		f.phase[p.peer_id] = ph
-	return SiegeInputs.from_frame(f, slots, plans, intents, rescue, afk)
+	return SiegeInputs.from_frame(f, slots, plans, intents, afk)
 
 
 ## The events of `type` raised so far (or in `list`).

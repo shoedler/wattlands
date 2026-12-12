@@ -16,14 +16,13 @@ var riders: Array[SiegeRiderInput] = []
 ## Builds the inputs for one tick. `plans`: peer -> the EffortPlan this module built (the
 ## validator's appended cool-down is past its end; role_of() reports it). `intents`: peer ->
 ## Array of intents already normalized (SiegeIntents.normalize) and rate-limited
-## (SiegeIntentLimiter), in arrival order; a missing peer has none. `rescue` / `afk`: peer ->
-## bool from on_rescue / on_afk (the module keeps them; a dropped client is AFK).
+## (SiegeIntentLimiter), in arrival order; a missing peer has none. `afk`: peer -> bool from
+## on_afk (the module keeps them; a dropped client is AFK).
 static func from_frame(
 	frame: InputFrame,
 	players: Array[PlayerSlot],
 	plans: Dictionary,
 	intents: Dictionary,
-	rescue: Dictionary,
 	afk: Dictionary
 ) -> SiegeInputs:
 	var inp := SiegeInputs.new()
@@ -54,7 +53,6 @@ static func from_frame(
 				ri.phase_mean_pct = SiegePlanBuilder.mean_pct(plan.phase(ps.index))
 			else:
 				ri.phase_mean_pct = ps.planned_pct
-		ri.rescue = bool(rescue.get(p.peer_id, false))
 		ri.afk = bool(afk.get(p.peer_id, false)) or not ri.connected
 		var list: Array = intents.get(p.peer_id, [])
 		for it: Variant in list:

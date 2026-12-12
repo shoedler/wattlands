@@ -167,13 +167,13 @@ func test_overdrive_scores_only_when_the_sprint_rule_held_for_10_s() -> void:
 	assert_eq(sim.state.rider(1).od_scored, 0)
 
 
-func test_overdrive_is_refused_outside_a_wave_with_30_s_left_and_never_in_rescue() -> void:
+func test_overdrive_is_refused_outside_a_wave_with_30_s_left_and_never_while_afk() -> void:
 	var w := WAVE_T0
 	var spec := {
 		"ftp": 200.0,
-		# warm-up wave, build break, rescue, 29 s left, then the cool-down.
+		# warm-up wave, build break, AFK, 29 s left, then the cool-down.
 		"action_at": [30.0, 70.0, w + 15.0, w + 271.0, w + 320.0],
-		"rescue_windows": [[w + 10.0, w + 20.0]],
+		"afk_windows": [[w + 10.0, w + 20.0]],
 	}
 	var sim := _od_wave_sim([spec])
 	sim.run_all()
@@ -197,15 +197,15 @@ func test_overdrive_starts_with_exactly_30_s_left_and_not_for_bots_or_auto_inten
 	assert_eq(_od_events(sim, 2).size(), 0, "an auto-tagged intent never")
 
 
-func test_a_rescue_in_the_middle_of_an_overdrive_ends_it_with_the_normal_cooldown() -> void:
+func test_going_afk_in_the_middle_of_an_overdrive_ends_it_with_the_normal_cooldown() -> void:
 	var w := WAVE_T0
-	var spec := {"ftp": 200.0, "action_at": [w + 10.0], "rescue_windows": [[w + 20.0, w + 30.0]]}
+	var spec := {"ftp": 200.0, "action_at": [w + 10.0], "afk_windows": [[w + 20.0, w + 30.0]]}
 	var sim := _od_wave_sim([spec])
 	sim.run_until(w + 21.0)
 	var ev := _od_events(sim)
 	assert_eq(ev.size(), 2, str(ev))
 	assert_eq(ev[1][1], SiegeIds.OD_EV_END)
-	assert_eq(ev[1][3], SiegeOverdrive.END_RESCUE)
+	assert_eq(ev[1][3], SiegeOverdrive.END_AFK)
 	assert_almost_eq(float(ev[1][0]), w + 20.0, 0.11)
 	var r := sim.state.rider(1)
 	assert_eq(r.od_state, SiegeIds.OD_COOLDOWN)

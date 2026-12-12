@@ -51,8 +51,8 @@ class Rider:
 	var manual_shop: bool = false
 	## % FTP ridden while Overdrive is ACTIVE (the sim_pct of the surge profile).
 	var od_pct: float = 130.0
-	## [[from_s, to_s]]: the rider is in rescue (on_rescue true) in these windows.
-	var rescue_windows: Array = []
+	## [[from_s, to_s]]: the rider is AFK (on_afk true) in these windows.
+	var afk_windows: Array = []
 	## game tick -> Array of raw intents to send on that tick.
 	var intents_at: Dictionary = {}
 	## -1: derive from the scaling mode (FAIR_FTP: 250 / FTP).
@@ -324,7 +324,6 @@ func _inputs(t: float) -> SiegeInputs:
 	frame.tick = tick
 	frame.t = t
 	var intents := {}
-	var rescue := {}
 	var afk := {}
 	for i in riders.size():
 		var r := riders[i]
@@ -352,17 +351,16 @@ func _inputs(t: float) -> SiegeInputs:
 		frame.players[p.peer_id] = tm
 		frame.phase[p.peer_id] = ph
 		intents[p.peer_id] = _raw_intents(i, t)
-		rescue[p.peer_id] = _in_window(r.rescue_windows, t)
 		if r.zero:
 			if not _afk_since.has(p.peer_id):
 				_afk_since[p.peer_id] = t
 			afk[p.peer_id] = t - float(_afk_since[p.peer_id]) >= r.afk_after_s
 		else:
-			afk[p.peer_id] = false
+			afk[p.peer_id] = _in_window(r.afk_windows, t)
 	var filtered := {}
 	for peer: int in intents:
 		filtered[peer] = _limiter.filter(peer, tick, intents[peer])
-	return SiegeInputs.from_frame(frame, slots, plans, filtered, rescue, afk)
+	return SiegeInputs.from_frame(frame, slots, plans, filtered, afk)
 
 
 func _raw_intents(i: int, t: float) -> Array:

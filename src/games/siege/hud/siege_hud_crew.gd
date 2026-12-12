@@ -2,7 +2,7 @@ class_name SiegeHudCrew
 extends SiegeHudCtl
 ## The teammate cards, top centre: teammates only (your own numbers are in the cockpit). Each hangs
 ## a vexillum in the rider's colour, then the rider's shape and name, raw W and %FTP, the station's
-## icon, and a lamp for in band or out, or a mark (OD, a RESCUE chip, AFK). Numbers come from the
+## icon, and a lamp for in band or out, or a mark (OD, AFK). Numbers come from the
 ## state (the snapshot's on a client).
 
 const RECT := Rect2i(470, 8, 278, 61)
@@ -51,8 +51,6 @@ func _card(x: int, card: Dictionary) -> void:
 func _mark(x: int, card: Dictionary) -> void:
 	var mark := str(card["mark"])
 	match str(card["mark_kind"]):
-		"alarm":
-			D.chip(self, mark, x + CARD_W - 5, 46, "LABEL", true)
 		"od":
 			SiegeHudType.draw_r(self, mark, x + CARD_W - 6, 46, "LABEL", D.GOLD)
 		"dim":

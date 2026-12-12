@@ -29,8 +29,11 @@ const FILES := {
 }
 const CONTENT_DIR := "res://content/siege"
 const PHASE_KINDS: Array[String] = [Wl.WARMUP, Wl.WORK, Wl.RECOVERY]
+## A shift's targets in % FTP. MIN_PCT is Siege's own floor (a phase below it is no work at all);
+## MAX_PCT only catches a typo (95 written as 950): it is no load limit, the trainer's own maximum
+## is the only one.
 const MIN_PCT := 50.0
-const MAX_PCT := 117.0
+const MAX_PCT := 200.0
 
 ## Paths -> kind for balance.json: "num" any number, "pos" > 0, "nonneg" >= 0, "obj", "arr".
 const BALANCE_SPEC := {
@@ -41,7 +44,6 @@ const BALANCE_SPEC := {
 	"bounty_scale": "nonneg",
 	"c_budget": "nonneg",
 	"budget_ref_w": "pos",
-	"unverified_factor": "pos",
 	"wkg_min_power_w": "nonneg",
 	"mine.gold_per_kj": "pos",
 	"mine.level_bonus": "nonneg",
@@ -364,7 +366,7 @@ func range_band(id: int) -> Vector2:
 
 ## shifts.json: every shift has map (String) and a non-empty phases array; each phase has role
 ## (SiegeIds.SHIFT_ROLES), kind (WARMUP, WORK or RECOVERY), target_pct and optional ramp_to_pct
-## in 50..117, duration_s > 0; a warmup_wave is first, WARMUP and ramps; waves are WORK or
+## in 50..200, duration_s > 0; a warmup_wave is first, WARMUP and ramps; waves are WORK or
 ## WARMUP; breaks are RECOVERY or WARMUP; at least one wave; rushes_at_s (waves only) ascending
 ## and each rush ends >= 60 s before its wave; mix (waves only) is a waves.json mix id.
 static func validate_shifts(d: Variant) -> Array[String]:
@@ -396,9 +398,9 @@ static func validate_shifts(d: Variant) -> Array[String]:
 			if not PHASE_KINDS.has(kind):
 				errs.append("%s: kind must be WARMUP, WORK or RECOVERY" % pat)
 			if not _pct_ok(ph.get("target_pct")):
-				errs.append("%s: target_pct must be 50..117" % pat)
+				errs.append("%s: target_pct must be 50..200" % pat)
 			if ph.has("ramp_to_pct") and not _pct_ok(ph.get("ramp_to_pct")):
-				errs.append("%s: ramp_to_pct must be 50..117" % pat)
+				errs.append("%s: ramp_to_pct must be 50..200" % pat)
 			if not _is_num(ph.get("duration_s")) or float(ph["duration_s"]) <= 0.0:
 				errs.append("%s: duration_s must be > 0" % pat)
 				continue

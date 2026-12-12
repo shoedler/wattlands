@@ -106,13 +106,11 @@ func test_a_disconnected_rider_is_afk() -> void:
 	assert_eq(_rig.rider(1).gold, 40.0)
 
 
-func test_rescue_counts_at_actual_p_eff() -> void:
+func test_a_rider_under_the_plan_counts_at_actual_p_eff() -> void:
 	_wave()
-	_rig.rescue[1] = true
 	_rig.p_eff[1] = 125.0
 	var before := _rig.rider(1).gold
 	_rig.run(40.0)
-	assert_true(_rig.rider(1).rescue)
 	assert_almost_eq(_rig.rider(1).gold - before, 5.0, 0.01)
 
 

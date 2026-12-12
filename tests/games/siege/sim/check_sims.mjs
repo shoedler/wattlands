@@ -379,6 +379,59 @@ export function traceProblems(name, peer, rows, ftp) {
   return probs;
 }
 
+/** The peak planned watts of phase `index` of `phases` at `ftp` (a ramp's higher end), or NaN. */
+export function plannedPeakW(phases, index, ftp) {
+  const ph = (phases ?? [])[index];
+  if (!isObj(ph)) return NaN;
+  const pct = Math.max(Number(ph.target_pct), Number(ph.ramp_to_pct ?? ph.target_pct));
+  return (pct * ftp) / 100;
+}
+
+/** Plan problems of one rider's 1 Hz trace (at most 3 messages): every ERG row at or below its
+ *  phase's planned watts, or the 50 W floor where the plan asks for less (Siege never raises the
+ *  load: no directive of its own sets an ERG target, and the return from Overdrive comes back under
+ *  the plan). `phases`: the rider's plan phases (report.plans[peer].phases); `spans`: the rider's
+ *  phase spans (report.phases[peer]). In the first RETURN_PAD_S of a phase a row may still carry
+ *  the phase before's target (a client's row can name the new phase a write slot before its target
+ *  lands). */
+export function planTraceProblems(name, peer, rows, ftp, phases = [], spans = []) {
+  const probs = [];
+  for (const row of rows) {
+    if (row.mode !== 'ERG' || probs.length >= 3) continue;
+    const gt = Number(row.game_t ?? row.t);
+    const w = row.applied_target_w === undefined ? NaN : Number(row.applied_target_w);
+    const idx = Number(row.phase);
+    let plan = plannedPeakW(phases, idx, ftp);
+    const span = (spans ?? []).find((sp) => sp.index === idx);
+    if (span && gt - Number(span.start) < RETURN_PAD_S - EPS && idx > 0) plan = Math.max(plan, plannedPeakW(phases, idx - 1, ftp));
+    const cap = Math.max(plan, FLOOR_W) + RETURN_TOL_W;
+    if (Number.isFinite(plan) && w > cap + EPS) probs.push(`${name}: peer ${peer} ERG at ${fmt(w)} W at ${fmt(gt)} s (above the plan's ${fmt(plan)} W)`);
+  }
+  return probs;
+}
+
+/** A shift's wave target at offset 0 (shifts.json), for waveTargetProblems. */
+export const BASE_WAVE_PCT = { vo2: 112, short: 95, sweetspot: 90, endurance: 70 };
+
+/** Every WORK wave of every plan is exactly the shift's target plus the rider's offset (0 for bots
+ *  and without `--player-options`), never below 50%. The plan builder caps nothing from above. */
+export function waveTargetProblems(name, report) {
+  const probs = [];
+  const base = BASE_WAVE_PCT[report.content_id];
+  if (base === undefined) return probs;
+  const opts = Array.isArray(report.args?.player_options) ? report.args.player_options : [];
+  for (const [peer, plan] of Object.entries(report.plans ?? {})) {
+    const i = (report.slots ?? []).findIndex((s) => String(s.peer) === peer);
+    const slot = (report.slots ?? [])[i];
+    const off = slot && !slot.is_bot ? Number(opts[i]?.wave_offset ?? 0) : 0;
+    const want = Math.max(base + off, 50);
+    for (const ph of plan.phases ?? []) {
+      if (ph.kind === 'WORK' && Math.abs(ph.target_pct - want) > EPS) probs.push(`${name}: peer ${peer} ${ph.label} at ${ph.target_pct}%, wanted ${want}%`);
+    }
+  }
+  return probs;
+}
+
 /** Wave targets of every plan obey the offset clamps (<= 105 above 240 s, <= 117 otherwise, >= 50). */
 export function planProblems(name, report) {
   const probs = [];
@@ -392,6 +445,7 @@ export function planProblems(name, report) {
   for (const [peer, w] of Object.entries(report.plan_warnings ?? {})) {
     if (Array.isArray(w) && w.length) probs.push(`${name}: peer ${peer} plan warnings ${JSON.stringify(w)}`);
   }
+  probs.push(...waveTargetProblems(name, report));
   return probs;
 }
 
@@ -426,6 +480,7 @@ export function runProblems(name, r) {
   for (const [peer, rows] of Object.entries(r.trace ?? {})) {
     const slot = (r.slots ?? []).find((s) => String(s.peer) === peer);
     probs.push(...traceProblems(name, peer, rows, Number(slot?.ftp ?? 200)));
+    probs.push(...planTraceProblems(name, peer, rows, Number(slot?.ftp ?? 200), r.plans?.[peer]?.phases, r.phases?.[peer]));
   }
   if ((r.oversize_snapshots ?? 0) > 0) probs.push(`${name}: ${r.oversize_snapshots} snapshots over 16 KB`);
   if (Number(r.max_snapshot_bytes ?? 0) > MAX_SNAPSHOT_BYTES) probs.push(`${name}: largest snapshot ${r.max_snapshot_bytes} B (limit ${MAX_SNAPSHOT_BYTES})`);
