@@ -368,11 +368,11 @@ func _flag_band(e: Dictionary, state: WorkoutState, index: int, planned: float) 
 		e["flags"] = IN_BAND
 
 
-## rescue, AFK moving, AFK stopped, disconnected, (bot and in band ride on).
+## low cadence, AFK moving, AFK stopped, disconnected, (bot and in band ride on).
 func _tune_state(i: int, e: Dictionary) -> void:
 	match i:
 		1:
-			e["flags"] = WorkoutSnapshot.F_RESCUE
+			e["flags"] = 0
 			e["rpm"] = 40.0
 		2:
 			e["flags"] = WorkoutSnapshot.F_AFK

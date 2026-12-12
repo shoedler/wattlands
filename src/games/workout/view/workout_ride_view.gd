@@ -63,7 +63,6 @@ const GROUP_GLIDE_PX_S := 40.0
 ## Pennant flutter: cycles per metre (wind by speed, not cadence).
 const FLUTTER_PER_M := 0.8
 ## Grey of a rider's sprite by state: a plain tint, the pose and the bubble do the telling.
-const GREY_RESCUE := 0.35
 const GREY_AFK := 0.6
 const GREY_LINK := 1.0
 ## The bubble over a rider's head blinks at 2 Hz.
@@ -608,7 +607,6 @@ func _markers(state: WorkoutState, cam_d: float, road: PackedFloat64Array) -> Ar
 		var opts := {
 			"bot": r.is_bot,
 			"in_band": r.in_band,
-			"rescue": r.rescue,
 			"afk": r.afk or not r.connected,
 			"style": game.view_pennant() if peer == local_peer else "",
 		}
@@ -698,7 +696,7 @@ func _place(
 	m["bubble"] = bubble_of(r)
 	m["blink"] = floori(env_t * BLINK_HZ * 2.0) % 2
 	# A flag at rest hangs still, whatever the bike does.
-	var limp := r.rescue or r.afk or not r.connected
+	var limp := r.afk or not r.connected
 	m["flutter"] = 0 if limp else floori(shown * FLUTTER_PER_M * 2.0) % 2
 	m["dust"] = _dust(m, r, state, shown)
 
@@ -719,7 +717,7 @@ static func grey_of(r: WorkoutRiderState) -> float:
 		return GREY_LINK
 	if r.afk:
 		return GREY_AFK
-	return GREY_RESCUE if r.rescue else 0.0
+	return 0.0
 
 
 ## The fx bubble over a rider's head ("" for none).
@@ -728,14 +726,13 @@ static func bubble_of(r: WorkoutRiderState) -> String:
 		return "link"
 	if r.afk:
 		return "afk"
-	return "rescue" if r.rescue else ""
+	return ""
 
 
 ## What the pose rules read, all from the rider's state.
 func _facts(state: WorkoutState, r: WorkoutRiderState) -> Dictionary:
 	var course := state.is_course_phase(r.phase_index) and state.course != null
 	return {
-		"rescue": r.rescue,
 		"afk": r.afk,
 		"disconnected": not r.connected,
 		"v_mps": r.speed_mps(),

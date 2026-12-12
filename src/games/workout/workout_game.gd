@@ -91,15 +91,6 @@ func autopilot_intents(_peer_id: int) -> Array:
 	return []
 
 
-## A stagger: the rider is out of band while rescued (until on_rescue(peer, false)); nothing
-## else changes.
-func on_rescue(peer_id: int, active: bool) -> void:
-	var r := state.rider(peer_id)
-	if r != null:
-		r.rescue_cb = active
-		r.rescue = active
-
-
 ## A stagger: the slot stays and keeps its scores; it is out of band while AFK (until
 ## on_afk(peer, false)).
 func on_afk(peer_id: int, afk: bool) -> void:
@@ -198,7 +189,7 @@ func apply_progress(p_results: GameResults, progress: ProgressStore) -> Array:
 	return WorkoutProgress.apply(p_results, progress, ctx.local_peer if ctx != null else 0)
 
 
-## The lobby preview: total length and one line per phase, plus a .zwo's clamps.
+## The lobby preview: total length and one line per phase, plus a .zwo's changes and warnings.
 func session_preview(content_id: String) -> Dictionary:
 	var s := WorkoutSession.load_id(content_id, true)
 	return s.preview() if s != null else {}
@@ -296,7 +287,7 @@ func _announce(e: Dictionary) -> void:
 
 
 ## Power bands in SIM phases (BRIEF 3.6 power_band): Rolling road 76-105% FTP, sprints
-## after the warm-up 120-160% FTP. Entering an ERG phase clears a band Workout set.
+## 120-160% FTP. Entering an ERG phase clears a band Workout set.
 func _publish_bands(index: int) -> void:
 	var p := state.phase(index)
 	if p == null or p.kind == Wl.COOLDOWN:

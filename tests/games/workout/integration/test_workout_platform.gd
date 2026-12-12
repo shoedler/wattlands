@@ -57,8 +57,19 @@ func test_the_sample_zwo_imports_as_written() -> void:
 	if s == null:
 		return
 	assert_eq(s.source, "zwo")
-	assert_eq(s.clamps.size(), 0, "imported as written: no caps to clamp to")
-	assert_gt(s.warnings.size(), 0, "MaxEffort is unsupported")
+	assert_eq(
+		s.clamps,
+		(
+			["Block 7 (Steady 160%): 20 s to 30 s, ERG and SIM switches at least 30 s apart"]
+			as Array[String]
+		),
+		"imported as written but for the one block the switch spacing stretches"
+	)
+	assert_eq(s.warnings.size(), 1, "MaxEffort is unsupported: %s" % str(s.warnings))
+	assert_string_contains(s.warnings[0], "MaxEffort")
+	var burst := s.phases.filter(func(p: PlanPhase) -> bool: return p.target_pct == 160.0)
+	assert_eq(burst.size(), 1, "the 160% burst plays as written")
+	assert_almost_eq(s.total_s(), 1890.0, 0.001, "31:30 plus the cool-down: about 35 min")
 	for p in s.phases:
 		assert_true(p.lap)
 		assert_ne(p.label, "")
@@ -69,7 +80,7 @@ func test_the_sample_zwo_imports_as_written() -> void:
 	var pv := g.session_preview("zwo_sample")
 	var text := "\n".join(PackedStringArray(pv["lines"]))
 	for c in s.clamps:
-		assert_string_contains(text, c, "the preview lists every clamp")
+		assert_string_contains(text, "Changed: " + c, "the preview lists every change")
 
 
 func test_zwo_path_content() -> void:

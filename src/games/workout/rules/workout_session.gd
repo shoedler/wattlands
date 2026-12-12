@@ -11,32 +11,22 @@ extends RefCounted
 ## {"id": "zwo_sample", "label": ..., "summary": ..., "zwo": "zwo/sample.zwo"}
 ## [/codeblock]
 ## Optional keys: "course" (WorkoutCourse spec, needed by SIM phases with grade_source
-## "course"), "band_pct" ([lo, hi] % FTP for SIM WORK phases, default [76, 105]) and
-## "warmup_only" (true for e2e: the whole session stays inside the warm-up limits instead
-## of opening with the 5-minute ramp). Content id "zwo:<path>" imports any .zwo file.
-## Every phase has lap = true and a label; the platform appends the cool-down.
+## "course") and "band_pct" ([lo, hi] % FTP for SIM WORK phases, default [76, 105]).
+## Content id "zwo:<path>" imports any .zwo file. Every phase has lap = true and a label;
+## the platform appends the cool-down. A session plays its targets as written: the trainer's
+## own limits (BRIEF 4.6: the 50 W floor, the trainer's maximum) are the platform's job.
 
 const SESSIONS_DIR := "sessions"
 const CONTENT_DIR := "res://content/workout"
 const ZWO_PREFIX := "zwo:"
-const TOP_KEYS: Array[String] = [
-	"id", "label", "summary", "phases", "zwo", "course", "band_pct", "warmup_only"
-]
+const TOP_KEYS: Array[String] = ["id", "label", "summary", "phases", "zwo", "course", "band_pct"]
 const PHASE_KEYS: Array[String] = [
 	"kind", "mode", "target_pct", "ramp_to_pct", "duration_s", "lap", "label", "grade_source"
 ]
 const GAME_KINDS: Array[String] = [Wl.WARMUP, Wl.WORK, Wl.RECOVERY, Wl.FREE]
-const WARMUP_S := 300.0
-const WARMUP_FROM_PCT := 50.0
-const WARMUP_TO_PCT := 65.0
-const WARMUP_MAX_PCT := 65.0
-const MAX_PCT := 150.0
 const DEFAULT_BAND_PCT := [76.0, 105.0]
 ## The platform's appended cool-down (PlanValidator.COOLDOWN_S).
 const COOLDOWN_S := 180.0
-## BRIEF 4.6.1's ERG floor in % FTP (the governor also keeps 50 W). An imported block below it
-## (Power="0" rests) is raised to it and listed as a clamp, never rejected (W3 WO-5).
-const FLOOR_PCT := 30.0
 ## A FREE phase this long or shorter is a sprint (BRIEF 3.7's 30 s sprints): sprint band,
 ## banner, countdown and SprintRule scoring. A longer one (an imported FreeRide) is free
 ## riding: no band, no sprint (W3 WO-6).
@@ -53,10 +43,10 @@ var summary: String = ""
 var phases: Array[PlanPhase] = []
 var course: WorkoutCourse = null
 var band_pct: Array = DEFAULT_BAND_PCT.duplicate()
-var warmup_only: bool = false
 ## "json" or "zwo".
 var source: String = "json"
-## .zwo imports: the file, its workout name, and the importer's clamps and warnings.
+## .zwo imports: the file, its workout name, and the importer's changes ("clamps": blocks it
+## stretched for the 30 s ERG/SIM switch spacing) and warnings.
 var zwo_path: String = ""
 var zwo_name: String = ""
 var clamps: Array[String] = []
@@ -107,7 +97,6 @@ static func parse(
 	s.id = content_id
 	s.label = str(d["label"])
 	s.summary = str(d["summary"])
-	s.warmup_only = bool(d.get("warmup_only", false))
 	if d.has("band_pct"):
 		s.band_pct = [float(d["band_pct"][0]), float(d["band_pct"][1])]
 	if d.has("course"):
@@ -138,8 +127,6 @@ static func validate(data: Variant, content_id: String) -> Array[String]:
 	for key: String in ["label", "summary"]:
 		if not (d.get(key) is String) or not str(d[key]).begins_with("WORKOUT_"):
 			errs.append("%s: must be a WORKOUT_ strings key" % key)
-	if d.has("warmup_only") and not (d["warmup_only"] is bool):
-		errs.append("warmup_only: must be true or false")
 	if d.has("band_pct"):
 		var b: Variant = d["band_pct"]
 		if (
@@ -149,9 +136,8 @@ static func validate(data: Variant, content_id: String) -> Array[String]:
 			or not _is_number(b[1])
 			or float(b[0]) <= 0.0
 			or float(b[0]) >= float(b[1])
-			or float(b[1]) > MAX_PCT
 		):
-			errs.append("band_pct: must be [lo, hi] with 0 < lo < hi <= 150")
+			errs.append("band_pct: must be [lo, hi] with 0 < lo < hi")
 	var has_course := d.has("course")
 	if has_course:
 		errs.append_array(WorkoutCourse.spec_errors(d["course"]))
@@ -185,39 +171,14 @@ static func validate(data: Variant, content_id: String) -> Array[String]:
 		errs.append('course: required by phases with grade_source "course"')
 	if has_course and not uses_course:
 		errs.append("course: no phase uses it")
-	var warmup_only := bool(d.get("warmup_only", false))
-	if warmup_only:
-		var total := 0.0
-		for pd: Dictionary in arr:
-			total += float(pd["duration_s"])
-			for key: String in ["target_pct", "ramp_to_pct"]:
-				if pd.has(key) and float(pd[key]) > WARMUP_MAX_PCT:
-					errs.append(
-						"warmup_only: %s %s is above %s%% FTP" % [pd["label"], key, WARMUP_MAX_PCT]
-					)
-		if total > WARMUP_S:
-			errs.append(
-				(
-					"warmup_only: the session lasts %s s, more than the %s s warm-up"
-					% [total, WARMUP_S]
-				)
-			)
-	else:
-		var w: Dictionary = arr[0]
-		if (
-			str(w["kind"]) != Wl.WARMUP
-			or str(w["mode"]) != Wl.ERG
-			or float(w["duration_s"]) != WARMUP_S
-			or float(w.get("target_pct", -1.0)) != WARMUP_FROM_PCT
-			or float(w.get("ramp_to_pct", -1.0)) != WARMUP_TO_PCT
-		):
-			errs.append("phases[0]: must be the 5-minute WARMUP ERG ramp from 50 to 65 % FTP")
 	return errs
 
 
-## `max_pct`: the highest ERG target allowed (MAX_PCT for authored sessions; an imported .zwo
-## block keeps what its file says, so from_zwo passes INF).
-static func _phase_errors(pd: Dictionary, i: int, max_pct: float = MAX_PCT) -> Array[String]:
+## Every problem with one phase entry. An ERG target only has to be a number >= 0 (the
+## PlanValidator's rule): a session and an imported .zwo block play as written, a Power="0" rest
+## included, and the governor keeps the trainer inside its own limits (the 50 W floor, the
+## trainer's maximum).
+static func _phase_errors(pd: Dictionary, i: int) -> Array[String]:
 	var errs: Array[String] = []
 	var at := "phases[%d]" % i
 	for key: Variant in pd.keys():
@@ -241,21 +202,13 @@ static func _phase_errors(pd: Dictionary, i: int, max_pct: float = MAX_PCT) -> A
 	if not (pd.get("label") is String) or str(pd["label"]).strip_edges() == "":
 		errs.append("%s.label: must be a non-empty string" % at)
 	if mode == Wl.ERG:
-		if (
-			not _is_number(pd.get("target_pct"))
-			or float(pd["target_pct"]) <= 0.0
-			or float(pd["target_pct"]) > max_pct
-		):
-			errs.append("%s.target_pct: must be a number in (0, %s]" % [at, _pct_text(max_pct)])
+		if not _is_number(pd.get("target_pct")) or float(pd["target_pct"]) < 0.0:
+			errs.append("%s.target_pct: must be a number >= 0" % at)
 		if (
 			pd.has("ramp_to_pct")
-			and (
-				not _is_number(pd["ramp_to_pct"])
-				or float(pd["ramp_to_pct"]) <= 0.0
-				or float(pd["ramp_to_pct"]) > max_pct
-			)
+			and (not _is_number(pd["ramp_to_pct"]) or float(pd["ramp_to_pct"]) < 0.0)
 		):
-			errs.append("%s.ramp_to_pct: must be a number in (0, %s]" % [at, _pct_text(max_pct)])
+			errs.append("%s.ramp_to_pct: must be a number >= 0" % at)
 		if pd.has("grade_source"):
 			errs.append("%s.grade_source: only for SIM phases" % at)
 		if kind == Wl.FREE:
@@ -287,10 +240,12 @@ static func _phase_from(pd: Dictionary, p_course: WorkoutCourse) -> PlanPhase:
 	return p
 
 
-## Imports a .zwo file through ZwoImport (BRIEF 3.7): phases come back clamped to 4.6
-## and the warm-up limits with a warm-up prefix; their clamps and warnings are kept for
-## session_preview(). Workout then sets lap = true and a label on every phase and turns
-## an imported cool-down block into a RECOVERY phase (the platform appends its own).
+## Imports a .zwo file through ZwoImport (BRIEF 3.7): phases come back as the file wrote them,
+## apart from a block stretched for the 30 s ERG/SIM switch spacing; those changes and the
+## warnings are kept for session_preview(). Workout then sets lap = true and a label on every
+## phase and turns an imported cool-down block into a RECOVERY phase (the platform appends its
+## own). A block below the trainer's floor (a Power="0" rest) stays as written: the governor
+## holds the 50 W floor while it plays.
 static func from_zwo(content_id: String, path: String, quiet: bool = false) -> WorkoutSession:
 	if path == "" or not FileAccess.file_exists(path):
 		if quiet:
@@ -342,13 +297,12 @@ static func from_zwo(content_id: String, path: String, quiet: bool = false) -> W
 		if p.label.strip_edges() == "":
 			p.label = block_label(strings, n)
 		p.open_ended = false
-		_raise_to_floor(p, s, strings, n)
 		s.phases.append(p)
 	var errs: Array[String] = []
 	if s.phases.is_empty():
 		errs.append("the workout has no supported blocks")
 	for i in s.phases.size():
-		var pe := _phase_errors(_phase_dict(s.phases[i]), i, INF)
+		var pe := _phase_errors(_phase_dict(s.phases[i]), i)
 		errs.append_array(pe)
 	if not errs.is_empty():
 		push_error("WorkoutSession: .zwo %s rejected: %s" % [path, "; ".join(errs)])
@@ -356,51 +310,9 @@ static func from_zwo(content_id: String, path: String, quiet: bool = false) -> W
 	return s
 
 
-static func _pct_text(max_pct: float) -> String:
-	return "%d" % roundi(max_pct) if is_finite(max_pct) else "inf"
-
-
 ## True for a sprint: a FREE phase of at most SPRINT_MAX_S (see SPRINT_MAX_S).
 static func is_sprint(p: PlanPhase) -> bool:
 	return p != null and p.kind == Wl.FREE and p.duration_s <= SPRINT_MAX_S + 1e-6
-
-
-## An imported ERG block below the 30 % FTP floor (a Power="0" rest) rides at the floor, as
-## the governor would make it anyway. Like the importer's own clamps (W4r2 R17): the block's label
-## names the new range when it ends in the old one ("Steady 0%" becomes "Steady 30%", which is also
-## the banner and the FIT lap name), a ramp raised to the floor at both ends becomes a steady block,
-## and the clamp line reads "Block 3 (Steady 0%): 0% to 30%, the trainer's 30% FTP floor".
-## `n` is the phase's 1-based number, the block number when the importer gave none.
-static func _raise_to_floor(p: PlanPhase, s: WorkoutSession, strings: GameStrings, n: int) -> void:
-	if p.mode != Wl.ERG:
-		return
-	var low_ramp := p.has_ramp() and p.ramp_to_pct < FLOOR_PCT
-	if p.target_pct >= FLOOR_PCT and not low_ramp:
-		return
-	var was := range_text(p)
-	var old_label := p.label
-	p.target_pct = maxf(p.target_pct, FLOOR_PCT)
-	if p.has_ramp():
-		p.ramp_to_pct = maxf(p.ramp_to_pct, FLOOR_PCT)
-		if is_equal_approx(p.ramp_to_pct, p.target_pct):
-			p.ramp_to_pct = PlanPhase.NONE
-	var now := range_text(p)
-	if p.label.ends_with(" " + was):
-		p.label = p.label.left(p.label.length() - was.length()) + now
-	var block := block_label(strings, int(p.meta.get("zwo_block", n)))
-	var name := old_label if old_label == block else "%s (%s)" % [block, old_label]
-	var args := {"label": name, "from": was, "to": now, "floor": _pct(FLOOR_PCT)}
-	if strings != null and strings.has("WORKOUT_CLAMP_FLOOR"):
-		s.clamps.append(strings.t("WORKOUT_CLAMP_FLOOR", args))
-	else:
-		s.clamps.append("{label}: {from} to {to}, the trainer's {floor}% FTP floor".format(args))
-
-
-## A phase's % FTP range as the importer writes it in labels and clamp lines: "30%", "0-20%".
-static func range_text(p: PlanPhase) -> String:
-	if not p.has_ramp():
-		return "%s%%" % _pct(p.target_pct)
-	return "%s-%s%%" % [_pct(p.target_pct), _pct(p.ramp_to_pct)]
 
 
 ## The label of imported block `n` ("Block 3"), which is also its FIT lap name. Plain text
@@ -472,7 +384,7 @@ func start_s(index: int) -> float:
 
 
 ## The lobby preview (GameModule.session_preview): title, total and one line per phase,
-## then the importer's clamps and warnings.
+## then the importer's changes and warnings.
 func preview() -> Dictionary:
 	var strings := GameStrings.new()
 	var lines: Array[String] = []

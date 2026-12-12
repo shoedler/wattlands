@@ -9,21 +9,18 @@ var peer_id: int = 0
 var slot_index: int = 0
 var name: String = ""
 var ftp: float = 200.0
-var ftp_verified: bool = true
 var is_bot: bool = false
 var speed: SpeedModel = null
 ## Distance ridden inside the current course phase (m), for the course profile.
 var course_d: float = 0.0
 var phase_index: int = -1
 var in_band: bool = false
-## Shown state: telemetry's flags or the platform's callbacks below.
-var rescue: bool = false
+## Shown state: telemetry's flags or the platform's callback below.
 var afk: bool = false
 var connected: bool = true
-## Set by GameModule.on_rescue / on_afk (host) and held until the matching false call, so a
-## stagger the platform reports only through the callback (an AFK mark before telemetry
-## says so, a rejoin before fresh pedaling) still counts as out of band.
-var rescue_cb: bool = false
+## Set by GameModule.on_afk (host) and held until the matching false call, so a stagger the
+## platform reports only through the callback (an AFK mark before telemetry says so, a rejoin
+## before fresh pedaling) still counts as out of band.
 var afk_cb: bool = false
 var power_w: float = 0.0
 var cadence_rpm: float = 0.0
@@ -48,7 +45,6 @@ static func from_slot(slot: PlayerSlot) -> WorkoutRiderState:
 	r.slot_index = slot.slot_index
 	r.name = slot.name
 	r.ftp = slot.ftp if slot.ftp > 0.0 else 200.0
-	r.ftp_verified = slot.ftp_verified
 	r.is_bot = slot.is_bot
 	r.speed = SpeedModel.create(slot.rider_mass_kg if slot.rider_mass_kg > 0.0 else 75.0)
 	return r

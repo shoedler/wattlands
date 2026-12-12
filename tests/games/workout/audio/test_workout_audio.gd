@@ -1,7 +1,7 @@
 extends GutTest
 ## Workout's sound through its adapter, the real ride view and the real game: strokes 1:1 with the
-## cranks the rider sheets draw, a dead stop, the local rider leading, what each clock drives, and no
-## crowd in the warm-up (BRIEF 4.6.8). Headless: the kit records and plays nothing.
+## cranks the rider sheets draw, a dead stop, the local rider leading, what each clock drives, and a
+## crowd for every scored sprint, wherever it sits. Headless: the kit records and plays nothing.
 
 const U := preload("res://tests/games/workout/workout_test_util.gd")
 const BANK := "res://assets/workout/audio/audio.json"
@@ -59,7 +59,7 @@ func _in_range(at: Array, to: float) -> int:
 	return n
 
 
-## A sprint after the warm-up, or -1.
+## The first scored sprint, or -1.
 func _scored_sprint(state: WorkoutState) -> int:
 	for i in state.phases.size():
 		if WorkoutCrowd.cheers_for(state, i):
@@ -832,7 +832,8 @@ func test_the_crowd_fades_with_the_screen_edge() -> void:
 	assert_eq(view.audio.crowd_near(), 0.0)
 
 
-func test_a_warmup_sprint_gets_no_crowd_and_no_cheer() -> void:
+## No warm-up rule any more: e2e's sprint at 90 s has its crowd and its cheer like any other.
+func test_an_early_sprint_gets_its_crowd_and_cheer() -> void:
 	var view := _view("e2e")
 	var g := view.game
 	var i := g.state.phases.size() - 1
@@ -840,17 +841,16 @@ func test_a_warmup_sprint_gets_no_crowd_and_no_cheer() -> void:
 		if WorkoutSession.is_sprint(g.state.phase(k)):
 			i = k
 	assert_true(WorkoutSession.is_sprint(g.state.phase(i)), "e2e's sprint")
-	assert_false(WorkoutCrowd.cheers_for(g.state, i), "it is in the warm-up")
+	assert_lt(g.state.phase_start_s(i), 300.0, "inside the first 5 minutes")
+	assert_true(WorkoutCrowd.cheers_for(g.state, i))
 	_into_sprint(view, i)
-	assert_eq(view.audio.crowd_near(), 0.0)
-	assert_eq(_count(view, "crowd_clap"), 0)
-	assert_eq(_count(view, "crowd_loop"), 0)
-	assert_eq(_count(view, "cowbell"), 0)
+	assert_gt(view.audio.crowd_near(), 0.0, "the crowd is there")
+	assert_gt(_count(view, "crowd_clap"), 0, "they clap")
 	g.cue.emit(
 		WorkoutRules.EV_SPRINT, {"type": WorkoutRules.EV_SPRINT, "i": i, "r": [[1, 300, 50, 1]]}
 	)
 	_frames(view, 1.5)
-	assert_eq(_count(view, "crowd_cheer"), 0, "BRIEF 4.6.8")
+	assert_eq(_count(view, "crowd_cheer"), 1, "and cheer at the finish")
 
 
 # --- events ---------------------------------------------------------------------------

@@ -56,16 +56,18 @@ func _target(g: WorkoutGame, t: Telemetry = null) -> Dictionary:
 # --- instruction ---------------------------------------------------------------------
 
 
-func test_instruction_low_cadence_and_rescue_come_first() -> void:
+## The low-cadence warning is Workout's own coaching: spin up to the platform's 70 rpm. The old
+## rescue flag (always false now) says nothing.
+func test_instruction_low_cadence_comes_first() -> void:
 	var g := _game_at("easy_30", 400.0)
 	var line := _instruction(g, _tm(), true)
 	assert_eq(line["key"], "WORKOUT_HUD_DO_SPIN")
-	assert_eq(line["args"], [roundi(HudRiderNumbers.RESCUE_RECOVER_RPM)])
+	assert_eq(line["args"], [roundi(HudRiderNumbers.LOW_CADENCE_RPM)])
 	assert_true(line["urgent"])
 	assert_eq(M.say(g, line), "SPIN 70+ RPM")
-	var rescued := _tm()
-	rescued.rescue = true
-	assert_eq(_instruction(g, rescued)["key"], "WORKOUT_HUD_DO_SPIN", "rescue says the same")
+	var flagged := _tm()
+	flagged.rescue = true
+	assert_eq(M.say(g, _instruction(g, flagged)), "HOLD 130 W", "no rescue prompt")
 
 
 func test_instruction_by_phase() -> void:
@@ -76,8 +78,8 @@ func test_instruction_by_phase() -> void:
 	assert_eq(M.say(sprint, _instruction(sprint, _tm(300.0, 100.0, Wl.SIM))), "SPRINT 240+ W")
 	var rolling := _game_at("rolling_road", 600.0)
 	assert_eq(M.say(rolling, _instruction(rolling, _tm(180.0, 90.0, Wl.SIM))), "HOLD 152-210 W")
-	var warm_sprint := _game_at("e2e", 100.0)
-	assert_eq(M.say(warm_sprint, _instruction(warm_sprint)), "FREE RIDE", "a warm-up sprint")
+	var early_sprint := _game_at("e2e", 100.0)
+	assert_eq(M.say(early_sprint, _instruction(early_sprint)), "SPRINT 240+ W", "at 1:40 too")
 	var cool := _game_at("easy_30", cool_start(erg) + 10.0)
 	assert_eq(M.say(cool, _instruction(cool, _tm())), "EASY SPIN")
 
@@ -114,14 +116,15 @@ func test_target_text() -> void:
 	assert_eq(M.say(cool, _target(cool)), "EASY")
 
 
-func test_a_warm_up_sprint_is_free_ride_never_sprint() -> void:
+## No warm-up rule any more: a sprint in the first 300 s (e2e's, at 1:30) is a sprint, as the plan
+## says.
+func test_an_early_sprint_is_a_sprint() -> void:
 	var g := _game_at("e2e", 100.0)
 	assert_true(
 		WorkoutSession.is_sprint(g.state.phase(g.state.phase_index)), "it is a sprint phase"
 	)
-	assert_eq(_target(g)["key"], "WORKOUT_HUD_FREE_RIDE")
-	assert_eq(M.say(g, _target(g)), "FREE RIDE")
-	assert_false(M.say(g, _target(g)).contains("SPRINT"))
+	assert_eq(_target(g)["key"], "WORKOUT_HUD_SPRINT")
+	assert_eq(M.say(g, _target(g)), "SPRINT 240+ W")
 
 
 func test_the_erg_target_prefers_the_applied_watts() -> void:
@@ -247,11 +250,11 @@ func test_next_uses_the_banner_text_and_the_cool_down_its_own_key() -> void:
 	assert_eq(M.next_text(g, last + 1), "Finish")
 
 
-func test_next_never_calls_a_warm_up_sprint_a_sprint() -> void:
+func test_next_calls_an_early_sprint_a_sprint() -> void:
 	var g := _game_at("e2e", 70.0)
 	var next := M.next_text(g, M.phase_index(g.state, g.state.rider(1)) + 1)
-	assert_false(next.contains("Shift up"), next)
-	assert_string_contains(next, "ride free")
+	assert_string_contains(next, "Shift up")
+	assert_false(next.contains("ride free"), next)
 
 
 func test_timeline_before_the_first_step() -> void:
@@ -315,7 +318,6 @@ func test_crew_reads_the_roster_first() -> void:
 		{
 			"raw_w": 182.0,
 			"ftp_pct": 91.0,
-			"rescue": false,
 			"afk": false,
 			"connected": true,
 			"status": {"in_band": true},
@@ -346,8 +348,8 @@ func test_crew_falls_back_on_the_state() -> void:
 func test_score_in_a_sprint_and_on_a_course() -> void:
 	var sprint := _game_at("easy_30", 670.0)
 	assert_eq(M.score(sprint, _tm(300.0, 100.0, Wl.SIM), 412.0)["peak"], "PEAK 412 W")
-	var warm := _game_at("e2e", 100.0)
-	assert_eq(M.score(warm, _tm(300.0, 100.0, Wl.SIM), 412.0)["peak"], "", "no peak in the warm-up")
+	var early := _game_at("e2e", 100.0)
+	assert_eq(M.score(early, _tm(300.0, 100.0, Wl.SIM), 412.0)["peak"], "PEAK 412 W", "e2e's too")
 	var erg := _game_at("easy_30", 400.0)
 	assert_eq(M.score(erg, _tm(), 300.0)["peak"], "")
 	assert_eq(M.score(erg, _tm(), 0.0)["grade_pct"], "", "no grade off a course")

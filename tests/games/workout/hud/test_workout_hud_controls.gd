@@ -161,7 +161,7 @@ func test_8_crew_cards_fit_the_plate() -> void:
 		assert_true(plate.encloses(r), "card %d" % i)
 		# the line and a flag (no lamp beside a flag) never collide in a card
 		assert_lte(
-			D.tall_w("482W 241%") + 2.0 + D.tall_w("RESCUE"), float(r.size.x - 8), "card %d" % i
+			D.tall_w("482W 241%") + 2.0 + D.tall_w("LINK"), float(r.size.x - 8), "card %d" % i
 		)
 		assert_lte(D.tall_w(longest) + 3.0 + 5.0 + 2.0 + D.tall_w("100%"), float(r.size.x - 8))
 

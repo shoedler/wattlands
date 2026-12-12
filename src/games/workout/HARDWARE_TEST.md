@@ -32,7 +32,7 @@ Commands that drive the trainer pass `--allow-hw` to the wrapper (`tools/godot.p
 
 ## 6. A .zwo of your own
 
-- [ ] Start the app with `--content=zwo:<absolute path to a .zwo>` (or pick Sample .zwo in the lobby). Expected: the session preview lists the blocks and every skipped tag; the ride follows the file's targets, never under 50 W.
+- [ ] Start the app with `--content=zwo:<absolute path to a .zwo>` (or pick Sample .zwo in the lobby). Expected: the session preview lists the blocks, every skipped tag and every block the importer stretched to keep ERG/SIM switches 30 s apart (in Sample .zwo, the 160% burst from 20 s to 30 s); the ride follows the file's targets as written, the warm-up's 70% and the 160% burst included, never under 50 W and never past the trainer's maximum.
 
 ## 7. The look on your own screen
 
@@ -53,6 +53,6 @@ Nobody has heard this audio: every number behind it was measured offline. Listen
 - [ ] In a sprint, pull the trainer's power or link so a real safety prompt fires. Expected: the warning stands clear of everything, the bike, the road and the interface sounds drop away at once and come back over two seconds; a start countdown keeps its level. If it is hard to hear over your fan, say so: this is the one sound that must never be missed.
 - [ ] Ride all of Easy 30 listening to the birds. Expected: a busy dawn chorus at the start that thins out as the sky brightens, with single calls by the cool-down, and never a stretch that sounds empty.
 - [ ] Shift in a sprint. Expected: a click, then the chain crossing a moment later, up and down audibly different.
-- [ ] Ride a scored sprint (the first in Easy 30). Expected: the crowd grows as it comes on screen, claps and rings its bell on your cadence, cheers at the finish, and fades as it leaves the screen. There is no crowd in the warm-up.
+- [ ] Ride a scored sprint (the first in Easy 30). Expected: the crowd grows as it comes on screen, claps and rings its bell on your cadence, cheers at the finish, and fades as it leaves the screen. In E2E the sprint at 1:30 gets its crowd and cheer too.
 - [ ] Ride above FTP for three minutes. Expected: your breath and the bottom bracket come up with the effort. If the breath tires you, say so: it gets deleted, not hidden.
 - [ ] Note what tires you over half an hour, and set the levels in Settings > Audio (Machines holds your legs and chain: it goes silent when you stop pedalling; Effects the tyres, wind, freewheel, bell and crowd; Ambience the birds, grass and what is far off).

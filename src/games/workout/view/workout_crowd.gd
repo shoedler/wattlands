@@ -1,7 +1,6 @@
 class_name WorkoutCrowd
 extends Node2D
-## The roadside crowd and the gantry of a scored sprint. Never in the first 300 s (BRIEF 4.6.8): a
-## cheering crowd under a SPRINT gantry would ask for the effort the warm-up forbids. Nobody pops in
+## The roadside crowd and the gantry of a scored sprint, wherever the session puts one. Nobody pops in
 ## on screen: a crowd starts past the screen's right edge and ends at where that edge was. People
 ## stand in clumps with open verge between them, not in a line: a clump overlaps itself, its members
 ## stand a few px apart in depth, and the ones further back are in shade, so the crowd has its own
@@ -47,11 +46,9 @@ func prepare(p_kit: WorkoutKit, p_seed: int) -> WorkoutCrowd:
 	return self
 
 
-## Does phase `i` get a crowd: a sprint with a scored effort, after the warm-up.
+## Does phase `i` get a crowd: a sprint with a scored effort.
 static func cheers_for(state: WorkoutState, i: int) -> bool:
-	if not WorkoutSession.is_sprint(state.phase(i)):
-		return false
-	return state.phase_start_s(i) >= WorkoutHud.WARMUP_S
+	return WorkoutSession.is_sprint(state.phase(i))
 
 
 ## The cheering phase at plan time `t` (from LEAD_S before it to its end), -1 if none.

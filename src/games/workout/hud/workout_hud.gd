@@ -8,7 +8,7 @@ extends RefCounted
 ##  - bottom left: my numbers (WorkoutHudMine: watts, %FTP, cadence, the instruction, W' and the gear);
 ##  - bottom centre: the crew (WorkoutHudCrew); bottom right: the score (WorkoutHudScore), with the
 ##    ride's kcal and elapsed time at its foot.
-## WorkoutHudModel holds what they show. The platform's rescue, warm-up and link notices stay on.
+## WorkoutHudModel holds what they show. The platform's link notices stay on.
 
 const READOUT_TIB := "workout_tib"
 ## Teammate status refresh (sim steps) when nothing flips.
@@ -17,10 +17,8 @@ const STATUS_EVERY_TICKS := 20
 const READOUT_EVERY_TICKS := 10
 const SPRINT_WARN_S := 10.0
 const BANNER_S := 4.0
-## Sprint power band shown on the gauge (x FTP) outside the warm-up (the rule needs 1.2).
+## Sprint power band shown on the gauge (x FTP; the rule needs 1.2).
 const SPRINT_BAND := [1.2, 1.6]
-## The first 300 s of the plan are the warm-up (BRIEF 4.6.8): no sprint band there.
-const WARMUP_S := 300.0
 ## The layout (art px of the 960 x 540 base; the HudLayer anchors it on the flexible canvas).
 const LAYOUT := {
 	"timeline": Rect2i(240, 6, 480, 66),
@@ -98,15 +96,14 @@ static func help() -> Array[Dictionary]:
 
 
 ## The power band (W) for `rider` in SIM phase `index`, or [] for none:
-## Rolling road: the session band (76-105% FTP); a FREE sprint after the warm-up:
-## 120-160% FTP; a sprint inside the first 300 s: none (the rider stays easy there); a
-## longer FREE phase (free riding, WorkoutSession.is_sprint false): none.
+## Rolling road: the session band (76-105% FTP); a FREE sprint: 120-160% FTP, wherever the
+## session puts it; a longer FREE phase (free riding, WorkoutSession.is_sprint false): none.
 static func band_for(state: WorkoutState, index: int, rider: WorkoutRiderState) -> Array:
 	var p := state.phase(index)
 	if p == null or p.mode != Wl.SIM:
 		return []
 	if p.kind == Wl.FREE:
-		if state.phase_start_s(index) < WARMUP_S or not WorkoutSession.is_sprint(p):
+		if not WorkoutSession.is_sprint(p):
 			return []
 		return [float(SPRINT_BAND[0]) * rider.ftp, float(SPRINT_BAND[1]) * rider.ftp]
 	return [

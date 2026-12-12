@@ -3,11 +3,10 @@ extends GutTest
 ## needs sdk-runtime's runner, the governor and MockTrainer). Left out of game-workout's W1
 ## test command; the full suite runs it.
 ##
-## Assertions: e2e stays inside the warm-up limits in HOST play; a zwo path content id reaches
-## every client; the same seed gives the same report hash; the human and the bot both ride e2e
-## in band; a 0 W rider grades D. A
-## compliant rider finishing every built-in session and the sample .zwo with an A or better, in
-## band, inside the warm-up limits and with no duration limit latched, is tests/scenarios/workout
+## Assertions: e2e rides its plan as written in HOST play, above the 50 W floor; a zwo path
+## content id reaches every client; the same seed gives the same report hash; the human and the
+## bot both ride e2e in band; a 0 W rider grades D. A compliant rider finishing every built-in
+## session and the sample .zwo with an A or better is tests/scenarios/workout
 ## (test_workout_sessions.gd, test_zwo_import.gd), which holds the human row only.
 
 var _tmp: String = ""
@@ -71,7 +70,9 @@ func _run(content: String, extra: Array[String] = []) -> Dictionary:
 	return report
 
 
-func test_e2e_host_play_stays_inside_the_warmup_limits() -> void:
+## Workout sends no directives, so the trainer rides e2e's plan as written: no ERG target above the
+## plan's highest (65% FTP), none under the governor's 50 W floor.
+func test_e2e_host_play_rides_the_plan_as_written() -> void:
 	var report := _run("e2e", ["--players=3", "--bots=0"])
 	if report.is_empty():
 		return
@@ -80,18 +81,15 @@ func test_e2e_host_play_stays_inside_the_warmup_limits() -> void:
 	var points: Array[Dictionary] = []
 	_collect(trace, points)
 	assert_gt(points.size(), 0, "the report has 1 Hz traces")
+	var erg := 0
 	for pt in points:
-		for key: String in ["applied_pct", "applied_ftp_pct"]:
-			if pt.has(key):
-				assert_true(
-					float(pt[key]) <= 65.0 + 0.001, "%s inside the warm-up cap: %s" % [key, pt]
-				)
-		for key: String in ["applied_grade_pct", "applied_grade"]:
-			if pt.has(key):
-				assert_true(
-					float(pt[key]) >= -2.0 - 0.001 and float(pt[key]) <= 3.0 + 0.001,
-					"%s inside -2..+3: %s" % [key, pt]
-				)
+		if int(pt["applied_target_w"]) <= 0:
+			continue
+		erg += 1
+		assert_gte(int(pt["applied_target_w"]), 50, "the 50 W floor: %s" % [pt])
+		if pt.has("applied_pct"):
+			assert_lte(float(pt["applied_pct"]), 65.0 + 0.001, "the plan's own targets: %s" % [pt])
+	assert_gt(erg, 0, "ERG points in the trace")
 
 
 ## Every Dictionary inside `v` that looks like a trace point.

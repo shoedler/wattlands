@@ -1,6 +1,6 @@
 extends GutTest
 ## WorkoutGame as a GameModule (BRIEF 3.6, 3.7): plans for every rider, the HUD spec, host
-## HUD calls during a session, no directives, no lap markers, staggers on rescue and AFK,
+## HUD calls during a session, no directives, no lap markers, staggers on AFK,
 ## zero input, and a whole session per built-in content with compliant synthetic riders.
 
 const U := preload("res://tests/games/workout/workout_test_util.gd")
@@ -220,39 +220,36 @@ func test_course_position_follows_the_applied_sim_grade() -> void:
 	assert_eq(WorkoutRules.course_speed_grade(no_course, steep, tel_erg), 0.0)
 
 
-func test_rescue_and_afk_are_staggers() -> void:
+## A rider who sags to 50% FTP for 60 s of the first threshold block (index 1, 300 s) is out of
+## band only by power: the governor has no rescue, and the GameModule's on_rescue hook, which the
+## platform never calls, changes nothing. AFK for the first 30 s of the second block (index 3) is
+## a stagger; the platform calls on_afk on the transitions, as the GameHost does.
+func test_a_power_sag_and_afk_cost_only_time_in_band() -> void:
 	var g := U.game("threshold", U.players(2))
 	autofree(g)
-	# Rider 2 is rescued for the first 60 s of the first threshold block (index 1, 300 s) and
-	# AFK for the first 30 s of the second (index 3); the platform calls on_rescue / on_afk
-	# on the transitions, as the GameHost does.
-	var rescued := func(slot: PlayerSlot, p: PlanPhase, ps: PhaseState, tick: int) -> Dictionary:
+	var sagging := func(slot: PlayerSlot, p: PlanPhase, ps: PhaseState, tick: int) -> Dictionary:
 		var v := U.compliant(slot, p, ps)
 		if slot.peer_id != 2:
 			return v
 		if ps.index == 1 and ps.elapsed_s < 60.0:
-			v["rescue"] = true
 			v["power_w"] = 0.5 * slot.ftp
-			v["applied_target_w"] = int(0.5 * slot.ftp)
 		if ps.index == 3 and ps.elapsed_s < 30.0:
 			v["afk"] = true
 			v["power_w"] = 0.0
-		if ps.index == 1 and is_zero_approx(ps.elapsed_s):
+		if ps.index == 1 and is_equal_approx(ps.elapsed_s, 120.0):
 			g.on_rescue(2, true)
-		elif ps.index == 1 and is_equal_approx(ps.elapsed_s, 60.0):
-			g.on_rescue(2, false)
 		elif ps.index == 3 and is_zero_approx(ps.elapsed_s):
 			g.on_afk(2, true)
 		elif ps.index == 3 and is_equal_approx(ps.elapsed_s, 30.0):
 			g.on_afk(2, false)
 		return v
-	U.ride(g, rescued)
+	U.ride(g, sagging)
 	var r := g.state.rider(2)
 	assert_almost_eq(r.interval_fraction(1), (480.0 - 60.0) / 480.0, 0.001)
 	assert_almost_eq(r.interval_fraction(3), (480.0 - 30.0) / 480.0, 0.001)
 	assert_almost_eq(r.tib_s, 2220.0 - 90.0, 0.01, "only the time in band is lost")
 	assert_almost_eq(g.state.rider(1).tib_s, 2220.0, 0.01)
-	assert_false(r.rescue or r.afk, "both staggers ended")
+	assert_false(r.afk, "the stagger ended")
 	g.on_afk(2, true)
 	assert_true(g.state.rider(2).afk)
 	g.on_afk(2, false)
@@ -263,9 +260,9 @@ func test_rescue_and_afk_are_staggers() -> void:
 	)
 
 
-## The platform may mark a rider AFK (a dropped peer, a rejoin before fresh pedaling) or
-## rescued before telemetry says so: the callback alone keeps the rider out of band until
-## its false call, and nothing else is taken away.
+## The platform may mark a rider AFK (a dropped peer, a rejoin before fresh pedaling) before
+## telemetry says so: the callback alone keeps the rider out of band until its false call, and
+## nothing else is taken away.
 func test_callbacks_hold_until_cleared() -> void:
 	var g := U.game("sweet_spot", U.players(2))
 	autofree(g)
@@ -276,21 +273,18 @@ func test_callbacks_hold_until_cleared() -> void:
 			elif is_equal_approx(ps.elapsed_s, 140.0):
 				g.on_afk(2, false)
 			elif is_equal_approx(ps.elapsed_s, 200.0):
-				g.on_rescue(2, true)
+				g.on_afk(2, true)
 			elif is_equal_approx(ps.elapsed_s, 210.0):
-				g.on_rescue(2, false)
+				g.on_afk(2, false)
 		return U.compliant(slot, p, ps)
 	var events := U.ride(g, marked)
 	var r := g.state.rider(2)
 	assert_almost_eq(
-		r.interval_fraction(1),
-		(720.0 - 50.0) / 720.0,
-		0.001,
-		"40 s AFK + 10 s rescue, by callback only"
+		r.interval_fraction(1), (720.0 - 50.0) / 720.0, 0.001, "40 s and 10 s AFK, by callback only"
 	)
 	assert_almost_eq(g.state.rider(1).interval_fraction(1), 1.0, 0.0001)
-	assert_false(r.afk_cb or r.rescue_cb)
-	assert_false(r.afk or r.rescue)
+	assert_false(r.afk_cb)
+	assert_false(r.afk)
 	var end_1: Dictionary = U.of_type(events, WorkoutRules.EV_INTERVAL_END)[1]
 	assert_eq(end_1["r"], [[1, 1000], [2, int(round((720.0 - 50.0) / 720.0 * 1000.0))]])
 	# While marked, the snapshot shows the rider AFK to every client.
