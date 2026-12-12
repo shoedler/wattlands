@@ -60,8 +60,10 @@ extends Node
 ##   it rebuilds every component around the given device. (W2r2) On the same device object
 ##   the new governor takes over the old one's trainer-connection state
 ##   (SafetyGovernor.adopt_connection): what was last written to the trainer (so the next mode
-##   change is ramped from the trainer's real state) and the last ERG/SIM switch (the 30 s
-##   spacing). A different device object starts afresh. The
+##   change is ramped from the trainer's real state), the last ERG/SIM switch (the 30 s
+##   spacing) and a panic, which holds until the rider resumes (BRIEF 4.6.3), so a session that
+##   starts after a panic in the menus or the lobby writes no ERG target before resume(). A
+##   different device object starts afresh. The
 ##   device is never freed here; its creator owns it. A ride still recording is finished (stopped and saved) first, with
 ##   push_warning, so a rebuild never loses a ride. A MockTrainer device gets its bands
 ##   cleared, its phase reset to -1 and (W2) its profile restarted (restart_profile()), so
