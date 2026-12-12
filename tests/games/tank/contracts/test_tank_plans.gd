@@ -258,8 +258,8 @@ func test_bank_targets_stay_inside_the_phase_range() -> void:
 	assert_almost_eq(TankDirector.bank_target_pct(ashfall, 50.0, advance), 77.5, 1e-6)
 
 
-## Pattern 2: 3% x min(pressure, 1) in the warm-up (never above +3%, BRIEF 4.6.8), 8% x
-## min(pressure, 1) in WORK, 0 while loaded or cycling.
+## Pattern 3: 3% x min(pressure, 1) in Tank's warm-up (never above +3%), 8% x min(pressure, 1) in
+## WORK, each rounded down to the boiler's 4 notches; 0 while loaded or cycling.
 func test_the_boiler_grade_never_passes_its_cap() -> void:
 	var c := _content()
 	assert_eq(TankDirector.boiler_grade_pct(c, 104.0, true, false), 3.0, "depot overshoot")
@@ -271,43 +271,70 @@ func test_the_boiler_grade_never_passes_its_cap() -> void:
 		assert_lte(TankDirector.boiler_grade_pct(c, float(p), true, false), 3.0)
 
 
-## Brief 2.7: a Behemoth main-gun hit is the boss_hit haptic, never also the hit one; one crew-wide
-## haptic per tick, boss_hit first.
+## Pattern 3's notches: the grade steps 0, 2, 4, 6, 8% at 0, 25, 50, 75, 100% pressure and holds
+## between them, so each step is a clunk the Loader feels rather than a slope.
+func test_the_boiler_grade_comes_in_notches() -> void:
+	var c := _content()
+	var want := {0: 0.0, 24: 0.0, 25: 2.0, 49: 2.0, 50: 4.0, 74: 4.0, 75: 6.0, 99: 6.0, 100: 8.0}
+	for p: int in want:
+		assert_almost_eq(
+			TankDirector.boiler_grade_pct(c, float(p), false, false), want[p], 1e-9, "%d%%" % p
+		)
+	assert_almost_eq(TankDirector.boiler_grade_pct(c, 74.0, true, false), 1.5, 1e-9, "warm-up")
+
+
+## Brief 2.7: a Behemoth main-gun hit is the boss_hit jolt, never also a damage-sized one; one
+## crew-wide jolt per tick, the strongest of the tick's hits; a hit on an enemy is no jolt.
 func test_haptic_precedence() -> void:
+	var c := _content()
 	var boss := TankEvents.hit(TankEvents.ON_TANK, 0, 20.0, TankIds.SHELL_BOSS_MAIN, 0.0, 0.0)
 	var heavy := TankEvents.hit(TankEvents.ON_TANK, 0, 12.0, TankIds.SHELL_ENEMY, 4.0, 0.0)
-	var light := TankEvents.hit(TankEvents.ON_TANK, 0, 4.0, TankIds.SHELL_ENEMY, 0.0, 0.0)
+	var shell := TankEvents.hit(TankEvents.ON_TANK, 0, 4.0, TankIds.SHELL_ENEMY, 0.0, 0.0)
+	var graze := TankEvents.hit(TankEvents.ON_TANK, 0, 1.0, TankIds.SHELL_ENEMY, 0.0, 0.0)
+	var dud := TankEvents.hit(TankEvents.ON_TANK, 0, 0.0, TankIds.SHELL_ENEMY, 0.0, 0.0)
 	var on_enemy := TankEvents.hit(TankEvents.ON_ENEMY, 7, 50.0, TankIds.SHELL_HEAVY, 0.0, 0.0)
-	assert_false(TankEvents.is_tank_hit(boss, 8.0), "the boss gun is not the hit haptic")
+	assert_false(TankEvents.is_tank_hit(boss, 1.0), "the boss gun is not a damage-sized jolt")
 	assert_true(TankEvents.is_boss_main_hit(boss))
 	assert_true(TankEvents.is_tank_hit(heavy, 8.0), "pre-berm damage counts")
-	assert_eq(TankDirector.crew_haptic([heavy, boss], 8.0), TankDirector.HAPTIC_BOSS_HIT)
-	assert_eq(TankDirector.crew_haptic([boss, heavy], 8.0), TankDirector.HAPTIC_BOSS_HIT)
-	assert_eq(TankDirector.crew_haptic([heavy, light], 8.0), TankDirector.HAPTIC_HIT)
-	assert_eq(TankDirector.crew_haptic([light, on_enemy], 8.0), TankDirector.HAPTIC_NONE)
+	assert_eq(TankDirector.crew_haptic(c, [heavy, boss]), TankDirector.HAPTIC_BOSS_HIT)
+	assert_eq(TankDirector.crew_haptic(c, [boss, heavy]), TankDirector.HAPTIC_BOSS_HIT)
+	assert_eq(TankDirector.crew_haptic(c, [shell, heavy, graze]), TankDirector.HAPTIC_HEAVY)
+	assert_eq(TankDirector.crew_haptic(c, [graze, shell]), TankDirector.HAPTIC_HIT)
+	assert_eq(TankDirector.crew_haptic(c, [graze, on_enemy]), TankDirector.HAPTIC_GRAZE)
+	assert_eq(TankDirector.crew_haptic(c, [dud, on_enemy]), TankDirector.HAPTIC_NONE)
 	var none: Array[Dictionary] = []
-	assert_eq(TankDirector.crew_haptic(none, 8.0), TankDirector.HAPTIC_NONE)
+	assert_eq(TankDirector.crew_haptic(c, none), TankDirector.HAPTIC_NONE)
 
 
-## The content envelope: each number that carries a brief 2.3 / 2.7 check, pushed past its bound,
-## is named by the validators (G2 tunes within it, never past it).
+## Tank's effort design: each number that carries a brief 2.3 / 2.7 check, pushed past its bound,
+## is named by the validators (tuning moves within it, never past it).
 func test_the_validators_hold_the_safety_envelope() -> void:
 	var cases: Array = [
 		["stations", "boiler.grade_pct", 9, "boiler.grade_pct: must be <= 8"],
 		["stations", "boiler.warmup_grade_pct", 3.5, "boiler.warmup_grade_pct: must be <="],
-		["stations", "boiler.max_rise_pct", 1.0, "boiler.max_rise_pct"],
+		["stations", "boiler.notches", 0, "boiler.notches"],
+		["stations", "boiler.notches", 2.5, "boiler.notches: a whole number"],
 		["stations", "boiler.min_interval_s", 0.5, "boiler.min_interval_s"],
 		["stations", "terrain.warmup_grade_pct.1", 2.5, "terrain.warmup_grade_pct.1"],
 		["stations", "terrain.warmup_grade_pct.0", -1.0, "terrain.warmup_grade_pct.0"],
 		["stations", "terrain.send_every_s", 0.25, "terrain.send_every_s"],
-		["stations", "haptics.hit.haptic", 3.5, "haptics.hit.haptic"],
-		["stations", "haptics.boss_hit.duration_s", 9, "haptics.boss_hit.duration_s"],
+		["stations", "haptics.hit.haptic", 2.5, "haptics.hit.haptic: stronger than"],
+		["stations", "haptics.heavy_hit.haptic", 13.0, "haptics.boss_hit.haptic: stronger than"],
+		["stations", "haptics.boss_hit.duration_s", 9, "haptics.boss_hit.duration_s: 0.5..3"],
+		["stations", "haptics.graze.duration_s", 0.25, "haptics.graze.duration_s: 0.5..3"],
+		["stations", "haptics.hit.pull_s", 4.0, "haptics.hit.pull_s: 0.5..3"],
+		["stations", "haptics.boss_hit.duration_s", 0.75, "boss_hit.duration_s: no shorter"],
+		["stations", "haptics.heavy_hit.min_damage", 3, "heavy_hit.min_damage: more than"],
+		["stations", "haptics.heavy_hit.pull", 20.0, "haptics.heavy_hit.pull: stronger than"],
+		["stations", "haptics.hit.pull", -5.0, "haptics.hit.pull: > 0"],
+		["stations", "haptics.graze.pull", 10.0, "haptics.graze: pull and pull_s"],
+		["stations", "haptics.boss_hit.pull_s", null, "haptics.boss_hit: pull and pull_s"],
 		["stations", "arc.max_step_pts", 12, "arc.max_step_pts"],
 		["stations", "arc.substep_s", 0.5, "arc.substep_s"],
 		["stations", "arc.substeps", 2, "arc.max_step_pts / arc.substeps"],
 		["stations", "arc.base_pct", 45, "arc.base_pct"],
 		["stations", "arc.span_pct", 40, "arc: base_pct + span_pct"],
-		["stations", "haptics.cooldown_s", 10, "haptics.cooldown_s"],
+		["stations", "haptics.gap_s", 0.25, "haptics.gap_s"],
 		["stations", "bank.max_step_pts", 12, "bank.max_step_pts"],
 		["stations", "bank.substep_s", 0.5, "bank.substep_s"],
 		["stations", "bank.substeps", 1, "bank.max_step_pts / bank.substeps"],

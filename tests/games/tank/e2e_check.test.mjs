@@ -203,7 +203,9 @@ test('the drill: nothing a WARMUP session forbids', () => {
     assert.match(errs(report({ host: e, client1: e })), pattern);
   }
   const haptic = [{ id: 7, requested: { source: 'tank', mode: 'SIM', haptic: 2, duration_s: 1.5 } }];
-  assert.match(errs(report({ directives: haptic })), /1 Tank haptic directive\(s\) in the drill/);
+  assert.match(errs(report({ directives: haptic })), /1 Tank jolt directive\(s\) in the drill/);
+  const pull = [{ id: 8, requested: { source: 'tank', haptic_pull: 25, duration_s: 1 } }];
+  assert.match(errs(report({ directives: pull })), /1 Tank jolt directive\(s\) in the drill/);
   const other = [{ id: 8, requested: { source: 'tank', mode: 'SIM', mode_grade: 3 } }];
   assert.equal(ec.checkReport(report({ directives: other })).ok, true, 'a boiler grade is fine');
 });

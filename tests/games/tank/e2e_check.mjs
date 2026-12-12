@@ -16,7 +16,7 @@
 //   3. the drill's story: the group's segments come once each, in order (hangar, skirmish,
 //      checkpoint, then the cool-down's own event if the rules send one); nothing a WARMUP phase forbids happens (no Ram, dodge
 //      (v2 never emits them), no successful evade (nobody can evade in WARMUP), boss event
-//      or overrun, no haptic directive); no more kills than the skirmish has tanks, none twice;
+//      or overrun, no jolt directive: no haptic, no pull); no more kills than the skirmish has tanks, none twice;
 //      every repair follows a breakdown; no hit or kill in the hangar; no rotation event (v3
 //      retired rotation; the name stays reserved); seat moves (v3) carry known seats; no tank loss, restart or
 //      near threat (v4: the drill is a warm-up, so its hull cannot be lost, and it has no recon car or tankette);
@@ -374,8 +374,8 @@ export function checkReport(report) {
     for (const role of roles) {
       for (const m of drillErrors(logs[role].tank, { tail: role === victim && roles.length > 1 })) err(role, m);
     }
-    const haptics = (report.directives ?? []).filter((d) => d?.requested?.source === 'tank' && d?.requested?.haptic !== undefined);
-    if (haptics.length) errors.push(`${haptics.length} Tank haptic directive(s) in the drill (every phase lies in the first 300 s)`);
+    const haptics = (report.directives ?? []).filter((d) => d?.requested?.source === 'tank' && (d?.requested?.haptic !== undefined || d?.requested?.haptic_pull !== undefined));
+    if (haptics.length) errors.push(`${haptics.length} Tank jolt directive(s) in the drill (every phase lies in the first 300 s)`);
   }
 
   // 4. final snapshots.
