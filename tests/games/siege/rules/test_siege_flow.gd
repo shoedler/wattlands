@@ -238,6 +238,19 @@ func test_going_afk_ends_a_running_overdrive() -> void:
 	assert_eq(_rig.of_type(SiegeIds.EV_OVERDRIVE)[-1]["why"], SiegeOverdrive.END_AFK)
 
 
+func test_a_cadence_collapse_never_ends_a_running_overdrive() -> void:
+	_rig = SiegeRig.new("short", 1)
+	_rig.enter(2, 10.0)
+	_od()
+	SiegeOverdrive.on_request_result(_rig.state, 1, true, 5, "")
+	var ends := _rig.of_type(SiegeIds.EV_OVERDRIVE).size()
+	_rig.cadence_rpm[1] = 30.0
+	for i in 100:
+		_rig.step()
+	assert_eq(_rig.rider(1).od_state, SiegeIds.OD_ACTIVE, "5 s at 30 rpm: the sprint runs on")
+	assert_eq(_rig.of_type(SiegeIds.EV_OVERDRIVE).size(), ends, "no end, no refusal")
+
+
 func test_overdrive_doubles_station_output_through_the_rules() -> void:
 	_rig = SiegeRig.new("short", 1)
 	_rig.enter(2, 10.0)

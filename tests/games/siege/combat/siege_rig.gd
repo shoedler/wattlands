@@ -17,6 +17,8 @@ var power_pct: float = 100.0
 var power_w: Dictionary = {}
 ## peer -> P_eff W override (default: power x the slot's p_eff_per_w).
 var p_eff: Dictionary = {}
+## peer -> cadence in rpm (default 90).
+var cadence_rpm: Dictionary = {}
 var intents: Dictionary = {}
 var afk: Dictionary = {}
 var connected: Dictionary = {}
@@ -82,7 +84,7 @@ func inputs() -> SiegeInputs:
 			power_w.get(p.peer_id, ph.planned_pct / 100.0 * p.ftp * power_pct / 100.0)
 		)
 		tm.p_eff_w = float(p_eff.get(p.peer_id, tm.power_w * p.p_eff_per_w))
-		tm.cadence_rpm = 90.0
+		tm.cadence_rpm = float(cadence_rpm.get(p.peer_id, 90.0))
 		tm.connected = bool(connected.get(p.peer_id, true))
 		f.players[p.peer_id] = tm
 		f.phase[p.peer_id] = ph
