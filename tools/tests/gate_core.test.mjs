@@ -1408,6 +1408,19 @@ describe('checkTestCounts', () => {
     assert.match(v.notes.join(), /tests\/a\/test_a\.gd lost tests: 2 -> 1/);
   });
 
+  test('a Floor-Reset in the range lets the total fall to its floor, not below', () => {
+    const base = { 'tests/a/test_a.gd': t(4) };
+    const head = { 'tests/a/test_a.gd': t(2) };
+    const trailers = [{ area: 'tests/a', reason: 'rules went' }];
+    const ok = checkTestCounts({ baseFiles: base, headFiles: head, trailers, floorReset: { reason: 'limits removed', floor: 2 } });
+    assert.deepEqual(ok.problems, []);
+    assert.match(ok.notes.join(), /total fell 4 -> 2, within Floor-Reset 2: limits removed/);
+    const below = checkTestCounts({ baseFiles: base, headFiles: head, trailers, floorReset: { reason: 'limits removed', floor: 3 } });
+    assert.match(below.problems.join(), /total fell 4 -> 2/);
+    const area = checkTestCounts({ baseFiles: base, headFiles: head, floorReset: { reason: 'limits removed', floor: 2 } });
+    assert.match(area.problems.join(), /tests\/a fell 4 -> 2 with no "Test-Removal/, 'the area still needs its trailer');
+  });
+
   test('a falling area needs its trailer, even when the total holds', () => {
     const base = { 'tests/a/test_a.gd': t(2), 'tests/games/tank/rules/test_b.gd': t(1) };
     const head = { 'tests/a/test_a.gd': t(1), 'tests/games/tank/rules/test_b.gd': t(2) };
