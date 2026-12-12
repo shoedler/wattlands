@@ -97,6 +97,9 @@ static func in_band(state: TankState, r: TankRiderInput, station: TankStationSta
 				and r.cadence_rpm >= c.num("tanks", "in_band.erg_cadence_rpm", 60.0)
 			)
 	elif r.mode == Wl.ERG:
+		if r.pulled:
+			# A jolt's pull (pattern 7) is a moment, not a target: cadence alone holds the band.
+			return r.cadence_rpm >= c.num("tanks", "in_band.erg_cadence_rpm", 60.0)
 		return (
 			r.applied_target_w > 0.0
 			and r.power_w >= c.num("tanks", "in_band.erg_power_frac", 0.95) * r.applied_target_w
@@ -112,8 +115,8 @@ static func in_band(state: TankState, r: TankRiderInput, station: TankStationSta
 
 
 ## The rider's current effort target in % FTP (TankRiderState.target_pct, v2), the denominator of
-## the HUD's and the view's power ratio: the applied ERG target when the telemetry carries one (the
-## governor's, rescue and the unverified factor included), else the phase's planned ERG target,
+## the HUD's and the view's power ratio: the applied ERG target when the telemetry carries one (a
+## jolt's pull included while it lasts), else the phase's planned ERG target,
 ## else in SIM the seat's band centre (brief 2.3 In band): WARMUP-kind phases tanks.json
 ## power_ratio.warmup_sim_pct; the Loader loading TankConst.STEAM_BUILD_PCT, idle (v3: the rack
 ## full) power_ratio.steam_loaded_pct; Drive, Secondaries and the rest the middle of

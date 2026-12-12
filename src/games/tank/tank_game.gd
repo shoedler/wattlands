@@ -308,6 +308,7 @@ func _local_input(r: TankRiderState, local: Telemetry, st: TankStationState) -> 
 	ri.mode = local.mode
 	ri.phase_mode = local.mode
 	ri.applied_target_w = float(local.applied_target_w)
+	ri.pulled = local.clamped_by.has(Wl.CLAMP_PULL)
 	ri.rescue = local.rescue or r.rescue
 	ri.afk = r.afk or st.reserve
 	ri.connected = r.connected

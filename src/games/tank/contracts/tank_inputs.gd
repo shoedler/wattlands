@@ -84,6 +84,7 @@ static func from_frame(
 			ri.ftp_pct = tm.ftp_pct
 			ri.mode = tm.mode
 			ri.applied_target_w = float(tm.applied_target_w)
+			ri.pulled = tm.clamped_by.has(Wl.CLAMP_PULL)
 			ri.wbal_j = tm.wbal_j
 			ri.connected = tm.connected
 		ri.rescue = bool(rescue.get(p.peer_id, false))

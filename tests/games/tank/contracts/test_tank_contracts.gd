@@ -329,3 +329,31 @@ func test_in_band_follows_the_phase_kind() -> void:
 		ri.cadence_rpm = 55.0
 		assert_false(TankRules.in_band(s, ri, steam), "%s below 60 rpm" % kind)
 		ri.cadence_rpm = 80.0
+
+
+## A jolt's haptic pull (pattern 7) lifts the applied ERG target for a moment: while the telemetry
+## says so (clamped_by holds haptic_pull) the ERG in-band rule reads the cadence alone, so being hit
+## never costs the Gun, Lights or Repairs rider its band; outside a pull the power rule holds.
+func test_an_erg_rider_stays_in_band_through_a_jolts_pull() -> void:
+	var s := TankFixtures.state(3)
+	var dyn := s.station(TankIds.ENGINE_DYNAMO)
+	var ri := TankRiderInput.new()
+	ri.ftp = 200.0
+	ri.mode = Wl.ERG
+	ri.phase_mode = Wl.ERG
+	ri.phase_kind = Wl.WORK
+	ri.applied_target_w = 190.0  # 55% plus a 40% pull
+	ri.power_w = 112.0
+	ri.cadence_rpm = 80.0
+	assert_false(TankRules.in_band(s, ri, dyn), "without the pull flag: under 95% of the target")
+	ri.pulled = true
+	assert_true(TankRules.in_band(s, ri, dyn), "during the pull: the cadence holds the band")
+	ri.cadence_rpm = 50.0
+	assert_false(TankRules.in_band(s, ri, dyn), "during the pull, under 60 rpm")
+	var players := TankFixtures.slots(3)
+	var plans := TankPlanBuilder.build_all(TankFixtures.content(), players)
+	var f := TankFixtures.frame(3)
+	f.players[2].clamped_by = [Wl.CLAMP_PULL] as Array[String]
+	var inp := TankInputs.from_frame(f, players, plans, {}, {}, {})
+	assert_true(inp.rider(2).pulled, "read from the telemetry")
+	assert_false(inp.rider(1).pulled)

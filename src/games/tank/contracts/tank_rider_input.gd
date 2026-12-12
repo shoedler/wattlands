@@ -62,6 +62,9 @@ var ftp_pct: float = 0.0
 ## outside ERG; 50% FTP during rescue). In-band in ERG is power >= 95% of it and cadence >= 60.
 var mode: String = Wl.OFF
 var applied_target_w: float = 0.0
+## True while a jolt's haptic pull raises applied_target_w (Telemetry.clamped_by holds
+## Wl.CLAMP_PULL): the ERG in-band rule then reads cadence only.
+var pulled: bool = false
 ## W' balance in joules (HUD only; the rules never gate on it).
 var wbal_j: float = 0.0
 ## From on_rescue / on_afk; afk is also true while disconnected (a dropped peer).
