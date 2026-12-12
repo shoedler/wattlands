@@ -64,7 +64,7 @@ Some things are held in place on purpose. `tools/gate check --contributor` tells
 
 Two rules never bend:
 
-- **Safety comes first.** `SafetyGovernor` (BRIEF 4.6) outranks every gameplay idea. If a design fights it, the design changes. Never lower a limit, or weaken or skip a test, to get to green. If something fails, say so in your pull request.
+- **Safety comes first.** The trainer limits in BRIEF 4.6 outrank every gameplay idea: the 50 W ERG floor, the trainer's own maximum, panic and a safe exit, all held by `SafetyGovernor`. If a design fights them, the design changes. Never lower a limit, or weaken or skip a test, to get to green. If something fails, say so in your pull request.
 - **Every path to the trainer goes through the governor.** Games change the load only through `ctx.directives`. `tests/arch/test_no_bypass.gd` enforces it.
 
 Don't send trainer control commands to real hardware from anything automated. `--allow-hw` and `--allow-network` exist for a person riding through [docs/HARDWARE_TEST_PLAN.md](docs/HARDWARE_TEST_PLAN.md), never for a script. If you've tested on a real trainer, tell us in the pull request what you rode and on which firmware. We'd love to know.

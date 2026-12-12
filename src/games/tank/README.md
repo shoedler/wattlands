@@ -91,7 +91,7 @@ Open shortfalls against the targets, none of them touching effort, plans or safe
 - Normal cost no compliant crew a tank at all, the low end of its 0-1 target.
 - **The Behemoth's margin in Ambush.** The Loader's trickle stops at 88% of a shell (`steam.below_band_cap_pct`), so a shell is always finished in band, and the boiler's grade follows only the pressure earned in band. Both Behemoths now have less armour, set in their mission (`boss.hp_mult`): `ashfall_road` 56 / 140 HP (two shells a bogie, four for the turret) and `ambush_15` 70 / 175 HP (two and five; a 10% cut changes nothing, the shells do 35). The Ambush holding action before it lists two lights and the medium for a crew of three, and the far heavy only for four. Seeds 1-12, compliant, trickle on: `ashfall_road` crew 2 wins 12 of 12, Behemoth median 156 s of 360 s, slowest 220 s; `ambush_15` Normal crew 3 wins 12 of 12, holding action median 67 s (120 s limit), Behemoth median 161 s of 190 s, with seeds 1, 4 and 10 within 10 s of the limit. The Ambush Behemoth is the open shortfall: its hit rate is low and a few seeds still run to the wire. Nothing in the effort numbers, plans or safety changed.
 
-**TANK LOST.** The crew is towed back (`hull.tow_s`: no movement, no fire, nothing spawns, a flat grade for Drive), then the stage restarts from its start with its enemies back and part of the hull (`restart_hp_frac`). Rules only: same plan phase, same clock, no directive, no replan, no lap. Riders keep pedalling and the HUD says KEEP RIDING. `max_s` still cuts the phase, so a failed stage may be skipped when its time runs out. Each loss costs survival score and caps the grade at A. In free roam the field clears and the tank drives on, at the breakdown's points. A rider in rescue, AFK or dropped holds the hull at 1 HP on every difficulty (`TankHullRules.protected`, BRIEF 4.6.3), as do a won stage and every phase but WORK.
+**TANK LOST.** The crew is towed back (`hull.tow_s`: no movement, no fire, nothing spawns, a flat grade for Drive), then the stage restarts from its start with its enemies back and part of the hull (`restart_hp_frac`). Rules only: same plan phase, same clock, no directive, no replan, no lap. Riders keep pedalling and the HUD says KEEP RIDING. `max_s` still cuts the phase, so a failed stage may be skipped when its time runs out. Each loss costs survival score and caps the grade at A. In free roam the field clears and the tank drives on, at the breakdown's points. A rider AFK or dropped holds the hull at 1 HP on every difficulty (`TankHullRules.protected`, BRIEF 4.6.3), as do a won stage and every phase but WORK.
 
 **Breakdown (Easy).** No movement or fire, damage ignored, until the mean P_eff of the manned seats has paid `hull.repair_j`; then it runs on `hull.repair_hp`.
 
@@ -105,7 +105,7 @@ Open shortfalls against the targets, none of them touching effort, plans or safe
 | Hull below 60 %, more urgently below 35 % | Repairs |
 | Human on the Gun in band, a far target, no human on the Lights | Lights |
 | A near threat alive, no human on the Secondaries | Secondaries |
-| Human in rescue, or out of band 15 s on the Gun | Loader if the rack has room, else Lights |
+| Human out of band 15 s on the Gun | Loader if the rack has room, else Lights |
 | Human out of band 15 s on the Loader | Repairs, more urgently |
 | Human on reserve 10 s on Drive, Gun or Loader (WORK only) | Swaps seats to cover (`aux.cover`) and gives the seat back the tick the human returns. The human's plan is untouched |
 
@@ -119,7 +119,7 @@ Hull HP rises and heals at each checkpoint (`hull.checkpoint_hp`). The berm abso
 
 ## Effort
 
-Every load change goes through `ctx.directives`, sent only by `TankDirector`; the governor clamps everything (BRIEF 4.6) and ramps every ERG / SIM switch (BRIEF 4.5). Grades are before the rider's difficulty setting. Targets are % FTP.
+Every load change goes through `ctx.directives`, sent only by `TankDirector`; the governor applies the trainer limits (BRIEF 4.6) and ramps every ERG / SIM switch (BRIEF 4.5). Grades are before the rider's difficulty setting. Targets are % FTP.
 
 | Seat | Hangar and roll-out (WARMUP) | Advance | Holding action | Boss | Checkpoint | Roam |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -130,7 +130,7 @@ Every load change goes through `ctx.directives`, sent only by `TankDirector`; th
 | Secondaries | SIM flat | SIM flat | SIM flat | SIM flat | ERG 50 | SIM flat |
 | Repairs | ERG 50 -> 59 -> 65 | ERG 55, [55, 70] | same | same | ERG 50 | same |
 
-The drill's skirmish keeps ERG seats in [55, 65]. The cool-down is the platform's ERG 50; Tank sends nothing. Every roam phase is over 300 s, so BRIEF 4.6.1's 105 % cap applies; no bound Tank sets there is above 85 %.
+The drill's skirmish keeps ERG seats in [55, 65]. The cool-down is the platform's ERG 50; Tank sends nothing. No bound Tank sets in a roam phase is above 85 %.
 
 | # | Pattern | Rule |
 | --- | --- | --- |
@@ -145,7 +145,7 @@ The drill's skirmish keeps ERG seats in [55, 65]. The cool-down is the platform'
 | 8 | `end_phase` | Objective done, `min_s` passed, every rider past its own phase's `min_s` |
 | 9 | The trainer follows the seat | See "Moving seats" |
 
-Evade and Overpressure sprints send nothing: the rider sprints inside the phase's own SIM. In band: SIM seats 76-105 % FTP, the Loader 90 % while building, ERG seats 95 % of the target at cadence 60. Reserve: a rider who stops pedalling gets the floor after 3 s and is AFK at 10 s (a dropped peer at once); the seat runs as if 60 W, never in band, and keeps its plan. All riders stopped: the host pauses the game. A cadence collapse at an applied ERG target of 60 % or more arms the platform's rescue (target 50 %): the machine stalls, the plan continues.
+Evade and Overpressure sprints send nothing: the rider sprints inside the phase's own SIM. In band: SIM seats 76-105 % FTP, the Loader 90 % while building, ERG seats 95 % of the target at cadence 60. Reserve: a rider who stops pedalling is AFK at 10 s (a dropped peer at once); the seat runs as if 60 W, never in band, and keeps its plan. All riders stopped: the host pauses the game.
 
 ## Free roam
 
@@ -171,7 +171,7 @@ Patrols come every 90-110 s of WORK time, drawn by weight: far kinds in the far 
 
 ## Content files and knobs
 
-Every file is JSON, validated at load by `TankContentSchema`, which also holds each effort number to BRIEF 4.6 (a bad value is a load error). Each file's `_doc` explains its keys. Change a number, re-run the matrix, keep the checks green. Enemy numbers are tuned against the targets under "Difficulty"; read the current values in the files.
+Every file is JSON, validated at load by `TankContentSchema`, which also holds each effort number to the game's own bounds (a bad value is a load error). Each file's `_doc` explains its keys. Change a number, re-run the matrix, keep the checks green. Enemy numbers are tuned against the targets under "Difficulty"; read the current values in the files.
 
 | Knob | File and key |
 | --- | --- |
@@ -225,13 +225,13 @@ bash assets/tank/v4/tools_src/enemy_bake.sh
 | S2 zero riders | The shared pause; a 10 W crew overruns every stage |
 | S3 compliance 100 / 85 / 70 % | T5: the mean score falls strictly |
 | S4 every content and crew | **Every directive, plan and trace rule of BRIEF 4.5 and 4.6.** Reads S14-S18 too. Append-only |
-| S5, S10 | Rescue and AFK: stagger, the plan continues, a client's intents, no tank lost inside a rescue or AFK span |
+| S5, S10 | AFK: stagger, the plan continues, a client's intents, no tank lost inside an AFK span |
 | S6, S7 | Haptics off; the same seed twice is identical |
 | S8 (`tests/games/tank/sim/test_tank_s8.gd`) | Counts x 3: at most 16 enemies, snapshots under 4 KB |
 | S9 | A scripted sprinter evades; a holding action entered after a sprint |
 | S11, S12 | Free roam: time up, laps, nothing behind, the grade; the zero crew |
 | S13 | Seat switching: every move's trainer follows within 30 s, nothing refused |
-| S14 Easy, S15 Hard, S16 `ambush_15`, S17 crew 3 at 85 % and 70 % on Hard | The difficulty targets, phases, laps, S4; no loss in a rescue span |
+| S14 Easy, S15 Hard, S16 `ambush_15`, S17 crew 3 at 85 % and 70 % on Hard | The difficulty targets, phases, laps, S4; no loss in an AFK span |
 | S18 bots, 1 + 3 and 2 + 2 | Complete, nothing refused, bots act only through their seats, never onto a human's |
 
 Gates: the Tank GUT suite, `check_scripts`, gdformat and gdlint, `tests/sdk/test_conformance.gd` (with bots), the matrix with `fit_check`, `node tools/e2e/run.mjs --games=tank`, and the full `tools/run_tests` at or above the green-count floor.

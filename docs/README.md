@@ -9,7 +9,7 @@ These describe what `main` does. If one is wrong, that is a bug: fix the doc.
 - `ARCHITECTURE.md`: the layers (app shell, GameHost, games, trainer stack), time, sessions and multiplayer.
 - `GAME_SDK.md`: how to write a game. The contract between a game and the platform, with worked examples from `_template` and Workout.
 - `PROTOCOL.md`: the network protocol between the host, the clients and the relay.
-- `TRAINER.md`: Bluetooth FTMS, the trainer stack and the safety governor, with every constant.
+- `TRAINER.md`: Bluetooth FTMS, the trainer stack and the safety governor's limits, with every constant.
 - `AUDIO_PIPELINE.md`: how game audio is rendered from recipes, and the scorecard that checks it.
 - `ART_PIPELINE.md`: the optional 2D art tool (image service plus pixelation).
 - `HARDWARE_TEST_PLAN.md`: the checklist for a pass with a real trainer and a real Strava account. Each game also has a `HARDWARE_TEST.md` in `src/games/<id>/`.
@@ -39,7 +39,7 @@ Useful when you want to know why something is the way it is.
 
 Comments and docs across the repo cite section numbers and IDs. They all point into the files above.
 
-- `BRIEF 4.6` is section 4.6 of `BRIEF.md`: the safety governor. It outranks every other rule. `BRIEF 7` is the list of test assertions.
+- `BRIEF 4.6` is section 4.6 of `BRIEF.md`: the trainer limits the safety governor holds (the 50 W floor, the trainer's maximum, panic, safe exit). It outranks every other rule. `BRIEF 7` is the list of test assertions.
 - `S4`, `T2.6`, `F3` are sections of the Siege, Tank and Fishing briefs in `games/`. `B x.y` is a section of the platform brief.
 - `W0` to `W4` are the phases of the first build: W0 foundation and contracts, W1 the parallel module work, W2 integration, W3 review, W4 fixes. `W4r2` is the second fix round.
 - IDs such as `GM4`, `SH2`, `C36`, `TL5` and `ART7` are rows of the inventory in `OWNERSHIP.md`. Section 2 holds rows with prefixes such as `GM`, `SH`, `CTX`, `REG`, `NET`, `AU`, `TL` and `ART` (what the game briefs needed: game rules, shared helpers, the context, the registry, network, audio, tooling, art). Section 3 holds the `C` rows, where a brief and the platform disagreed.

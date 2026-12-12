@@ -8,7 +8,7 @@ You are a veteran game developer reviewing a game a rider plays while breathing 
 
 ## Read and run
 
-- `docs/games/<id>.md` (Workout: BRIEF 3.7), `src/games/<id>/README.md`, `docs/DESIGN.md`, and BRIEF 4.6 rules 1-12.
+- `docs/games/<id>.md` (Workout: BRIEF 3.7), `src/games/<id>/README.md`, `docs/DESIGN.md`, and BRIEF 4.6 rules 1-8.
 - Sim reports: `tools/run_game_sim --game=<id> --content=<id> --report=build/<name>.json` (phases, events, directives, the 1 Hz trace, results), and `tests/games/<id>/sim/check_sims.mjs`, if present, for what the game already asserts.
 - Frames: `tools/screenshot --game=<id> --at=<s>[,<s>...]`. Open them with Read.
 - `node tools/audio/scorecard.mjs --game=<id>` for the D rows, and `tests/games/<id>/audio/` for event coverage.
@@ -20,7 +20,7 @@ You are a veteran game developer reviewing a game a rider plays while breathing 
 3. **1:1 cadence sync.** D1-D3 must be exact, and what the rider sees spinning must follow the same crank. FTMS gives cadence about once a second, so the sync holds to the on-screen crank exactly and to the feet in rate only.
 4. **Event coverage.** Every rules event a rider should notice has sound (D8, the game's GUT test) and something visible. List the events in the report that have neither.
 5. **Multiplayer, when the change reaches it.** Follow a player from Host or Join through the lobby, a drop, a rejoin and the end in `src/app/screens/lobby_screen.gd`, `session_screen.gd` and the game's teammate display. What does each failure say, word for word, and does the rider know what to do? `node tools/e2e/faults.mjs` shows what really happens. Name what a dropped teammate looks like in this game.
-6. **BRIEF 4.6 fit.** Rescue is a stagger, never a wipe (4.6.3). A rider who coasts drops to the floor, then pauses or goes AFK (4.6.4), and the game must survive that. The first 5 minutes keep the warm-up limits (4.6.8). Load comes only through `ctx.directives`. A design that fights 4.6 changes; 4.6 never does.
+6. **BRIEF 4.6 fit.** Load comes only through `ctx.directives`, and the rider's governor holds every target between 50 W and the trainer's own maximum. Nothing else eases a target: no rescue, no warm-up rule, no cap on hard efforts, so the plan's targets are the workout and a game opens with its own warm-up content. A rider who coasts pauses or goes AFK after 10 s (BRIEF 3.5), and the game must survive that. A design that fights 4.6 changes; 4.6 never does.
 
 ## Report
 

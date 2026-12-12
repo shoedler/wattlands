@@ -9,7 +9,7 @@ Wattlands commands a real exercise machine, so a software bug here can hurt some
 - The trainer's load going above a limit in [Riding safely](README.md#riding-safely), or not dropping when it should.
 - A way to reach the trainer that skips `SafetyGovernor`.
 - A way for another rider, a host, a relay or a file to raise your load beyond those limits.
-- Panic, rescue or the coasting floor not working.
+- Panic, or setting the trainer flat on exit, not working.
 
 **Security:**
 

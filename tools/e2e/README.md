@@ -26,7 +26,6 @@ Every child gets `WATTLANDS_NO_HW_CONTROL=1` and `WATTLANDS_NO_NETWORK_INTEGRATI
 | `same_events` | the shared events (everything except per-peer types such as session states, peer churn, uploads, HUD messages; see `PER_PEER_EVENT_TYPES` in `lib/checks.mjs`) are identical on the host and `client1`, ignoring arrival times (and the `peer` of a `results` event, which names the peer that recorded it); the restarted `client2` holds a tail of the host's sequence that ends with the results, apart from at most one replayed `phase_started` for itself (a phase the host started, among its first 8 events after the rejoin); the host's sequence holds `phase_started` and `results` |
 | `final_state` | every peer's `final_state` matches the host's within 2 % or 0.01 (per-peer keys such as `local_peer`, `fit_path`, `distance_m` and `phase_index` ignored; see `PER_PEER_STATE_KEYS`) |
 | `directives_clamped` | every applied directive record is refused with a reason, or carries `applied` values and a `clamped_by` list; host records naming a remote peer have a record with the same id in that peer's report |
-| `warmup_limits` | every 1 Hz trace entry in ERG has `applied_pct` <= 65, every SIM entry an `applied_grade_pct` within -2..+3, and so do the applied directive values (BRIEF 4.6.8) |
 | `mock_trainer` | every peer ran with `--mock-trainer=` |
 | `strava_upload` | the mock holds exactly one upload and accepted it (`fit_valid`, `data_type` fit, `trainer` 1, no `error`, where the mock reports them), the auto-upload peer reports one finished upload with the same activity id and the others none |
 | `reconnect` | the victim printed the same `WATTLANDS_PEER` id before the kill and after its restart, was not refused with `session_in_progress`, exited 0 and got the results |
@@ -52,7 +51,7 @@ Every child gets `WATTLANDS_NO_HW_CONTROL=1` and `WATTLANDS_NO_NETWORK_INTEGRATI
  e2e_check: {path, exit_code, timed_out, output} | null}
 ```
 
-A game's `e2e_check.mjs` reads `events_by_peer` (or `peers.<role>.events`) to assert its own events, for example one landed mackerel per rider. It may import the helpers in `tools/e2e/lib/checks.mjs` (`comparableEvents`, `eventType`, `checkWarmup`, ...).
+A game's `e2e_check.mjs` reads `events_by_peer` (or `peers.<role>.events`) to assert its own events, for example one landed mackerel per rider. It may import the helpers in `tools/e2e/lib/checks.mjs` (`comparableEvents`, `eventType`, ...).
 
 ## Exit codes
 
