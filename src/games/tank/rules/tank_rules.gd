@@ -85,12 +85,12 @@ static func in_band(state: TankState, r: TankRiderInput, station: TankStationSta
 		return r.cadence_rpm >= c.num("tanks", "in_band.recovery_cadence_rpm", 60.0)
 	# 0.3.1: while the rider's trainer still rides another seat's mode (its switch waits, BRIEF 4.5),
 	# the seat works from the rider's power against its own band: an ERG seat at 95% of its planned
-	# target (the unverified factor included), a SIM seat by the SIM rules below.
+	# target, a SIM seat by the SIM rules below.
 	var seat_mode := TankSeats.seat_mode(state, station.engine)
 	if seat_mode != "" and r.phase_mode != "" and seat_mode != r.phase_mode:
 		if seat_mode == Wl.ERG:
 			var pct := TankSeatPlan.seat_target_pct(c, state.seg.segment_index, station.engine)
-			var want_w := pct / 100.0 * r.ftp * (1.0 if r.ftp_verified else 0.85)
+			var want_w := pct / 100.0 * r.ftp
 			return (
 				want_w > 0.0
 				and r.power_w >= c.num("tanks", "in_band.erg_power_frac", 0.95) * want_w

@@ -155,8 +155,7 @@ func inputs(index: int, elapsed: float, at_plan_s: float) -> TankInputs:
 		ri.connected = bool(connected.get(p.peer_id, true))
 		ri.afk = bool(afk.get(p.peer_id, false)) or not ri.connected
 		if held_pct.has(p.peer_id):
-			var f := 1.0 if p.ftp_verified else 0.85
-			ri.applied_target_w = float(held_pct[p.peer_id]) / 100.0 * p.ftp * f
+			ri.applied_target_w = float(held_pct[p.peer_id]) / 100.0 * p.ftp
 		inp.riders.append(ri)
 	return inp
 

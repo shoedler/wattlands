@@ -78,8 +78,6 @@ const EPS := 1e-6
 const END_MARGIN_S := 0.2
 ## Spacing of end_phase retries after the first one (a refusal is logged by the router).
 const END_RETRY_S := 1.0
-## BRIEF 4.6.1: the governor applies ERG targets x0.85 while FTP is unverified.
-const UNVERIFIED_FACTOR := 0.85
 ## The tick of "never sent".
 const NEVER := -(1 << 40)
 
@@ -306,12 +304,12 @@ func _bank_step(state: TankState, ri: TankRiderInput, ph: PlanPhase, e: int) -> 
 
 
 ## The ERG target in % FTP the rider's governor holds now, for reseeding the bank after a rejoin:
-## the applied target (undoing the 0.85 unverified factor of BRIEF 4.6.1) clamped to the phase's
-## effective range, or `fallback_pct` (the plan's value) when it holds no ERG target.
+## the applied target clamped to the phase's effective range, or `fallback_pct` (the plan's value)
+## when it holds no ERG target.
 static func held_pct(ri: TankRiderInput, ph: PlanPhase, fallback_pct: float) -> float:
 	if ri.mode != Wl.ERG or ri.applied_target_w <= 0.0:
 		return fallback_pct
-	var pct := ri.applied_pct() / (1.0 if ri.ftp_verified else UNVERIFIED_FACTOR)
+	var pct := ri.applied_pct()
 	var r := ph.effective_range()
 	return clampf(pct, float(r[0]), float(r[1]))
 

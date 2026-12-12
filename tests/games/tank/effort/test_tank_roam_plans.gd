@@ -124,17 +124,20 @@ func test_the_bank_and_arc_patterns_stay_inside_the_roam_ranges() -> void:
 		assert_false(TankDirector.arc_phase(str(out.meta["engine"]), out), "none in the drive-out")
 
 
-func test_the_unverified_factor_only_lowers_roam_targets() -> void:
+## The platform scales nothing for an unverified FTP, so Tank plans the same targets for one, and
+## every roam range stays under FTP.
+func test_an_unverified_ftp_rides_the_roam_targets_as_planned() -> void:
 	for ftp: float in [80.0, 200.0, 400.0]:
 		var plans := _plans("roam_45", 4, ftp, false)
+		var verified := _plans("roam_45", 4, ftp, true)
 		for peer: int in plans:
 			var ph := (plans[peer] as EffortPlan).phase(1)
+			var same := (verified[peer] as EffortPlan).phase(1)
+			assert_eq(ph.to_dict(), same.to_dict(), "the same plan at %d W" % ftp)
 			if ph.mode != Wl.ERG:
 				continue
 			var top := float(ph.effective_range()[1])
-			var applied := top * TankDirector.UNVERIFIED_FACTOR
-			assert_lt(applied, top, "x0.85 lowers")
-			assert_lte(applied / 100.0 * ftp, ftp, "under FTP at %d W" % ftp)
+			assert_lte(top / 100.0 * ftp, ftp, "under FTP at %d W" % ftp)
 
 
 func test_power_bands_in_the_roam() -> void:
