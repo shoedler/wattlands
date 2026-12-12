@@ -174,6 +174,12 @@ func _host(extra: Array[String] = []) -> AppScriptedPeer:
 
 
 func test_host_flow_to_a_complete_report() -> void:
+	# A trainer maximum of its own, so the report's trainer_max_w is the device's.
+	var t := fx.fake_trainer()
+	t.remove_child(t.dev)
+	t.dev.free()
+	t.dev = MockTrainer.from_spec("erg", 200.0, {"max_power_w": 1200})
+	t.add_child(t.dev)
 	var p := _host()
 	assert_eq(fx.fake_net().last_call("host_room"), ["host_room", 8])
 	assert_true(fx.settings.profile.created, "a profile is created when the dir has none")
@@ -234,6 +240,11 @@ func test_host_flow_to_a_complete_report() -> void:
 	]:
 		assert_true(tr.has(k), "trace has %s" % k)
 	assert_eq(tr["mode"], Wl.ERG)
+	assert_eq(
+		int(rep.get("trainer_max_w", 0)),
+		1200,
+		"the trainer's maximum, which the e2e trainer_limits check holds every ERG target to"
+	)
 	var types: Array = []
 	for e: Variant in rep["events"]:
 		types.append((e as Dictionary)["type"])
