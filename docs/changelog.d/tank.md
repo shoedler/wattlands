@@ -2,4 +2,4 @@
 - Torque Company: the Loader's boiler now climbs in four distinct steps and lets go at once when a shell is stowed.
 - Torque Company: an unverified FTP no longer makes the Gun's load come back too high after you rejoin a ride.
 - Torque Company: hits are felt from the first fight on, once the hangar and the roll-out are behind you.
-- Torque Company: a rider the Autopilot seats keeps the searchlights lit through a fight unless the hull is in real danger, and the first holding action fields one light tank fewer for crews of three and four.
+- Torque Company: the first holding action fields one light tank fewer for crews of three and four.
