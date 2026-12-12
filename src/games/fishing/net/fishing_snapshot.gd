@@ -94,8 +94,6 @@ static func _row(st: FishingState, r: FishingRiderState) -> Array:
 
 static func flags(st: FishingState, r: FishingRiderState) -> int:
 	var fl := 0
-	if r.rescue or r.rescue_now:
-		fl |= S.F_RESCUE
 	if r.is_afk():
 		fl |= S.F_AFK
 	if r.cadence_stale or r.stale:
@@ -189,7 +187,6 @@ static func _apply_row(r: FishingRiderState, row: Array) -> void:
 	r.power_w = float(int(row[S.R_POWER_W]))
 	r.cadence_ema = float(int(row[S.R_CADENCE]))
 	var fl := int(row[S.R_FLAGS])
-	r.rescue = fl & S.F_RESCUE != 0
 	r.afk = fl & S.F_AFK != 0
 	r.cadence_stale = fl & S.F_STALE != 0
 	r.paused = fl & S.F_PAUSED != 0

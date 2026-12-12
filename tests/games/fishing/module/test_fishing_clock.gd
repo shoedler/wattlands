@@ -88,7 +88,7 @@ func test_a_replan_swaps_in_at_the_next_phase_change() -> void:
 	var d := g.ctx.directives as F.Directives
 	c.run(306.0)
 	var slot := FishingPreroll.roam_slot(
-		g.content.species["snapper"], 0.5, 0, FishingRandom.derive(1, 0, 1), 0.0
+		g.content.species["snapper"], 0.5, 0, FishingRandom.derive(1, 0, 1)
 	)
 	var tail := FishingPlanBuilder.fight_tail(slot, 600.0)
 	assert_true(d.replan(1, tail))

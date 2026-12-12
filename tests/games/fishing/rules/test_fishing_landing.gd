@@ -123,7 +123,7 @@ func test_scheduled_fish_are_never_trophies() -> void:
 
 
 func _haptics(h: H) -> Array:
-	return h.directives.filter(func(d: Array) -> bool: return (d[2] as Dictionary).has("haptic"))
+	return h.directives.filter(func(d: Array) -> bool: return d[2].get("reason") == "last_run")
 
 
 func test_one_last_run_haptic_3_to_6_s_into_the_sprint() -> void:
@@ -141,32 +141,40 @@ func test_one_last_run_haptic_3_to_6_s_into_the_sprint() -> void:
 	)
 
 
-func test_no_haptic_when_opted_out_in_rescue_or_in_the_first_300_s() -> void:
+func test_the_last_lunge_grows_with_the_fish() -> void:
+	assert_almost_eq(float(FishingFight.haptic_directive(1.0)["haptic"]), 3.0, 1e-6, "small: 3 %")
+	assert_almost_eq(float(FishingFight.haptic_directive(60.0)["haptic"]), 4.9, 1e-6, "a tuna")
+	assert_almost_eq(
+		float(FishingFight.haptic_directive(300.0)["haptic"]), 7.0, 1e-6, "size 1: 7 %"
+	)
+
+
+func test_no_haptic_when_opted_out_or_paused_and_none_held_back_early_in_the_plan() -> void:
 	var off := _free("mackerel", 90.0)
 	off.players[0].haptics_on = false
 	off.rebuild()
 	_to_landing(off)
 	off.run(30.0)
 	assert_eq(_haptics(off).size(), 0, "haptics off")
-	var res := _free("mackerel", 90.0)
-	_to_landing(res)
-	res.rescue[0] = true
-	res.run(30.0)
-	assert_eq(_haptics(res).size(), 0, "in rescue")
+	var paused := _free("mackerel", 90.0)
+	_to_landing(paused)
+	paused.paused[0] = true
+	paused.run(30.0)
+	assert_eq(_haptics(paused).size(), 0, "paused")
 	var e2e := H.new()
 	e2e.setup("e2e_2min", 1, 7)
 	e2e.run(120.0)
 	assert_eq(e2e.events_of(FishingEvents.LANDING).size(), 1)
-	assert_eq(_haptics(e2e).size(), 0, "plan_elapsed < 300 s")
+	assert_eq(_haptics(e2e).size(), 1, "no warm-up window: the e2e Landing gets its lunge")
 	var lane := FishingRiderState.new()
 	var inp := FishingRiderInput.new()
-	inp.plan_elapsed_s = 299.9
-	assert_false(FishingFight.haptic_allowed(lane, inp))
-	inp.plan_elapsed_s = 300.0
-	assert_true(FishingFight.haptic_allowed(lane, inp))
+	inp.plan_elapsed_s = 0.0
+	assert_true(FishingFight.haptic_allowed(lane, inp), "from the plan's first second")
+	lane.paused = true
+	assert_false(FishingFight.haptic_allowed(lane, inp), "paused")
 
 
-## Brief 2.3: "No request is sent during rescue or AFK"; a dropped client (stale) counts as AFK.
+## Brief 2.3: "No request is sent during AFK"; a dropped client (stale) counts as AFK.
 func test_no_haptic_to_an_afk_or_dropped_rider() -> void:
 	var afk := _free("mackerel", 90.0)
 	_to_landing(afk)

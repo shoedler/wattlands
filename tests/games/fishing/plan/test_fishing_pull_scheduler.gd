@@ -1,8 +1,8 @@
 extends GutTest
 ## FishingPullScheduler (brief 2.3 "Load changes", 4.1 Directives): the pure scheduler driven by a
 ## fake fight loop against a model of the governor's ERG channel (replace on request, expire to the
-## planned target). Every species x 25 seeds x FTP 100, 200, 300, 400 and 500 W; rescue and AFK at
-## every ramp step of a tuna run and of a marlin jump. The opt-in sweep runs them at 500 seeds.
+## planned target). Every species x 25 seeds x FTP 100, 200, 300, 400 and 500 W; AFK and pause
+## around the one step of a tuna run and of a marlin jump. The opt-in sweep runs them at 500 seeds.
 
 const H := preload("res://tests/games/fishing/plan/fishing_plan_harness.gd")
 const SEEDS := 25
@@ -55,15 +55,14 @@ func test_giant_directives() -> void:
 	_sweep("roam_30", ["grouper", "oarfish"], SEEDS)
 
 
-func test_grouper_pull_changes_hold_above_105_inside_its_range() -> void:
+func test_grouper_pull_changes_stay_inside_its_105_to_110_range() -> void:
 	var c := H.content("roam_30")
 	var slot := H.species_slot(c, "grouper", 4)
-	assert_true(slot.hold_above_105)
+	assert_between(slot.range_hi, 105.0, 110.0)
 	var res := H.run_fight(slot, 4, 250.0)
 	assert_eq(res["fails"], [] as Array[String])
 	assert_gt(int(res["pulls"]), 3)
 	assert_gt(float(res["above105"]), slot.min_s * 0.5, "most of the fight above 105 %")
-	assert_lte(float(res["above105"]), FishingConst.LIMIT_105_S + 0.05)
 
 
 func test_base_60_directives_stay_at_or_below_100() -> void:
@@ -82,13 +81,13 @@ func test_threshold_tuna_directives() -> void:
 	assert_eq(fails.size(), 0, "\n".join(fails.slice(0, 8)))
 
 
-func test_e2e_mackerel_directives_stay_in_the_warmup_band() -> void:
+func test_e2e_mackerel_directives_stay_easy() -> void:
 	var c := H.content("e2e_2min")
 	for seed in range(1, 11):
 		var slot := FishingPreroll.roll(c.trip, c.species, seed, 0)[0]
 		var res := H.run_fight(slot, seed, 250.0)
 		assert_eq((res["fails"] as Array).size(), 0, "%s" % [res["fails"]])
-		assert_lte(slot.range_hi, 65.0, "inside the 65 % warm-up cap")
+		assert_lte(slot.range_hi, 65.0, "the e2e fish stays easy")
 
 
 func _stagger_steps(species: String, trip_id: String) -> void:
@@ -100,19 +99,20 @@ func _stagger_steps(species: String, trip_id: String) -> void:
 		for ftp: float in [100.0, 500.0]:
 			var n := H.run_step_count(slot, seed, ftp)
 			assert_gte(n, 1, "%s run sends steps" % species)
+			assert_eq(n, 1, "%s: a run is one step" % species)
 			for j in range(-1, n):
-				for v: Array in [["rescue", 6.0], ["rescue", 45.0], ["afk", 15.0], ["afk", 70.0]]:
+				for v: Array in [["pause", 6.0], ["pause", 45.0], ["afk", 15.0], ["afk", 70.0]]:
 					fails.append_array(H.stagger_failures(slot, seed, ftp, j, v[1], v[0]))
 					cases += 1
 	assert_eq(fails.size(), 0, "\n".join(fails.slice(0, 8)))
-	assert_gt(cases, 40, "%d cases" % cases)
+	assert_eq(cases, 32, "%d cases" % cases)
 
 
-func test_rescue_and_afk_at_each_ramp_step_of_a_tuna_run() -> void:
+func test_afk_and_pause_around_the_step_of_a_tuna_run() -> void:
 	_stagger_steps("tuna", "roam_30")
 
 
-func test_rescue_and_afk_at_each_ramp_step_of_a_marlin_jump() -> void:
+func test_afk_and_pause_around_the_step_of_a_marlin_jump() -> void:
 	_stagger_steps("marlin", "roam_30")
 
 
@@ -122,13 +122,6 @@ func test_init_lane_seeds_the_pull_stream() -> void:
 	var want := FishingRandom.derive(42, 2, FishingRandom.STREAM_PULL)
 	assert_eq(ps.rng.state, want.state)
 	assert_false(ps.to_dict().has("rng"), "the stream is not part of to_dict")
-
-
-func test_ramp_steps_stretch_to_25_w_per_s() -> void:
-	assert_eq(FishingPullScheduler.ramp_steps(90.0, 95.0, 100.0), 6, "5 W in 6 steps")
-	assert_eq(FishingPullScheduler.ramp_steps(95.0, 90.0, 500.0), 6, "decreases keep 6 steps")
-	assert_eq(FishingPullScheduler.ramp_steps(80.0, 110.0, 500.0), 12, "150 W: 12 steps of 12.5 W")
-	assert_eq(FishingPullScheduler.ramp_steps(80.0, 110.0, 100.0), 6, "30 W fits 6 steps")
 
 
 func test_a_pull_change_ramps_in_six_held_steps_half_a_second_apart() -> void:
@@ -152,7 +145,7 @@ func test_a_pull_change_ramps_in_six_held_steps_half_a_second_apart() -> void:
 	assert_almost_eq(times[0], first_change, 0.051, "the ramp starts when the change is due")
 
 
-func test_runs_count_down_to_one_expiry_and_skip_while_staggered() -> void:
+func test_a_run_is_one_step_at_once_to_its_peak_and_skips_while_staggered() -> void:
 	var c := H.content("roam_30")
 	var slot := H.species_slot(c, "mahi", 8)
 	var ps := FishingPullState.new()
@@ -171,19 +164,52 @@ func test_runs_count_down_to_one_expiry_and_skip_while_staggered() -> void:
 	assert_true(ps.run_active)
 	assert_almost_eq(ps.run_end_t, 2.0 + slot.run_dur_s(1), 1e-6)
 	assert_true(FishingPullScheduler.run_blocked_by_gap(ps, slot, 3.0), "one run at a time")
-	var ends: Array[float] = []
+	var steps: Array[Dictionary] = []
+	var sent_t: Array[float] = []
 	for tick in range(41, 41 + 700):
 		var t := tick * 0.05
 		for d: Dictionary in FishingPullScheduler.step(ps, slot, t, 250.0, ps.rng):
 			if d["reason"] == "run":
-				ends.append(t + float(d["duration_s"]))
+				steps.append(d.duplicate())
+				sent_t.append(t)
 		if not ps.run_active:
 			break
-	assert_gte(ends.size(), 6)
-	for e in ends:
-		assert_almost_eq(e, 2.0 + slot.run_dur_s(1), 0.051, "every step expires at the run end")
+	assert_eq(steps.size(), 1, "one step")
+	assert_almost_eq(sent_t[0], 2.05, 1e-6, "on the first tick of the run")
+	assert_almost_eq(
+		float(steps[0]["target_pct"]), slot.run_peak_pct(1), 1e-6, "straight to the peak"
+	)
+	assert_almost_eq(
+		sent_t[0] + float(steps[0]["duration_s"]),
+		2.0 + slot.run_dur_s(1),
+		0.051,
+		"it expires at the run's end"
+	)
+	assert_false(steps[0].has("haptic_pull"), "no pull asked: none sent")
 	assert_false(ps.run_active, "the run ended")
 	assert_almost_eq(ps.target_pct, slot.base_pct, 1e-6, "the channel is back at base")
+
+
+func test_a_run_with_a_pull_carries_it_in_its_one_step() -> void:
+	var c := H.content("roam_30")
+	var slot := H.species_slot(c, "tuna", 3)
+	var ps := FishingPullState.new()
+	FishingPullScheduler.init_lane(ps, 3, 0)
+	FishingPullScheduler.begin(ps, slot, 0.0, 250.0, ps.rng)
+	assert_true(FishingPullScheduler.start_run(ps, slot, 0, 1.0, 250.0, 34.0))
+	var got: Array[Dictionary] = []
+	for tick in range(21, 21 + 800):
+		for d: Dictionary in FishingPullScheduler.step(ps, slot, tick * 0.05, 250.0, ps.rng):
+			if d["reason"] != "pull":
+				got.append(d.duplicate())
+		if not ps.run_active:
+			break
+	assert_eq(got.size(), 1)
+	assert_eq(got[0]["mode"], "ERG")
+	assert_almost_eq(float(got[0]["haptic_pull"]), 34.0, 1e-6)
+	assert_almost_eq(
+		float(got[0]["duration_s"]), slot.run_dur_s(0) - 0.05, 1e-6, "on and off with the run"
+	)
 
 
 func test_marlin_jumps_wait_90_s_between_starts() -> void:
@@ -201,33 +227,6 @@ func test_marlin_jumps_wait_90_s_between_starts() -> void:
 	assert_false(
 		FishingPullScheduler.run_blocked_by_gap(ps, slot, 91.0), "90 s after the last start"
 	)
-
-
-func test_above_105_is_held_to_30_s_per_run_and_90_s_per_fight() -> void:
-	var slot := FishingPlanSlot.new()
-	slot.species = "mahi"
-	slot.run_kind = FishingSpeciesDef.RUN_RUN
-	slot.base_pct = 90.0
-	slot.change_pct = 8.0
-	slot.range_lo = 82.8
-	slot.range_hi = 110.0
-	slot.max_s = 270.0
-	slot.t_nom_s = 200.0
-	slot.runs.assign([30.0, 110.0, 30.0, 110.0, 30.0, 110.0, 30.0, 110.0, 35.0, 110.0])
-	var ps := FishingPullState.new()
-	FishingPullScheduler.begin(ps, slot, 0.0, 200.0, ps.rng)
-	var t := 0.0
-	var peaks: Array[float] = []
-	for k in 4:
-		t += 40.0
-		assert_true(FishingPullScheduler.start_run(ps, slot, k, t, 200.0))
-		peaks.append(ps.run_peak_pct)
-	assert_eq(peaks, [110.0, 110.0, 110.0, 105.0] as Array[float], "the 4th would pass 90 s")
-	assert_almost_eq(ps.above_105_fight_s, 90.0, 1e-6)
-	var ps2 := FishingPullState.new()
-	FishingPullScheduler.begin(ps2, slot, 0.0, 200.0, ps2.rng)
-	assert_true(FishingPullScheduler.start_run(ps2, slot, 4, 10.0, 200.0))
-	assert_almost_eq(ps2.run_peak_pct, 105.0, 1e-6, "a 35 s run stays at 105 %")
 
 
 func test_the_scheduler_is_deterministic() -> void:

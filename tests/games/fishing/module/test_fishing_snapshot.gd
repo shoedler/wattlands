@@ -62,7 +62,6 @@ func _worst_case(g: FishingGame) -> void:
 		r.power_w = 1234.4
 		r.applied_target_w = 1234.4
 		r.cadence_ema = 118.6
-		r.rescue = r.slot == 0
 		r.afk = r.slot == 1
 		r.paused = r.slot == 2
 		r.cadence_stale = r.slot == 3
@@ -119,7 +118,6 @@ func test_a_json_round_trip_restores_every_carried_field() -> void:
 	assert_eq(b.power_w, 1234.0)
 	assert_eq(b.applied_target_w, 1234.0, "the target watts other riders' strips show")
 	assert_eq(b.cadence_ema, 119.0)
-	assert_true(b.rescue)
 	assert_true(b.pedal_nav)
 	assert_true(client.state.riders[1].afk)
 	assert_true(client.state.riders[2].paused)

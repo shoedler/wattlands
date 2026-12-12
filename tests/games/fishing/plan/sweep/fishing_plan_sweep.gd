@@ -5,8 +5,8 @@ extends SceneTree
 ##       -- --seeds=200 --directive-seeds=500
 ## Plan properties: the workouts x seeds x 4 riders x 5 reel_pct, and every Free Roam content grown
 ## bite by bite over seeds. Directives: every species x directive seeds, FTP cycling 100-500 W
-## (--ftp=all runs all five per seed), a random rescue on every second seed, plus rescue and AFK at
-## every ramp step of a tuna run and a marlin jump for the first --stagger-seeds seeds (default
+## (--ftp=all runs all five per seed), a random stagger on every second seed, plus pause and AFK at
+## the step of a tuna run and a marlin jump for the first --stagger-seeds seeds (default
 ## 20) at 100, 300 and 500 W. Prints a PASS/FAIL summary; exit code 0 or 1.
 
 const H := preload("res://tests/games/fishing/plan/fishing_plan_harness.gd")
@@ -111,7 +111,7 @@ func _directives(seeds: int, all_ftp: bool) -> Array[String]:
 func _staggers(seeds: int) -> Array[String]:
 	var fails: Array[String] = []
 	var cases := 0
-	var variants := [["rescue", 6.0], ["rescue", 45.0], ["afk", 15.0], ["afk", 70.0]]
+	var variants := [["pause", 6.0], ["pause", 45.0], ["afk", 15.0], ["afk", 70.0]]
 	for st: Array in [["roam_30", "tuna"], ["roam_30", "marlin"]]:
 		var c := H.content(str(st[0]))
 		for seed in range(1, seeds + 1):

@@ -1,6 +1,6 @@
 extends GutTest
 ## The boat physics inside the rules: a hooked fish tows the boat (tension from size, stamina,
-## strain, runs and slack), big-fish surges request an ERG haptic_pull and raise F_SURGE, the
+## strain, runs and slack), every run steps to its peak with a haptic pull and raises F_SURGE, the
 ## reel-in progress follows the line, and the snapshot carries heave, planing, tow, prop depth
 ## and reel-in.
 
@@ -19,10 +19,12 @@ func _fight(species: String, runs: int, kg: float = -1.0) -> H:
 	return h
 
 
+## The runs' haptic pulls (the Troll's strike is a pull too, but not a run's).
 func _pulls(h: H) -> Array:
 	var out := []
 	for d: Array in h.directives:
-		if (d[2] as Dictionary).has("haptic_pull"):
+		var dd: Dictionary = d[2]
+		if dd.has("haptic_pull") and dd.get("reason") != "strike":
 			out.append(d)
 	return out
 
@@ -38,36 +40,45 @@ func _to_first_run(h: H, max_s: float) -> float:
 	return -1.0
 
 
-func test_a_big_fish_run_requests_a_haptic_pull_and_shows_the_surge() -> void:
+func test_a_run_steps_to_its_peak_with_a_pull_sized_by_the_fish_and_shows_the_surge() -> void:
 	var h := _fight("tuna", 3, 60.0)
 	var l := h.rider()
 	assert_eq(_pulls(h).size(), 0, "no pull before the run")
 	var t := _to_first_run(h, 600.0)
 	assert_gt(t, 0.0, "the tuna runs")
-	var pulls := _pulls(h)
-	assert_eq(pulls.size(), 1, "one pull as the run starts")
-	var d: Dictionary = pulls[0][2]
-	assert_eq(int(pulls[0][1]), h.players[0].peer_id)
-	assert_eq(float(d["haptic_pull"]), FishingConst.SURGE_PULL_PCT, "+50 % FTP")
-	assert_eq(float(d["duration_s"]), FishingConst.SURGE_S, "for 2 s")
-	assert_eq(str(d["source"]), "fishing")
-	assert_false(d.has("target_pct") or d.has("mode"), "a pull only: no target, no mode")
-	var dir := EffortDirective.from_dict(d)
-	assert_eq(dir.haptic_pull, FishingConst.SURGE_PULL_PCT, "a valid EffortDirective field")
-	assert_lte(dir.haptic_pull, 50.0, "within the governor's +50 % FTP bound")
 	assert_true(l.surging)
 	var row: Array = FishingSnapshot.encode(h.state)["R"][0]
 	assert_true(int(row[S.R_FLAGS]) & S.F_SURGE != 0, "F_SURGE on")
 	var size := sqrt(60.0 / 200.0)
 	assert_almost_eq(l.tow_n, FishingConst.TOW_MAX_N * size, 1e-3, "the line snaps taut")
-	h.run(FishingConst.SURGE_S + 0.1)
-	assert_false(l.surging, "the surge lasts 2 s")
+	h.run(0.5)
+	var pulls := _pulls(h)
+	assert_eq(pulls.size(), 1, "one request as the run starts")
+	var d: Dictionary = pulls[0][2]
+	assert_lte(float(pulls[0][0]) - t, 0.5 + 1e-6, "at once")
+	assert_eq(int(pulls[0][1]), h.players[0].peer_id)
+	assert_eq(str(d["mode"]), "ERG")
+	assert_eq(str(d["reason"]), "run")
+	assert_almost_eq(
+		float(d["target_pct"]), l.slots[0].run_peak_pct(0), 1e-6, "straight to the peak"
+	)
+	assert_almost_eq(float(d["haptic_pull"]), 34.0, 1e-6, "60 kg: 34 % FTP")
+	assert_almost_eq(
+		float(pulls[0][0]) + float(d["duration_s"]),
+		l.fish.run_end_t,
+		0.051,
+		"the pull and the peak let go together at the run's end"
+	)
+	var dir := EffortDirective.from_dict(d)
+	assert_almost_eq(dir.haptic_pull, 34.0, 1e-6, "a valid EffortDirective field")
+	h.run(FishingConst.SURGE_S)
+	assert_false(l.surging, "the surge cue lasts 2 s")
 	row = FishingSnapshot.encode(h.state)["R"][0]
 	assert_eq(int(row[S.R_FLAGS]) & S.F_SURGE, 0)
 	assert_lt(l.tow_n, FishingConst.TOW_MAX_N * size, "back to the run's pull")
 
 
-func test_every_big_run_surges_at_most_once_per_gap() -> void:
+func test_every_run_carries_one_pull_for_its_whole_length() -> void:
 	var h := _fight("tuna", 3, 60.0)
 	var l := h.rider()
 	while l.action == FishingConst.A_FIGHT and h.state.t < 3000.0:
@@ -76,21 +87,31 @@ func test_every_big_run_surges_at_most_once_per_gap() -> void:
 	var runs := h.events_of(FishingEvents.RUN)
 	assert_gt(runs.size(), 0)
 	assert_eq(pulls.size(), runs.size(), "one pull per run")
-	for k in range(1, pulls.size()):
-		var gap := float(pulls[k][0]) - float(pulls[k - 1][0])
-		assert_gte(gap, FishingConst.SURGE_GAP_S - 1e-6, "spaced by the governor's 15 s")
+	for k in pulls.size():
+		var d: Dictionary = pulls[k][2]
+		var run_s := float(runs[k]["ms"]) / 1000.0
+		assert_between(float(d["duration_s"]), run_s - 0.55, run_s + 1e-6, "the run's length")
 
 
-func test_small_fish_and_riders_without_haptics_get_no_pull() -> void:
+func test_the_pull_grows_with_the_fish_and_opted_out_riders_get_none() -> void:
+	assert_almost_eq(FishingFight.run_pull_pct(1.0), 20.0, 1e-6, "the smallest: 20 %")
+	assert_almost_eq(FishingFight.run_pull_pct(13.0), 23.7, 1e-6, "a 13 kg mahi")
+	assert_almost_eq(FishingFight.run_pull_pct(200.0), 50.0, 1e-6, "size 1: 50 %")
+	assert_almost_eq(FishingFight.run_pull_pct(400.0), 50.0, 1e-6, "and no more")
 	var h := _fight("mahi", 2, 12.0)
-	assert_gt(_to_first_run(h, 600.0), 0.0, "the mahi runs")
-	assert_false(h.rider().surging, "12 kg: no surge")
-	assert_eq(_pulls(h).size(), 0)
+	var t := _to_first_run(h, 600.0)
+	assert_gt(t, 0.0, "the mahi runs")
+	assert_true(h.rider().surging, "every run surges")
+	h.run(0.5)
+	assert_almost_eq(float(_pulls(h)[0][2]["haptic_pull"]), FishingFight.run_pull_pct(12.0), 1e-6)
 	var off := _fight("tuna", 3, 60.0)
 	off.rider().haptics_on = false
 	assert_gt(_to_first_run(off, 600.0), 0.0)
 	assert_true(off.rider().surging, "the cue still shows")
+	off.run(0.5)
 	assert_eq(_pulls(off).size(), 0, "opted out: no pull")
+	var runs := off.directives.filter(func(x: Array) -> bool: return x[2]["reason"] == "run")
+	assert_eq(runs.size(), 1, "the run's peak still goes out")
 
 
 func test_the_fish_tows_the_boat_toward_it_during_the_fight() -> void:

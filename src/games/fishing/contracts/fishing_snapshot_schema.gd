@@ -140,7 +140,7 @@ const C_SPECIES := 1
 const C_KG10 := 2
 const C_TROPHY := 3
 
-const F_RESCUE := 1  ## the governor's rescue hold
+## Bit 1 is unused (it held the governor's rescue, which is gone).
 const F_AFK := 2  ## AFK (multiplayer coasting, a dropped peer, or stale telemetry)
 const F_STALE := 4  ## cadence or telemetry is stale
 const F_PAUSED := 8  ## the platform paused this rider (10 s without pedaling): the boat drifts
@@ -154,8 +154,8 @@ const F_AUTO := 1024  ## Autopilot plays this rider's choices (Autopilot on, or 
 const F_PEDAL_NAV := 2048  ## the menu scans and auto-confirms (PlayerSlot.pedal_nav)
 const F_WARMUP := 4096  ## the drive-out warm-up: the fish do not bite yet
 const F_BOT := 8192  ## a bot rider
-## A big fish's surge (FishingConst.SURGE_S after a run starts, fish >= SURGE_KG): rod jerks,
-## line snaps taut. The rules requested an ERG haptic_pull when the rider allows haptics.
+## A run's surge (FishingConst.SURGE_S after a run or jump starts): the rod jerks, the line snaps
+## taut. The run's haptic pull went to the trainer when the rider allows haptics.
 const F_SURGE := 16384
 
 ## Protocol.decode() paths (GameModule.int_fields "snapshot").

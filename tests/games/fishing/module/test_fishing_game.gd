@@ -1,6 +1,6 @@
 extends GutTest
 ## FishingGame's wiring (GAME_SDK 4, 10.2, 11, 12): the summary intent, the step-out order,
-## fx_event on every peer, the event-toast routing rule, teammate chips, intents, rescue and AFK,
+## fx_event on every peer, the event-toast routing rule, teammate chips, intents, AFK,
 ## client prediction, bot strategies, and a whole Free Roam session through the Clock (replans,
 ## course grades, fights, finished).
 
@@ -458,9 +458,9 @@ func test_in_band_follows_the_published_band_and_the_ema_cadence() -> void:
 	assert_false(FishingGame.rider_in_band(r))
 	r.cadence_ema = 82.0
 	assert_true(FishingGame.rider_in_band(r))
-	r.rescue = true
-	assert_false(FishingGame.rider_in_band(r), "a rescue is never in band")
-	r.rescue = false
+	r.afk = true
+	assert_false(FishingGame.rider_in_band(r), "an AFK rider is never in band")
+	r.afk = false
 	r.stale = true
 	assert_false(FishingGame.rider_in_band(r))
 	r.stale = false
@@ -490,15 +490,14 @@ func test_status_text_names_the_fish_and_the_action() -> void:
 # --- the rest of the contract ----------------------------------------------------------------
 
 
-func test_rescue_and_afk_set_rider_flags() -> void:
+func test_afk_sets_the_rider_flag() -> void:
 	var g := _game(2)
-	g.on_rescue(2, true)
 	g.on_afk(1, true)
-	assert_true(g.state.riders[1].rescue)
 	assert_true(g.state.riders[0].afk)
-	g.on_rescue(2, false)
+	assert_false(g.state.riders[1].afk)
 	g.on_afk(99, true)
-	assert_false(g.state.riders[1].rescue)
+	g.on_afk(1, false)
+	assert_false(g.state.riders[0].afk)
 	assert_eq(g.autopilot_intents(1), [], "Autopilot runs inside the rules")
 
 

@@ -145,6 +145,43 @@ func test_a_bite_replans_fight_landing_roam_and_ends_the_roam_phase() -> void:
 	assert_almost_eq(h.rider().fish.hook_depth_m, slot.depth_m, 1e-6)
 
 
+func _strikes(h: H) -> Array:
+	return h.directives.filter(func(d: Array) -> bool: return d[2].get("reason") == "strike")
+
+
+func test_a_roam_bite_strikes_with_a_haptic_grade_and_the_fight_follows_the_hit() -> void:
+	var h := _human()
+	_stop_at(h, 800.0)
+	_pick(h, 0)
+	var bit := func() -> bool: return h.events_of(FishingEvents.BITE).size() > 0
+	assert_true(h.run_until(bit, 400.0), "a bite")
+	var bite_t := h.time_of(FishingEvents.BITE)
+	var slot := h.rider().slots[0]
+	var strikes := _strikes(h)
+	assert_eq(strikes.size(), 1, "one strike at the bite")
+	assert_almost_eq(float(strikes[0][0]), bite_t, 1e-6, "at once")
+	assert_eq(strikes[0][1], h.players[0].peer_id)
+	assert_eq(strikes[0][2], FishingFight.strike_directive(slot.kg, false))
+	assert_eq(str(strikes[0][2]["mode"]), "SIM", "the wait is SIM: a haptic grade")
+	assert_eq(h.ended.size(), 0, "the Roam phase holds while the hit is on")
+	assert_true(h.run_to_phase(0, Wl.WORK, 5.0, Wl.ERG), "then the fight")
+	var hit_s := FishingFight.strike_s(slot.kg, false)
+	assert_almost_eq(
+		float(h.ended[0][0]) - bite_t, hit_s, 0.051, "the phase ends as the hit lets go"
+	)
+	assert_eq(h.violations, [] as Array[String])
+
+
+func test_no_strike_for_a_rider_who_opted_out() -> void:
+	var h := _human()
+	h.players[0].haptics_on = false
+	h.rebuild()
+	_stop_at(h, 800.0)
+	_pick(h, 0)
+	assert_true(h.run_to_phase(0, Wl.WORK, 400.0, Wl.ERG), "the fight still starts")
+	assert_eq(_strikes(h).size(), 0)
+
+
 func test_after_the_landing_the_menu_offers_fresh_fish_at_the_same_spot() -> void:
 	var h := _human()
 	_stop_at(h, 800.0)

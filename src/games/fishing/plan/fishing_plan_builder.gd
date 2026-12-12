@@ -7,7 +7,7 @@ extends RefCounted
 ##   Roam       FREE SIM game, open-ended (min_s 5, max_s = play time left + overtime + 60 s), lap
 ## and at each bite the rules replan the rest as fight_tail(): the Fight, its Landing and a new
 ## Roam, then end the current Roam (ctx.directives.replan, then end_phase, in the same tick).
-## The fixed drive-out keeps every ERG phase out of the first 300 s (BRIEF 4.6.8). The driving
+## The fixed drive-out is the game's own warm-up: no ERG and no fish in the first 300 s. The driving
 ## load is the game's course grade (FishingBoat.grade_for). Switch spacing: a Fight's min_s is
 ## >= 30 s and every Roam follows a 30 s Landing, so ERG/SIM switches are >= 30 s apart.
 ##

@@ -22,9 +22,10 @@ extends RefCounted
 ##          a bite comes with hazard 1 / 10 s (a wait of 15 s on average with the 5 s minimum)
 ##          while the jig is on (in band at 40 % of FTP or more), else 1 / 25 s in band (a quarter
 ##          outside), never in the first 5 s, forced at 90 s; never in the drive-out, before the Roam
-##          phase's min_s, after time-up or while staggered. SIM throughout: no directive, no replan until the bite.
-##          The bite builds the fight (FishingPreroll.roam_slot), replans the rest of the plan
-##          (FishingPlanBuilder.fight_tail) and ends the Roam phase; confirm reels in.
+##          phase's min_s, after time-up or while staggered. SIM throughout: no directive, no replan
+##          until the bite. The bite builds the fight (FishingPreroll.roam_slot), replans the rest
+##          of the plan (FishingPlanBuilder.fight_tail) and strikes (FishingFight.strike: a haptic
+##          grade by the fish's size); the Roam phase ends once the strike is over. Confirm reels in.
 ##   FIGHT, LAND   FishingFight. The Landing's end leads to the next Roam: MENU with fresh hints.
 ## Time-up: no new bites (lines come in), fights may finish; finished("trip_over") once no fight
 ## is on, or at time-up + 5 min.
@@ -32,10 +33,11 @@ extends RefCounted
 ## Workouts (FishingPlanBuilder.build): Ride out = DRIVE; each Troll phase = the boat drives with
 ## the lure out (CAST, then WAIT); the plan's fish bites (Base: after R_min with the hazard
 ## (0.35 + 0.65 x 0.7) / 90 s in band, forced at R_min + 240 s, refused by last call; Threshold
-## and e2e: 4 s before the fixed Troll ends) and hooks itself; Fight and Landing as above; Base
-## ends with finished("trip_over") once fishing time is up and no fight is on.
-## Cool-down: HOME (Free Roam: heading for the dock). Rescue, AFK, pause and stale telemetry
-## stagger the rider (FishingFight); a paused boat drifts.
+## and e2e: 4 s before the fixed Troll ends), strikes (a haptic pull by size) and hooks itself;
+## an open-ended Troll ends once the strike is over. Fight and Landing as above; Base ends with
+## finished("trip_over") once fishing time is up and no fight is on.
+## Cool-down: HOME (Free Roam: heading for the dock). AFK, pause and stale telemetry stagger the
+## rider (FishingFight); a paused boat drifts.
 
 ## The dock berths: slot 0 at BERTH_X0_M, each next slot BERTH_M further out (a boat is about
 ## 36 m long in the view, so neighbours keep a clear gap at the start).
@@ -188,7 +190,6 @@ static func _read_inputs(r: FishingRiderState, inp: FishingRiderInput, dt: float
 		r.cadence_ema += (inp.cadence_rpm - r.cadence_ema) * k
 	r.cadence_stale = inp.cadence_age_s > FishingConst.STALE_S
 	r.stale = inp.age_s > FishingConst.STALE_S or not inp.connected
-	r.rescue_now = r.rescue or inp.rescue
 	r.afk_tm = inp.afk
 	r.paused = inp.paused
 
@@ -281,10 +282,10 @@ static func _enter(
 # --- Staggers and bands --------------------------------------------------------------------
 
 
-## Rescue, AFK, pause and stale telemetry stagger the rider; play resumes 10 s after the cause
-## ends. Every edge goes to the pull scheduler whatever the action.
+## AFK, pause and stale telemetry stagger the rider; play resumes 10 s after the cause ends.
+## Every edge goes to the pull scheduler whatever the action.
 static func _update_stagger(st: FishingState, r: FishingRiderState) -> void:
-	var cause := r.rescue_now or r.is_afk() or r.paused
+	var cause := r.is_afk() or r.paused
 	if cause and not r.stagger_on:
 		r.stagger_on = true
 		r.staggered = true
@@ -311,8 +312,8 @@ static func publish(r: FishingRiderState, lo: float, hi: float, out: FishingStep
 	out.bands.append([r.peer, ilo, ihi])
 
 
-## A band's low edge: never under 65 rpm, above the 45 rpm rescue trigger, whatever the rider's
-## preferred cadence.
+## A band's low edge: never under 65 rpm (the game's own floor, FishingConst.BAND_LOW_MIN),
+## whatever the rider's preferred cadence.
 static func band_low(centre: float, half: float) -> float:
 	return maxf(FishingConst.BAND_LOW_MIN, centre - half)
 
@@ -626,7 +627,7 @@ static func _tick_wait(
 	out: FishingStepOut
 ) -> void:
 	if r.hook_set:
-		request_end(r, inp, out)
+		_end_after_strike(st, r, inp, out)
 		return
 	var def: FishingSpeciesDef = st.species.get(FishingConst.SPECIES[maxi(r.target_sp, 0)])
 	_lure_band(r, def.band_offset if def != null else 0.0, out)
@@ -639,8 +640,7 @@ static func _tick_wait(
 	r.lure_dx = r.jig_dx0 * maxf(1.0 - r.jig_t / FishingConst.JIG_HOME_S, 0.0)
 	if bites_open(st, r, inp) and r.wait_t + EPS >= st.bite_min_s:
 		if r.wait_t + EPS >= FishingConst.ROAM_FORCED_BITE_S or r.rng.unit() < wait_hazard(r) * dt:
-			_roam_bite(st, r, def, out)
-			request_end(r, inp, out)
+			_roam_bite(st, r, inp, def, out)
 			return
 	if r.jig_t + EPS >= FishingConst.JIG_HOME_S:
 		_recast(r, out)
@@ -691,23 +691,34 @@ static func bites_open(st: FishingState, r: FishingRiderState, inp: FishingRider
 	)
 
 
-## The bite: the fight is built from the cast hint and the rest of the plan replanned; the caller
-## ends the Roam phase (request_end) in the same tick.
+## The bite: the fight is built from the cast hint, the rest of the plan replanned and the strike
+## sent; the Roam phase ends once the strike is over (_end_after_strike).
 static func _roam_bite(
-	st: FishingState, r: FishingRiderState, def: FishingSpeciesDef, out: FishingStepOut
+	st: FishingState,
+	r: FishingRiderState,
+	inp: FishingRiderInput,
+	def: FishingSpeciesDef,
+	out: FishingStepOut
 ) -> void:
 	if def == null:
 		return
-	var slot := FishingPreroll.roam_slot(def, r.target_w, r.slots.size(), r.rng, r.acc105_s)
+	var slot := FishingPreroll.roam_slot(def, r.target_w, r.slots.size(), r.rng)
 	slot.depth_m = r.lure_target_depth
-	if slot.range_hi > FishingConst.LONG_PHASE_CAP_PCT + EPS:
-		r.acc105_s += slot.max_s
 	r.slots.append(slot)
 	r.next_slot = slot.index
 	r.hook_set = true
 	var roam_max := FishingPlanBuilder.roam_max_s(st.play_end_t, st.t)
 	out.replans.append([r.peer, FishingPlanBuilder.fight_tail(slot, roam_max)])
 	out.events.append(FishingEvents.bite(r.slot, slot.sp))
+	r.strike_end_t = FishingFight.strike(st, r, inp, slot.kg, out)
+
+
+## A set hook ends the waiting phase once the strike is over, so the fight comes after the hit.
+static func _end_after_strike(
+	st: FishingState, r: FishingRiderState, inp: FishingRiderInput, out: FishingStepOut
+) -> void:
+	if st.t + EPS >= r.strike_end_t:
+		request_end(r, inp, out)
 
 
 ## Warm-up tips: one every 45 s (humans only).
@@ -759,7 +770,7 @@ static func _tick_troll(
 	if r.action == FishingConst.A_DRIVE:
 		return
 	if r.hook_set:
-		request_end(r, inp, out)
+		_end_after_strike(st, r, inp, out)
 		return
 	var slot := r.slots[r.next_slot]
 	if not st.scheduled and _no_more_bites(st, r, slot):
@@ -771,6 +782,7 @@ static func _tick_troll(
 			r.sched_bit = true
 			r.hook_set = true
 			out.events.append(FishingEvents.bite(r.slot, slot.sp))
+			r.strike_end_t = FishingFight.strike(st, r, inp, slot.kg, out)
 			return
 	if r.action == FishingConst.A_CAST:
 		r.lure_depth = r.lure_target_depth * minf(1.0, r.state_t / r.cast_s)
@@ -784,7 +796,7 @@ static func _tick_troll(
 	if forced or r.rng.unit() < bite_hazard(r) * dt:
 		r.hook_set = true
 		out.events.append(FishingEvents.bite(r.slot, slot.sp))
-		request_end(r, inp, out)
+		r.strike_end_t = FishingFight.strike(st, r, inp, slot.kg, out)
 
 
 ## The workout bite hazard per second: (0.35 + 0.65 x 0.7) / 90 in the lure band, a quarter
